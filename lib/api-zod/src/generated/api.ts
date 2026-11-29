@@ -1221,6 +1221,41 @@ export const GetSalesChartResponse = zod.array(GetSalesChartResponseItem)
 
 
 /**
+ * @summary Get morning briefing analytics (overdue collections, targets pacing, visit compliance)
+ */
+export const GetMorningBriefingResponse = zod.object({
+  "generatedAt": zod.string(),
+  "overdueCollections": zod.object({
+  "count": zod.int(),
+  "totalAmount": zod.number(),
+  "items": zod.array(zod.object({
+  "id": zod.int(),
+  "code": zod.string(),
+  "customerId": zod.int(),
+  "customerName": zod.string(),
+  "amount": zod.number(),
+  "dueDate": zod.string().nullable(),
+  "method": zod.string()
+}))
+}),
+  "targetsPacing": zod.object({
+  "achievedAmount": zod.number(),
+  "totalTargetAmount": zod.number(),
+  "pacingPercent": zod.int(),
+  "expectedLinearPacingPercent": zod.int(),
+  "onTrack": zod.boolean()
+}),
+  "visitCompliance": zod.object({
+  "totalVisitsToday": zod.int(),
+  "completedVisitsToday": zod.int(),
+  "inProgressVisitsToday": zod.int(),
+  "orderedVisitsToday": zod.int(),
+  "complianceRatePercent": zod.int()
+})
+})
+
+
+/**
  * @summary Get system and business settings
  */
 export const GetSettingsResponse = zod.object({
@@ -1577,6 +1612,78 @@ export const GetPerformanceReportResponse = zod.object({
   "totalCollected": zod.int(),
   "commissionEarned": zod.int()
 }))
+})
+
+
+/**
+ * @summary Offline batch synchronization for visits and orders
+ */
+export const syncBatchBodyOrdersItemItemsItemIsBonusDefault = false;
+
+export const SyncBatchBody = zod.object({
+  "clientBatchId": zod.string(),
+  "clientTimestamp": zod.string().optional(),
+  "visits": zod.array(zod.object({
+  "clientVisitId": zod.string(),
+  "customerId": zod.int(),
+  "checkIn": zod.string().optional(),
+  "checkOut": zod.string().optional(),
+  "latitude": zod.string().optional(),
+  "longitude": zod.string().optional(),
+  "status": zod.enum(['IN_PROGRESS', 'COMPLETED', 'CANCELLED']).optional(),
+  "result": zod.enum(['ORDERED', 'NO_ORDER', 'FOLLOW_UP', 'CLOSED']).optional(),
+  "notes": zod.string().optional()
+})).optional(),
+  "orders": zod.array(zod.object({
+  "clientOrderId": zod.string(),
+  "clientVisitId": zod.string().optional(),
+  "customerId": zod.int(),
+  "items": zod.array(zod.object({
+  "productId": zod.int(),
+  "productName": zod.string(),
+  "qty": zod.int(),
+  "price": zod.int(),
+  "isBonus": zod.boolean().default(syncBatchBodyOrdersItemItemsItemIsBonusDefault),
+  "pack": zod.string().nullish().describe('واحد بسته بندی کالا (مانند کارتن، جعبه، بسته یا عدد)'),
+  "unitsPerPack": zod.int().nullish().describe('تعداد در کارتن یا ضریب بسته بندی')
+})),
+  "discount": zod.int().optional(),
+  "paymentMethod": zod.string().optional(),
+  "notes": zod.string().optional()
+})).optional()
+})
+
+export const SyncBatchResponse = zod.object({
+  "success": zod.boolean(),
+  "clientBatchId": zod.string(),
+  "serverTimestamp": zod.string(),
+  "syncedVisits": zod.array(zod.object({
+  "clientVisitId": zod.string(),
+  "serverId": zod.int(),
+  "code": zod.string(),
+  "status": zod.string(),
+  "isNew": zod.boolean()
+})),
+  "syncedOrders": zod.array(zod.object({
+  "clientOrderId": zod.string(),
+  "serverId": zod.int(),
+  "code": zod.string(),
+  "total": zod.int(),
+  "status": zod.string(),
+  "creditStatus": zod.string(),
+  "isNew": zod.boolean()
+})),
+  "conflicts": zod.array(zod.object({
+  "type": zod.string(),
+  "clientId": zod.string(),
+  "reason": zod.string(),
+  "actionTaken": zod.string()
+})),
+  "summary": zod.object({
+  "totalVisits": zod.int(),
+  "totalOrders": zod.int(),
+  "totalAmount": zod.int()
+})
 })
 
 

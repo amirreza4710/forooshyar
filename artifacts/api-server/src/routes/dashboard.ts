@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { db, ordersTable, customersTable, productsTable, collectionsTable } from "@workspace/db";
-import { sql, count, sum, isNull, and, eq, lte, ne } from "drizzle-orm";
+import { db, ordersTable, customersTable, productsTable, collectionsTable, visitsTable, targetsTable } from "@workspace/db";
+import { sql, count, sum, isNull, and, eq, lte, ne, lt, gte, desc } from "drizzle-orm";
 import { requireAuth } from "../lib/auth";
 
 const router = Router();
@@ -217,6 +217,118 @@ router.get("/dashboard/sales-chart", requireAuth, async (_req, res): Promise<voi
     res.json(finalData);
   } catch {
     res.json(defaultLabels.map((label) => ({ label, value: 0 })));
+  }
+});
+
+router.get("/dashboard/morning-briefing", requireAuth, async (_req, res): Promise<void> => {
+  try {
+    const now = new Date();
+    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const expectedLinearPacingPercent = Math.min(100, Math.round((now.getDate() / daysInMonth) * 100));
+
+    const [
+      [overdueStats],
+      topOverdueCollections,
+      [monthSales],
+      [monthTargets],
+      todayVisits,
+    ] = await Promise.all([
+      db
+        .select({
+          count: count(),
+          totalAmount: sum(collectionsTable.amount),
+        })
+        .from(collectionsTable)
+        .where(
+          and(
+            isNull(collectionsTable.deletedAt),
+            eq(collectionsTable.status, "PENDING"),
+            lt(collectionsTable.dueDate, now),
+          ),
+        ),
+      db
+        .select({
+          id: collectionsTable.id,
+          code: collectionsTable.code,
+          customerId: collectionsTable.customerId,
+          customerName: collectionsTable.customerName,
+          amount: collectionsTable.amount,
+          dueDate: collectionsTable.dueDate,
+          method: collectionsTable.method,
+        })
+        .from(collectionsTable)
+        .where(
+          and(
+            isNull(collectionsTable.deletedAt),
+            eq(collectionsTable.status, "PENDING"),
+            lt(collectionsTable.dueDate, now),
+          ),
+        )
+        .orderBy(desc(collectionsTable.amount))
+        .limit(5),
+      db
+        .select({ total: sum(ordersTable.total) })
+        .from(ordersTable)
+        .where(
+          and(
+            isNull(ordersTable.deletedAt),
+            ne(ordersTable.status, "لغو شده"),
+            gte(ordersTable.createdAt, startOfMonth),
+          ),
+        ),
+      db
+        .select({ totalTarget: sum(targetsTable.targetAmount) })
+        .from(targetsTable)
+        .where(isNull(targetsTable.deletedAt)),
+      db
+        .select({
+          status: visitsTable.status,
+          result: visitsTable.result,
+        })
+        .from(visitsTable)
+        .where(and(isNull(visitsTable.deletedAt), gte(visitsTable.checkIn, startOfDay))),
+    ]);
+
+    const achievedAmount = Number(monthSales?.total ?? 0) || 0;
+    const totalTargetAmount = Number(monthTargets?.totalTarget ?? 0) || 0;
+    const pacingPercent = totalTargetAmount > 0 ? Math.round((achievedAmount / totalTargetAmount) * 100) : 0;
+
+    const totalVisitsToday = todayVisits.length;
+    const completedVisitsToday = todayVisits.filter((v) => v.status === "COMPLETED").length;
+    const inProgressVisitsToday = todayVisits.filter((v) => v.status === "IN_PROGRESS").length;
+    const orderedVisitsToday = todayVisits.filter((v) => v.result === "ORDERED").length;
+    const complianceRatePercent =
+      totalVisitsToday > 0 ? Math.round((completedVisitsToday / totalVisitsToday) * 100) : 0;
+
+    res.json({
+      generatedAt: now.toISOString(),
+      overdueCollections: {
+        count: Number(overdueStats?.count ?? 0) || 0,
+        totalAmount: Number(overdueStats?.totalAmount ?? 0) || 0,
+        items: topOverdueCollections.map((c) => ({
+          ...c,
+          dueDate: c.dueDate ? c.dueDate.toISOString() : null,
+        })),
+      },
+      targetsPacing: {
+        achievedAmount,
+        totalTargetAmount,
+        pacingPercent,
+        expectedLinearPacingPercent,
+        onTrack: pacingPercent >= expectedLinearPacingPercent,
+      },
+      visitCompliance: {
+        totalVisitsToday,
+        completedVisitsToday,
+        inProgressVisitsToday,
+        orderedVisitsToday,
+        complianceRatePercent,
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ error: "خطا در محاسبه گزارش صبحگاهی" });
   }
 });
 

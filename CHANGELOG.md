@@ -1,5 +1,15 @@
 # Changelog
 
+## فاز DP: گزارش صبحگاهی زنده و داده‌های پایه پایلوت ۶ کاربره (Morning Briefing & 6-Rep Pilot Seed) — 2026-11-29
+
+- **سرویس تحلیل زنده و گزارش صبحگاهی (`GET /api/dashboard/morning-briefing`):**
+  - `artifacts/api-server/src/routes/dashboard.ts`: پیاده‌سازی تجمیع موازی (Parallel Aggregation) برای وصولی‌های سررسیدشده (`overdueCollections`)، پیشرفت خطی تارگت‌ها (`targetsPacing`) و انطباق ویزیت‌های امروز (`visitCompliance`).
+  - `lib/api-spec/openapi.yaml`: ثبت قرارداد رسمی `getMorningBriefing` و اسکیماهای `MorningBriefing` / `MorningBriefingOverdueItem` و اجرای `pnpm --filter @workspace/api-spec codegen` برای تولید هوک React Query و Zod.
+- **توسعه داده‌های پایه پایلوت (`scripts/src/seed.ts`):**
+  - بذرپاشی ۶ ویزیتور میدانی در مشهد و تهران، ۸ مشتری با مختصات GPS فعال و سقف اعتبار، کاتالوگ ۲۰۰ قلمی کالاهای FMCG، ویزیت‌های فعال و سوابق وصولی/چک‌های سررسیدشده.
+- **ویجت گزارش صبحگاهی در فرانت‌اند (`artifacts/nadraan` توسط Codex):**
+  - افزودن کامپوننت `MorningBriefing.tsx` با ۳ کارت شاخص، فهرست ۵ وصولی سررسیدشده با لینک پیگیری مشتری، و ۱۷۸ تست موفق در ۲۱ فایل.
+
 ## راه‌اندازی سرور پیش‌نمایش یکپارچه و تانل کیری کلاد (Unified Fullstack Preview & Kiri Cloud Tunnel) — 2026-11-29
 
 - **یکپارچه‌سازی فرانت‌اند و بک‌اند و اتصال تانل عمومی Kiri Cloud:**

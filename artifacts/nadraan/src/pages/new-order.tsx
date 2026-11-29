@@ -1,4 +1,5 @@
 import { CurrencyInput } from "@/components/CurrencyInput";
+import { CustomerCreditWarning } from "@/components/CustomerCreditWarning";
 import { parseRial } from "@/lib/currency";
 import { readVisitId, linkedVisitId } from "@/lib/visit-order";
 import { useState, useMemo, useEffect } from "react";
@@ -564,6 +565,7 @@ export default function NewOrderPage() {
       <div className="p-3.5 border-t border-border bg-muted/10 space-y-3">
         <label className="block text-xs">تخفیف سفارش<CurrencyInput aria-label="تخفیف سفارش" value={discount} onChange={setDiscount} /></label>
         {discountAmount !== null && discountAmount > subtotal && <p role="alert" className="text-sm text-destructive">تخفیف نمی‌تواند بیشتر از جمع سفارش باشد.</p>}
+        <CustomerCreditWarning customer={selectedCustomer} amount={invalidDiscount ? null : total} label="مبلغ سفارش" />
         <label className="block text-xs">روش پرداخت سفارش<select aria-label="روش پرداخت سفارش" value={paymentMethod} onChange={e => setPaymentMethod(e.target.value as typeof paymentMethod)} className="w-full border rounded bg-background p-2"><option value="CASH">نقدی</option><option value="CARD">کارت</option><option value="CREDIT">اعتباری</option><option value="CHEQUE">چک</option></select></label>
         <label className="block text-xs">یادداشت سفارش<input value={orderNotes} onChange={e => setOrderNotes(e.target.value)} className="w-full border rounded bg-background p-2" /></label>
         <div className="space-y-1.5 text-xs">

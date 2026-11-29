@@ -17,6 +17,7 @@ tags:
   - name: dashboard
   - name: settings
   - name: audit
+  - name: sync
 
 paths:
   /healthz:
@@ -909,6 +910,19 @@ paths:
                 items:
                   $ref: "#/components/schemas/SalesChartPoint"
 
+  /dashboard/morning-briefing:
+    get:
+      operationId: getMorningBriefing
+      tags: [dashboard]
+      summary: Get morning briefing analytics (overdue collections, targets pacing, visit compliance)
+      responses:
+        "200":
+          description: Morning briefing analytics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MorningBriefing"
+
   # ─── SETTINGS ───
   /settings:
     get:
@@ -1206,6 +1220,37 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PerformanceReportResponse"
+
+  /sync/batch:
+    post:
+      operationId: syncBatch
+      tags: [sync]
+      summary: Offline batch synchronization for visits and orders
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncBatchInput"
+      responses:
+        "200":
+          description: Batch sync results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncBatchResult"
+        "400":
+          description: Invalid batch data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
 components:
   schemas:
@@ -2413,6 +2458,221 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PerformanceRepItem"
+
+    # ── Offline Batch Sync ──
+
+    SyncBatchVisitItem:
+      type: object
+      required: [clientVisitId, customerId]
+      properties:
+        clientVisitId:
+          type: string
+        customerId:
+          type: integer
+        checkIn:
+          type: string
+        checkOut:
+          type: string
+        latitude:
+          type: string
+        longitude:
+          type: string
+        status:
+          type: string
+          enum: [IN_PROGRESS, COMPLETED, CANCELLED]
+        result:
+          type: string
+          enum: [ORDERED, NO_ORDER, FOLLOW_UP, CLOSED]
+        notes:
+          type: string
+
+    SyncBatchOrderItem:
+      type: object
+      required: [clientOrderId, customerId, items]
+      properties:
+        clientOrderId:
+          type: string
+        clientVisitId:
+          type: string
+        customerId:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderItem"
+        discount:
+          type: integer
+        paymentMethod:
+          type: string
+        notes:
+          type: string
+
+    SyncBatchInput:
+      type: object
+      required: [clientBatchId]
+      properties:
+        clientBatchId:
+          type: string
+        clientTimestamp:
+          type: string
+        visits:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncBatchVisitItem"
+        orders:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncBatchOrderItem"
+
+    SyncedVisitResult:
+      type: object
+      required: [clientVisitId, serverId, code, status, isNew]
+      properties:
+        clientVisitId:
+          type: string
+        serverId:
+          type: integer
+        code:
+          type: string
+        status:
+          type: string
+        isNew:
+          type: boolean
+
+    SyncedOrderResult:
+      type: object
+      required: [clientOrderId, serverId, code, total, status, creditStatus, isNew]
+      properties:
+        clientOrderId:
+          type: string
+        serverId:
+          type: integer
+        code:
+          type: string
+        total:
+          type: integer
+        status:
+          type: string
+        creditStatus:
+          type: string
+        isNew:
+          type: boolean
+
+    SyncConflictItem:
+      type: object
+      required: [type, clientId, reason, actionTaken]
+      properties:
+        type:
+          type: string
+        clientId:
+          type: string
+        reason:
+          type: string
+        actionTaken:
+          type: string
+
+    SyncBatchSummary:
+      type: object
+      required: [totalVisits, totalOrders, totalAmount]
+      properties:
+        totalVisits:
+          type: integer
+        totalOrders:
+          type: integer
+        totalAmount:
+          type: integer
+
+    SyncBatchResult:
+      type: object
+      required: [success, clientBatchId, serverTimestamp, syncedVisits, syncedOrders, conflicts, summary]
+      properties:
+        success:
+          type: boolean
+        clientBatchId:
+          type: string
+        serverTimestamp:
+          type: string
+        syncedVisits:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncedVisitResult"
+        syncedOrders:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncedOrderResult"
+        conflicts:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncConflictItem"
+        summary:
+          $ref: "#/components/schemas/SyncBatchSummary"
+
+    MorningBriefingOverdueItem:
+      type: object
+      required: [id, code, customerId, customerName, amount, dueDate, method]
+      properties:
+        id:
+          type: integer
+        code:
+          type: string
+        customerId:
+          type: integer
+        customerName:
+          type: string
+        amount:
+          type: number
+        dueDate:
+          type: string
+          nullable: true
+        method:
+          type: string
+
+    MorningBriefing:
+      type: object
+      required: [generatedAt, overdueCollections, targetsPacing, visitCompliance]
+      properties:
+        generatedAt:
+          type: string
+        overdueCollections:
+          type: object
+          required: [count, totalAmount, items]
+          properties:
+            count:
+              type: integer
+            totalAmount:
+              type: number
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/MorningBriefingOverdueItem"
+        targetsPacing:
+          type: object
+          required: [achievedAmount, totalTargetAmount, pacingPercent, expectedLinearPacingPercent, onTrack]
+          properties:
+            achievedAmount:
+              type: number
+            totalTargetAmount:
+              type: number
+            pacingPercent:
+              type: integer
+            expectedLinearPacingPercent:
+              type: integer
+            onTrack:
+              type: boolean
+        visitCompliance:
+          type: object
+          required: [totalVisitsToday, completedVisitsToday, inProgressVisitsToday, orderedVisitsToday, complianceRatePercent]
+          properties:
+            totalVisitsToday:
+              type: integer
+            completedVisitsToday:
+              type: integer
+            inProgressVisitsToday:
+              type: integer
+            orderedVisitsToday:
+              type: integer
+            complianceRatePercent:
+              type: integer
 
 
 

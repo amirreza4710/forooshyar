@@ -14,6 +14,16 @@ vi.mock("@workspace/api-client-react", () => ({
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn() }) }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); m.products = [{ id: 1, name: "کالا", price: 50, stock: 10 }]; m.customers = [{ id: 3, name: "مشتری اول", phone: "0912", creditLimit: 200 }, { id: 4, name: "مشتری دیگر", phone: "0913" }]; history.replaceState(null, "", "/"); });
+it("هشدار اعتبار با مبلغ خالص سفارش و مانده مشتری به‌روز می‌شود", async () => {
+  m.customers = [{ id: 3, name: "مشتری اول", creditLimit: 200, balance: 160 }];
+  history.replaceState(null, "", "/new-order?visitId=12");
+  render(<NewOrder />);
+  await waitFor(() => expect(screen.getByText("متصل به ویزیت V12")).toBeTruthy());
+  fireEvent.click(screen.getByRole("button", { name: "افزودن به سبد" }));
+  expect(screen.getByText(/مبلغ سفارش از اعتبار باقی‌مانده/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("تخفیف سفارش"), { target: { value: "10" } });
+  expect(screen.queryByText(/مبلغ سفارش از اعتبار باقی‌مانده/)).toBeNull();
+});
 it("سفارش همان مشتری شناسه ویزیت تأییدشده دارد", async () => {
   history.replaceState(null, "", "/new-order?visitId=12"); render(<NewOrder />);
   await waitFor(() => expect(screen.getByText("متصل به ویزیت V12")).toBeTruthy());

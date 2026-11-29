@@ -1,6 +1,6 @@
 import * as React from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent } from "@testing-library/react";
 import { CurrencyInput } from "./CurrencyInput";
 
 vi.stubGlobal("React", React);
@@ -17,6 +17,27 @@ it("خطای مبلغ به ورودی مرتبط است و توضیح فراخو
 
   rerender(view("۱۲۳"));
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(input.getAttribute("aria-describedby")).toBe("amount-help");
+  expect(input.getAttribute("aria-describedby")?.split(/\s+/)).toContain("amount-help");
   expect(input.hasAttribute("aria-invalid")).toBe(false);
+});
+
+it.each(["-1", "+100", "1e5", "NaN", "Infinity", "1.5", "100foo", "9007199254740992"])("ورودی نامعتبر %s به مبلغ تبدیل نمی‌شود", value => {
+  const change = vi.fn();
+  render(<CurrencyInput aria-label="مبلغ" value="" onChange={change} />);
+  fireEvent.change(screen.getByRole("textbox"), { target: { value } });
+  expect(change).not.toHaveBeenCalledWith(value);
+  expect(change).toHaveBeenLastCalledWith("");
+  expect(screen.getByRole("alert")).toBeTruthy();
+});
+it.each(["e", "E", "+", "-"])("کلید %s اجازه ورود ندارد", key => {
+  render(<CurrencyInput value="" onChange={() => {}} />);
+  expect(fireEvent.keyDown(screen.getByRole("textbox"), { key })).toBe(false);
+});
+it("ارقام فارسی و عربی و جداکننده معتبر را می‌پذیرد و معادل تومان دارد", () => {
+  const change = vi.fn();
+  const { rerender } = render(<CurrencyInput value="" onChange={change} />);
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "١۰,۰۰۰,۰۰۰" } });
+  expect(change).toHaveBeenLastCalledWith("10,000,000");
+  rerender(<CurrencyInput value="10,000,000" onChange={change} />);
+  expect(screen.getByText("۱۰٬۰۰۰٬۰۰۰ ریال (۱٬۰۰۰٬۰۰۰ تومان)")).toBeTruthy();
 });

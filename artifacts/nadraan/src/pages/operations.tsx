@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from "react";
+import { Link, useSearch } from "wouter";
 import { useListCollections, useCreateCollection, useUpdateCollection, useGetCollectionsSummary, useListCustomers, useListOrders, useListUsers, useListDeliveries, useAssignDelivery, useCompleteDelivery, useGetLoadingSheet, useGetOrder, useGetCommissionsSummary, useGetAlertsSummary } from "@workspace/api-client-react";
 import type { CollectionInput, CollectionUpdateStatus, Delivery, DeliveryUpdate, ReturnedItem } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth-context";
 import { normalizeRole } from "@/lib/permissions";
 import { CurrencyInput } from "@/components/CurrencyInput";
+import { CustomerCreditWarning } from "@/components/CustomerCreditWarning";
 import { parseRial } from "@/lib/currency";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,9 +25,11 @@ function Page({ title, children }: { title: string; children: ReactNode }) { ret
 function ErrorMessage({ text, retry }: { text: string; retry: () => unknown }) { return <p role="alert" className="text-destructive">{text} <Button variant="link" type="button" onClick={() => retry()}>تلاش مجدد</Button></p>; }
 export function CollectionsPage() {
   const { user } = useAuth(); const qc = useQueryClient();
+  const rawCustomer = new URLSearchParams(useSearch()).get("customerId");
+  const customerFilter = rawCustomer && /^[1-9][0-9]*$/.test(rawCustomer) && Number.isSafeInteger(Number(rawCustomer)) ? Number(rawCustomer) : undefined;
   const [status, setStatus] = useState(""); const [error, setError] = useState("");
   const [form, setForm] = useState({ customerId: "", orderId: "", method: "CASH" as CollectionInput["method"], amount: "", chequeNumber: "", sayyadCode: "", dueDate: "", notes: "" });
-  const rows = useListCollections(status ? { status } : undefined); const summary = useGetCollectionsSummary(); const customers = useListCustomers(); const orders = useListOrders(); const create = useCreateCollection(); const update = useUpdateCollection();
+  const rows = useListCollections(customerFilter || status ? { ...(status ? { status } : {}), ...(customerFilter ? { customerId: customerFilter } : {}) } : undefined); const summary = useGetCollectionsSummary(); const customers = useListCustomers(); const orders = useListOrders(); const create = useCreateCollection(); const update = useUpdateCollection();
   const validCustomers = validRows(customers.data, ["id"], ["name"]);
   const validOrders = validRows(orders.data, ["id", "customerId"], ["status"]);
   const change = (key: keyof typeof form, value: string) => setForm(prev => ({ ...prev, [key]: value, ...(key === "customerId" ? { orderId: "" } : {}) }));
@@ -39,6 +43,7 @@ export function CollectionsPage() {
   }
   const privileged = !!user && ["مدیر عامل", "مدیر فروش", "حسابدار / مدیر مالی"].includes(normalizeRole(user.role));
   return <Page title="وصول مطالبات و چک‌ها">
+    {customerFilter && <p className="rounded border p-3 text-sm">فهرست وصولی‌های مشتری انتخاب‌شده <Link href="/collections" className="text-primary underline mr-2">نمایش همه مشتریان</Link></p>}
     {summary.isLoading ? <p role="status">در حال دریافت آمار وصولی...</p> : summary.isError || !summary.data ? <ErrorMessage text="دریافت آمار وصولی ناموفق بود." retry={summary.refetch} /> : <div className={card}><p>وصول شده: {money(summary.data.totalCollected)}</p><p>چک در انتظار: {money(summary.data.pendingChequesAmount)}</p><p>چک برگشتی: {money(summary.data.bouncedChequesAmount)}</p></div>}
     <form onSubmit={submit} className={card}><h2 className="font-bold">ثبت وصولی</h2><label>مشتری وصولی<select aria-label="مشتری وصولی" className={select} value={form.customerId} onChange={e => change("customerId", e.target.value)}><option value="">انتخاب مشتری</option>{validCustomers && Array.isArray(customers.data) && customers.data.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
       {(customers.isError || (customers.data !== undefined && !validCustomers)) && <ErrorMessage text="دریافت مشتریان ناموفق بود." retry={customers.refetch} />}
@@ -46,6 +51,7 @@ export function CollectionsPage() {
       {(orders.isError || (orders.data !== undefined && !validOrders)) && <ErrorMessage text="دریافت سفارش‌های مرتبط ناموفق بود." retry={orders.refetch} />}
       <label>روش وصول<select aria-label="روش وصول" className={select} value={form.method} onChange={e => change("method", e.target.value)}>{Object.entries(methods).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
       <label>مبلغ وصولی<CurrencyInput aria-label="مبلغ وصولی" value={form.amount} onChange={v => change("amount", v)} /></label>
+      <CustomerCreditWarning customer={validCustomers && Array.isArray(customers.data) ? customers.data.find(c => c.id === Number(form.customerId)) : null} amount={parseRial(form.amount)} label="مبلغ وصولی" />
       {form.method === "CHEQUE" && <div className="grid sm:grid-cols-2 gap-3"><label>شماره چک<Input value={form.chequeNumber} onChange={e => change("chequeNumber", e.target.value)} /></label><label>شناسه صیادی<Input value={form.sayyadCode} onChange={e => change("sayyadCode", e.target.value)} /></label><label>سررسید چک<Input type="date" value={form.dueDate} onChange={e => change("dueDate", e.target.value)} /></label></div>}
       <label>یادداشت وصولی<Input value={form.notes} onChange={e => change("notes", e.target.value)} /></label>{error && <p role="alert" className="text-destructive">{error}</p>}<Button disabled={create.isPending || customers.isLoading || customers.isError || orders.isLoading || orders.isError || !validCustomers || !validOrders}>ثبت وصولی</Button><p className="text-xs text-muted-foreground">وضعیت نهایی وصول و تغییر مانده بدهی توسط سرور تعیین می‌شود.</p>
     </form>

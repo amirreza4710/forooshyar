@@ -18,6 +18,11 @@ vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); mocks.visits.data = []; mocks.customers.data = [{ id: 1, name: "مشتری", code: "C1" }]; mocks.summary.data = { totalVisits: 0, completedVisits: 0, orderedVisits: 0, conversionRate: 0 }; });
 
 describe("صفحه ویزیت", () => {
+  it("دکمه اقدام موبایل فرم شروع ویزیت را باز می‌کند", () => {
+    render(<VisitsPage />);
+    fireEvent.click(screen.getByRole("button", { name: "ثبت ویزیت جدید" }));
+    expect(screen.getByRole("dialog", { name: "شروع ویزیت جدید" })).toBeTruthy();
+  });
   it("پاسخ نامعتبر فهرست را به صورت خطا نمایش می‌دهد", () => {
     mocks.visits.data = {};
     render(<VisitsPage />);

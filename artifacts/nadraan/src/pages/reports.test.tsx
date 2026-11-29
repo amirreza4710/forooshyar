@@ -5,6 +5,7 @@ import Reports from "./reports";
 import Dashboard from "./dashboard";
 import { canAccessRoute } from "@/lib/permissions";
 vi.stubGlobal("React", React);
+vi.mock("@/components/MorningBriefing", () => ({ MorningBriefing: () => <section aria-label="گزارش صبحگاهی">گزارش صبحگاهی</section> }));
 const m = vi.hoisted(() => ({ sales: {} as any, visits: {} as any, performance: {} as any, collections: {} as any, alerts: {} as any, summary: {} as any, salesHook: vi.fn(), visitsHook: vi.fn(), performanceHook: vi.fn(), export: vi.fn() }));
 vi.mock("@workspace/api-client-react", () => ({ useGetSalesReport: (...args: unknown[]) => {m.salesHook(...args); return m.sales;}, useGetVisitsReport: (...args: unknown[]) => {m.visitsHook(...args);return m.visits;}, useGetPerformanceReport: (...args: unknown[]) => {m.performanceHook(...args);return m.performance;}, useGetDashboardSummary: () => m.summary, useGetSalesChart: () => ({data: []}), useGetCollectionsSummary: () => m.collections, useGetAlertsSummary: () => m.alerts }));
 vi.mock("@/lib/csv", () => ({ exportCSV: (...args: unknown[]) => m.export(...args), todayStr: () => "۱۴۰۵-۰۹-۰۷" }));
@@ -25,7 +26,7 @@ it("ردیف تهی جدول خطای روشن دارد", () => {m.sales.data.by
 it("بارگذاری با حالت خالی اشتباه نمی‌شود", () => {m.sales={isLoading:true};render(<Reports/>);expect(screen.getByRole("status")).toBeTruthy();});
 it("خطا قابل تلاش مجدد است", () => {m.sales.isError=true;render(<Reports/>);fireEvent.click(screen.getByText("تلاش مجدد"));expect(m.sales.refetch).toHaveBeenCalled();});
 it("گزارش تهی حالت خالی و خروجی غیرفعال دارد", () => {m.sales.data.byPeriod=[];m.sales.data.byZone=[];m.sales.data.topCustomers=[];render(<Reports/>);expect(screen.getAllByText("داده‌ای برای این جدول موجود نیست.").length).toBe(3);expect((screen.getByRole("button",{name:"دریافت جدول فروش CSV"}) as HTMLButtonElement).disabled).toBe(true);});
-it("کارت‌های تحلیلی داشبورد داده واقعی دارند", () => {render(<Dashboard/>);expect(screen.getByText("۵۰۰ ریال")).toBeTruthy();expect(screen.getByText("سود ناخالص تخمینی")).toBeTruthy();expect(screen.getByRole("heading",{name:"مطالبات معوق"})).toBeTruthy();expect(screen.getByText("هشدارهای فعال ریسک اعتباری")).toBeTruthy();});
+it("کارت‌های تحلیلی داشبورد داده واقعی دارند", () => {render(<Dashboard/>);expect(screen.getByText("۵۰۰ ریال")).toBeTruthy();expect(screen.getByText("سود ناخالص تخمینی")).toBeTruthy();expect(screen.getByRole("region",{name:"گزارش صبحگاهی"})).toBeTruthy();expect(screen.queryByText("مبلغ مطالبات معوق در قرارداد فعلی موجود نیست.")).toBeNull();expect(screen.getByText("هشدارهای فعال ریسک اعتباری")).toBeTruthy();});
 it("خطای تحلیل داشبورد به صفر تبدیل نمی‌شود", () => {m.collections={isError:true,refetch:vi.fn()};render(<Dashboard/>);expect(screen.getByText(/دریافت وصولی‌های تسویه‌شده ناموفق/)).toBeTruthy();});
 it.each(["مدیر عامل","مدیر فروش","سرپرست فروش","حسابدار / مدیر مالی"])("گزارش برای %s مجاز است",role=>expect(canAccessRoute(role,"/reports")).toBe(true));
 it.each(["انباردار","موزع / راننده","ویزیتور / نماینده فروش"])("گزارش مدیریتی برای %s بسته است",role=>expect(canAccessRoute(role,"/reports")).toBe(false));

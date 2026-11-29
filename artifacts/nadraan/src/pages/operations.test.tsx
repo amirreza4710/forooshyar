@@ -3,12 +3,36 @@ import { it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, act } from "@testing-library/react";
 import { CollectionsPage, DeliveriesPage, AlertsPage, CommissionsPage } from "./operations";
 vi.stubGlobal("React", React);
-const m = vi.hoisted(() => ({ complete: vi.fn(), deliveries: [] as unknown, create: vi.fn(), data: [] as unknown, commissions: [] as unknown, alerts: undefined as unknown, customers: [{id:1,name:"آزمایشی"}] as unknown, orders: [] as unknown, users: [] as unknown }));
+const m = vi.hoisted(() => ({ list: vi.fn(), complete: vi.fn(), deliveries: [] as unknown, create: vi.fn(), data: [] as unknown, commissions: [] as unknown, alerts: undefined as unknown, customers: [{id:1,name:"آزمایشی"}] as unknown, orders: [] as unknown, users: [] as unknown }));
 vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: { id: 1, role: "مدیر عامل" } }) }));
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn() }) }));
-vi.mock("@workspace/api-client-react", () => ({ useListCollections: () => ({ data: m.data }), useGetCollectionsSummary: () => ({ data: { totalCollected: 0, pendingChequesAmount: 0, bouncedChequesAmount: 0 } }), useListCustomers: () => ({data:m.customers}), useCreateCollection: () => ({ mutate: m.create }), useUpdateCollection: () => ({ mutate: vi.fn() }), useListDeliveries: () => ({ data: m.deliveries }), useGetLoadingSheet: () => ({data:[]}), useAssignDelivery: () => ({mutate:vi.fn()}), useCompleteDelivery: () => ({mutate:m.complete}), useGetOrder: () => ({data:{items:[{productId:2,productName:"کالا",qty:3,price:10}]}}), useListOrders: () => ({data:m.orders}), useListUsers: () => ({data:m.users}), useGetAlertsSummary: () => ({data:m.alerts,isError:m.alerts === undefined}), useGetCommissionsSummary: () => ({data:m.commissions}) }));
+vi.mock("@workspace/api-client-react", () => ({ useListCollections: (params: unknown) => { m.list(params); return { data: m.data }; }, useGetCollectionsSummary: () => ({ data: { totalCollected: 0, pendingChequesAmount: 0, bouncedChequesAmount: 0 } }), useListCustomers: () => ({data:m.customers}), useCreateCollection: () => ({ mutate: m.create }), useUpdateCollection: () => ({ mutate: vi.fn() }), useListDeliveries: () => ({ data: m.deliveries }), useGetLoadingSheet: () => ({data:[]}), useAssignDelivery: () => ({mutate:vi.fn()}), useCompleteDelivery: () => ({mutate:m.complete}), useGetOrder: () => ({data:{items:[{productId:2,productName:"کالا",qty:3,price:10}]}}), useListOrders: () => ({data:m.orders}), useListUsers: () => ({data:m.users}), useGetAlertsSummary: () => ({data:m.alerts,isError:m.alerts === undefined}), useGetCommissionsSummary: () => ({data:m.commissions}) }));
 afterEach(() => {cleanup();vi.clearAllMocks();m.data=[];m.deliveries=[];m.commissions=[];m.alerts=undefined;m.customers=[{id:1,name:"آزمایشی"}];m.orders=[];m.users=[];});
+it("وصولی بیش از اعتبار باقی‌مانده هشدار دارد و مانع دریافت وجه نمی‌شود", () => {
+  m.customers = [{ id: 1, name: "آزمایشی", creditLimit: 1000, balance: 800 }];
+  render(<CollectionsPage />);
+  fireEvent.change(screen.getByLabelText("مشتری وصولی"), { target: { value: "1" } });
+  fireEvent.change(screen.getByLabelText("مبلغ وصولی"), { target: { value: "201" } });
+  expect(screen.getByText(/مبلغ وصولی از اعتبار باقی‌مانده/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "ثبت وصولی" }));
+  expect(m.create).toHaveBeenCalledOnce();
+});
+it.each(["-100", "1e3", "+100", "NaN"])("وصولی نامعتبر %s ارسال نمی‌شود", value => {
+  render(<CollectionsPage />);
+  fireEvent.change(screen.getByLabelText("مشتری وصولی"), { target: { value: "1" } });
+  fireEvent.change(screen.getByLabelText("مبلغ وصولی"), { target: { value } });
+  fireEvent.click(screen.getByRole("button", { name: "ثبت وصولی" }));
+  expect(m.create).not.toHaveBeenCalled();
+});
 it("وصولی نقدی مبلغ فارسی معتبر دارد", () => { render(<CollectionsPage/>); fireEvent.change(screen.getByLabelText("مشتری وصولی"),{target:{value:"1"}}); fireEvent.change(screen.getByLabelText("مبلغ وصولی"),{target:{value:"۱۰۰۰"}}); fireEvent.click(screen.getByRole("button",{name:"ثبت وصولی"})); expect(m.create.mock.calls[0][0].data).toMatchObject({customerId:1,amount:1000,method:"CASH"}); });
+it("پیگیری گزارش صبحگاهی فهرست وصولی‌های همان مشتری را درخواست می‌کند", () => {
+  history.replaceState(null, "", "/collections?customerId=10");
+  try {
+    render(<CollectionsPage />);
+    expect(m.list).toHaveBeenCalledWith(expect.objectContaining({ customerId: 10 }));
+    expect(screen.getByRole("link", { name: "نمایش همه مشتریان" }).getAttribute("href")).toBe("/collections");
+  } finally { act(() => { history.replaceState(null, "", "/"); }); }
+});
 it("چک بدون شناسه ثبت نمی‌شود", () => {render(<CollectionsPage/>);fireEvent.change(screen.getByLabelText("مشتری وصولی"),{target:{value:"1"}});fireEvent.change(screen.getByLabelText("مبلغ وصولی"),{target:{value:"1000"}});fireEvent.change(screen.getByLabelText("روش وصول"),{target:{value:"CHEQUE"}});fireEvent.click(screen.getByRole("button",{name:"ثبت وصولی"}));expect(m.create).not.toHaveBeenCalled();expect(screen.getByRole("alert")).toBeTruthy();});
 it("خطای وصولی و هشدار با صفر جایگزین نمی‌شود", () => {m.data={};render(<CollectionsPage/>);expect(screen.getByText(/دریافت وصولی‌ها ناموفق/)).toBeTruthy();cleanup();render(<AlertsPage/>);expect(screen.getByRole("alert")).toBeTruthy();});
 it("ناوگان و پورسانت حالت خالی دارند", () => {render(<DeliveriesPage/>);expect(screen.getByText("حواله‌ای یافت نشد.")).toBeTruthy();cleanup();render(<CommissionsPage/>);expect(screen.getByText("پورسانتی برای نمایش موجود نیست.")).toBeTruthy();});

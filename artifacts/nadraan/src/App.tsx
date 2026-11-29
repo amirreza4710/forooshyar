@@ -1,11 +1,11 @@
 import { CollectionsPage, DeliveriesPage, CommissionsPage, AlertsPage } from "@/pages/operations";
 import { useEffect } from "react";
 import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { queryClient } from "@/lib/query-client";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/lib/auth-context";
-import { ApiError } from "@workspace/api-client-react";
 import { canAccessRoute } from "@/lib/permissions";
 
 import LoginPage from "@/pages/login";
@@ -22,18 +22,6 @@ import UsersPage from "@/pages/users";
 import ProfilePage from "@/pages/profile";
 import AppLayout from "@/components/layout/AppLayout";
 import NotFound from "@/pages/not-found";
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: (failureCount, error) => {
-        if (error instanceof ApiError && error.status === 401) return false;
-        return failureCount < 2;
-      },
-      staleTime: 30_000,
-    },
-  },
-});
 
 function ProtectedRoute({
   component: Component,

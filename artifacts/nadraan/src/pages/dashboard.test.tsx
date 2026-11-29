@@ -3,6 +3,7 @@ import { it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import Dashboard from "./dashboard";
 vi.stubGlobal("React", React);
+vi.mock("@/components/MorningBriefing", () => ({ MorningBriefing: () => <section aria-label="گزارش صبحگاهی">گزارش صبحگاهی</section> }));
 const state = vi.hoisted(() => ({ data: undefined as unknown, isError: true, isLoading: false, refetch: vi.fn() }));
 vi.mock("@workspace/api-client-react", () => ({ useGetDashboardSummary: () => state, useGetSalesChart: () => ({ data: [], isLoading: false }), useGetCollectionsSummary: () => ({data:{totalCollected:123}}), useGetAlertsSummary: () => ({data:{creditRiskCount:2}}) }));
 afterEach(cleanup);

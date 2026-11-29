@@ -1,6 +1,9 @@
 import { OrderDetail } from "@/components/OrderDetail";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useState, useMemo, useCallback } from "react";
+import { Link } from "wouter";
+import { useAuth } from "@/lib/auth-context";
+import { canAccessRoute } from "@/lib/permissions";
 import {
   useListOrders,
   useUpdateOrder,
@@ -54,6 +57,7 @@ function Skeleton({ className }: { className: string }) {
 }
 
 export default function OrdersPage() {
+  const { user } = useAuth();
   const { data: ordersRaw, isLoading } = useListOrders();
   const [detailId, setDetailId] = useState<number | null>(() => { const raw = new URLSearchParams(window.location.search).get("orderId"); const id = Number(raw); return raw && /^[1-9][0-9]*$/.test(raw) && Number.isSafeInteger(id) ? id : null; });
   const qc = useQueryClient();
@@ -238,7 +242,10 @@ export default function OrdersPage() {
   );
 
   return (
-    <div className="p-4 sm:p-6 pb-24 lg:pb-6">
+    <div className="p-4 sm:p-6 pb-[calc(12rem+env(safe-area-inset-bottom))] lg:pb-6 max-lg:[&_button]:min-h-12 max-lg:[&_button]:min-w-12 max-lg:[&_input]:min-h-12 max-lg:[&_select]:min-h-12">
+      {canAccessRoute(user?.role, "/new-order") && <div className="fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 border-y bg-background/95 backdrop-blur-sm p-2 lg:hidden print:hidden">
+        <Link href="/new-order" className="flex min-h-12 min-w-12 items-center justify-center rounded-lg bg-primary px-4 font-semibold text-primary-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">ثبت سفارش جدید</Link>
+      </div>}
       <Dialog open={detailId !== null} onOpenChange={open => { if (!open) setDetailId(null); }}><DialogContent dir="rtl" className="max-h-[90dvh] overflow-y-auto"><DialogHeader><DialogTitle>جزئیات سفارش</DialogTitle><DialogDescription>اطلاعات دریافت‌شده از سفارش ثبت‌شده</DialogDescription></DialogHeader>{detailId !== null && <OrderDetail id={detailId} />}</DialogContent></Dialog>
       {/* Header */}
       <div className="flex items-center justify-between mb-4">

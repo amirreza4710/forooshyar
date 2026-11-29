@@ -1,40 +1,43 @@
-@page thermal-receipt {
-  size: 80mm 297mm;
-  margin: 3mm;
+@page thermal-receipt { size: 80mm 297mm; margin: 3mm; }
+@page invoice-a4 { size: A4; margin: 12mm; }
+
+.receipt-preview-paper {
+  box-sizing: border-box;
+  margin-inline: auto;
+  color: black;
+  background: white;
+  box-shadow: 0 6px 24px #0003;
+  overflow-wrap: anywhere;
+  text-align: right;
+  line-height: 1.5;
 }
+.receipt-preview-paper.thermal-receipt { width: 80mm; padding: 3mm; font-size: 10pt; }
+.receipt-preview-paper.thermal-receipt h2 { font-size: 12pt; }
+.receipt-preview-paper.a4-receipt { width: 210mm; min-height: 297mm; padding: 12mm; font-size: 11pt; }
+.receipt-preview-paper * { color: black; border-color: #bbb; }
 
 @media print {
-  body:has(#order-print.thermal-receipt) {
-    page: thermal-receipt;
-    width: 74mm;
-    margin: 0;
-    padding: 0;
-  }
-
-  body:has(#order-print.thermal-receipt) > :not(:has(#order-print.thermal-receipt)):not(#order-print) {
-    display: none !important;
-  }
-
-  body:has(#order-print.thermal-receipt) [role="dialog"] {
+  body:has(#order-print.thermal-receipt) { page: thermal-receipt; --receipt-width: 74mm; }
+  body:has(#order-print.a4-receipt) { page: invoice-a4; --receipt-width: 186mm; }
+  body:has(#order-print:is(.thermal-receipt, .a4-receipt)) { width: var(--receipt-width); margin: 0; padding: 0; }
+  body:has(#order-print:is(.thermal-receipt, .a4-receipt)) > :not(:has(#order-print)):not(#order-print) { display: none !important; }
+  body:has(#order-print:is(.thermal-receipt, .a4-receipt)) [role="dialog"] {
     display: block !important;
-    width: 74mm !important;
+    width: var(--receipt-width) !important;
     margin: 0 !important;
     padding: 0 !important;
     background: white !important;
     backdrop-filter: none !important;
   }
-
-  body:has(#order-print.thermal-receipt) [role="dialog"] > :not(:has(#order-print)):not(#order-print) {
-    display: none !important;
-  }
-
-  #order-print.thermal-receipt {
-    page: thermal-receipt;
+  body:has(#order-print:is(.thermal-receipt, .a4-receipt)) [role="dialog"] > :not(:has(#order-print)):not(#order-print) { display: none !important; }
+  .receipt-preview-stage { margin: 0 !important; padding: 0 !important; overflow: visible !important; background: white !important; }
+  #order-print:is(.thermal-receipt, .a4-receipt) {
     position: static;
     inset: auto;
     box-sizing: border-box;
-    width: 74mm;
-    max-width: 74mm;
+    width: var(--receipt-width);
+    max-width: var(--receipt-width);
+    min-height: 0;
     padding: 0;
     margin: 0;
     direction: rtl;
@@ -44,9 +47,11 @@
     overflow-wrap: anywhere;
     color: black;
     background: white;
+    box-shadow: none;
   }
-
-  #order-print.thermal-receipt * {
+  #order-print.thermal-receipt { page: thermal-receipt; }
+  #order-print.a4-receipt { page: invoice-a4; font-size: 11pt; }
+  #order-print:is(.thermal-receipt, .a4-receipt) * {
     color: black !important;
     background: transparent !important;
     border-color: black !important;
@@ -54,8 +59,7 @@
     text-shadow: none !important;
     backdrop-filter: none !important;
   }
-
   #order-print.thermal-receipt h2 { font-size: 12pt; }
-  #order-print.thermal-receipt h3 { break-after: avoid; }
-  #order-print.thermal-receipt .print-hide { display: none !important; }
+  #order-print h3 { break-after: avoid; }
+  #order-print .print-hide { display: none !important; }
 }

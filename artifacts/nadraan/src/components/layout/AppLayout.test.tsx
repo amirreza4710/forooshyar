@@ -8,6 +8,17 @@ vi.mock("./Sidebar", () => ({ default: ({ onNavClick }: { onNavClick: () => void
 vi.mock("./MobileBottomNav", () => ({ default: () => <nav>ناوبری پایین</nav> }));
 vi.mock("../NotificationBell", () => ({ default: () => null }));
 afterEach(cleanup);
+it("اعلان اتصال موبایل با قطع و وصل شبکه تغییر می‌کند", () => {
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+  render(<AppLayout>محتوا</AppLayout>);
+  expect(screen.getByRole("status").textContent).toContain("آنلاین");
+  online.mockReturnValue(false); fireEvent(window, new Event("offline"));
+  expect(screen.getByRole("status").textContent).toContain("حالت محلی");
+  online.mockReturnValue(true); fireEvent(window, new Event("online"));
+  expect(screen.getByRole("status").textContent).toContain("متصل به سرور");
+  online.mockRestore();
+});
 it("منوی بسته موبایل پیوند نامرئی ندارد و با گریز بسته و تمرکز برمی‌گردد", async () => {
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
   render(<AppLayout><button>محتوای صفحه</button></AppLayout>);

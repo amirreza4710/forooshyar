@@ -37,7 +37,7 @@ export default function MobileBottomNav() {
             <button
               key={href}
               onClick={() => navigate(href)}
-              className="flex flex-col items-center justify-center gap-0.5 -mt-5"
+              className="flex flex-col items-center justify-center gap-0.5 -mt-5 min-h-12 min-w-12"
               aria-label={label}
             >
               <div className="w-13 h-13 rounded-2xl bg-primary shadow-lg shadow-primary/30 flex items-center justify-center p-3">
@@ -49,7 +49,7 @@ export default function MobileBottomNav() {
             <button
               key={href}
               onClick={() => navigate(href)}
-              className="flex flex-col items-center justify-center gap-1 flex-1 h-full min-w-0 group"
+              className="flex flex-col items-center justify-center gap-1 flex-1 h-full min-h-12 min-w-12 group"
               aria-label={label}
             >
               <div className={[

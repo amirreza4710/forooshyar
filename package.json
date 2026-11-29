@@ -17,6 +17,8 @@
     "test": "pnpm run --recursive --if-present test",
     "preview:fullstack": "node scripts/start-preview.mjs",
     "kiri:share": "kiri share 3300 --name forooshyar",
+    "db:backup": "pnpm --filter @workspace/scripts run backup",
+    "watchdog": "node scripts/tunnel-watchdog.mjs",
     "graph:generate": "bash scripts/generate-graph.sh"
   },
   "private": true,

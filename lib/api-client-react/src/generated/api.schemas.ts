@@ -921,6 +921,135 @@ export interface PerformanceReportResponse {
   reps: PerformanceRepItem[];
 }
 
+export type SyncBatchVisitItemStatus = typeof SyncBatchVisitItemStatus[keyof typeof SyncBatchVisitItemStatus];
+
+
+export const SyncBatchVisitItemStatus = {
+  IN_PROGRESS: 'IN_PROGRESS',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export type SyncBatchVisitItemResult = typeof SyncBatchVisitItemResult[keyof typeof SyncBatchVisitItemResult];
+
+
+export const SyncBatchVisitItemResult = {
+  ORDERED: 'ORDERED',
+  NO_ORDER: 'NO_ORDER',
+  FOLLOW_UP: 'FOLLOW_UP',
+  CLOSED: 'CLOSED',
+} as const;
+
+export interface SyncBatchVisitItem {
+  clientVisitId: string;
+  customerId: number;
+  checkIn?: string;
+  checkOut?: string;
+  latitude?: string;
+  longitude?: string;
+  status?: SyncBatchVisitItemStatus;
+  result?: SyncBatchVisitItemResult;
+  notes?: string;
+}
+
+export interface SyncBatchOrderItem {
+  clientOrderId: string;
+  clientVisitId?: string;
+  customerId: number;
+  items: OrderItem[];
+  discount?: number;
+  paymentMethod?: string;
+  notes?: string;
+}
+
+export interface SyncBatchInput {
+  clientBatchId: string;
+  clientTimestamp?: string;
+  visits?: SyncBatchVisitItem[];
+  orders?: SyncBatchOrderItem[];
+}
+
+export interface SyncedVisitResult {
+  clientVisitId: string;
+  serverId: number;
+  code: string;
+  status: string;
+  isNew: boolean;
+}
+
+export interface SyncedOrderResult {
+  clientOrderId: string;
+  serverId: number;
+  code: string;
+  total: number;
+  status: string;
+  creditStatus: string;
+  isNew: boolean;
+}
+
+export interface SyncConflictItem {
+  type: string;
+  clientId: string;
+  reason: string;
+  actionTaken: string;
+}
+
+export interface SyncBatchSummary {
+  totalVisits: number;
+  totalOrders: number;
+  totalAmount: number;
+}
+
+export interface SyncBatchResult {
+  success: boolean;
+  clientBatchId: string;
+  serverTimestamp: string;
+  syncedVisits: SyncedVisitResult[];
+  syncedOrders: SyncedOrderResult[];
+  conflicts: SyncConflictItem[];
+  summary: SyncBatchSummary;
+}
+
+export interface MorningBriefingOverdueItem {
+  id: number;
+  code: string;
+  customerId: number;
+  customerName: string;
+  amount: number;
+  /** @nullable */
+  dueDate: string | null;
+  method: string;
+}
+
+export type MorningBriefingOverdueCollections = {
+  count: number;
+  totalAmount: number;
+  items: MorningBriefingOverdueItem[];
+};
+
+export type MorningBriefingTargetsPacing = {
+  achievedAmount: number;
+  totalTargetAmount: number;
+  pacingPercent: number;
+  expectedLinearPacingPercent: number;
+  onTrack: boolean;
+};
+
+export type MorningBriefingVisitCompliance = {
+  totalVisitsToday: number;
+  completedVisitsToday: number;
+  inProgressVisitsToday: number;
+  orderedVisitsToday: number;
+  complianceRatePercent: number;
+};
+
+export interface MorningBriefing {
+  generatedAt: string;
+  overdueCollections: MorningBriefingOverdueCollections;
+  targetsPacing: MorningBriefingTargetsPacing;
+  visitCompliance: MorningBriefingVisitCompliance;
+}
+
 export type ListVisitsParams = {
 customerId?: number;
 userId?: number;

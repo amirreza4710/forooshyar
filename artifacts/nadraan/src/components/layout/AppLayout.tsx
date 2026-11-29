@@ -5,6 +5,7 @@ import MobileBottomNav from "./MobileBottomNav";
 import NotificationBell from "../NotificationBell";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Menu } from "lucide-react";
+import { useNetworkStatus } from "@/hooks/use-network-status";
 
 function useIsMobile() {
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 1024);
@@ -37,6 +38,7 @@ const PAGE_TITLES: Record<string, string> = {
 
 export default function AppLayout({ children }: { children: ReactNode }) {
   const isMobile = useIsMobile();
+  const online = useNetworkStatus();
   const menuButton = useRef<HTMLButtonElement>(null);
   const [sidebarOpen, setSidebarOpen] = useState(!isMobile);
   const [location] = useLocation();
@@ -63,11 +65,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <main className="flex-1 flex flex-col overflow-hidden min-w-0">
 
         {/* Top bar */}
-        <header className="flex items-center gap-2 sm:gap-3 px-3 sm:px-5 h-12 border-b border-border bg-background/95 backdrop-blur-sm shrink-0 z-10">
+        <header className="shrink-0 z-10">
+        <div className="flex items-center gap-2 sm:gap-3 px-3 sm:px-5 h-12 border-b border-border bg-background/95 backdrop-blur-sm">
           <button
             ref={menuButton}
             onClick={() => setSidebarOpen(o => !o)}
-            className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors shrink-0 min-w-[36px] min-h-[36px] flex items-center justify-center"
+            className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors shrink-0 min-w-12 min-h-12 flex items-center justify-center"
             aria-label={sidebarOpen ? "بستن منوی اصلی" : "باز کردن منوی اصلی"}
             aria-expanded={sidebarOpen}
           >
@@ -85,6 +88,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           </span>
 
           <NotificationBell />
+        </div>
+        {isMobile && <div role="status" aria-live="polite" aria-atomic="true" title="وضعیت اینترنت مرورگر؛ پاسخ‌گویی سرور جداگانه بررسی می‌شود" className={`flex items-center gap-2 border-b px-4 py-1.5 text-xs shrink-0 transition-colors motion-reduce:transition-none ${online ? "bg-emerald-500/5 text-emerald-600 dark:text-emerald-400" : "bg-amber-500/10 text-amber-700 dark:text-amber-400"}`}>
+          <span aria-hidden="true" className={`h-2 w-2 rounded-full shrink-0 ${online ? "bg-emerald-500" : "bg-amber-500 animate-pulse motion-reduce:animate-none"}`} />
+          {online ? "آنلاین / متصل به سرور" : "آفلاین / اتصال به اینترنت برقرار نیست (حالت محلی)"}
+        </div>}
         </header>
 
         {/* Page content */}
