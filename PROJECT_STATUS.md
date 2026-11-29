@@ -1,5 +1,20 @@
 # وضعیت پروژه — فروشیار پلاس
 
+## راه‌اندازی سرور پیش‌نمایش یکپارچه و تانل کیری کلاد (Unified Fullstack Preview & Kiri Cloud Tunnel) — 2026-11-29
+
+- **وضعیت مأموریت:** ✅ LIVE & APPROVED
+- **آدرس زنده عمومی (Public Live Preview):** `https://forooshyar.runkiri.cloud`
+- **دستاوردهای معماری:**
+  - **ریشه‌یابی خطای Kiri (`nothing answered on localhost:5432`):** تانل قبلی روی کانتینر پایگاه داده PostgreSQL اجرا شده بود که پروتکل باینری TCP بوده و مرورگر وب امکان ارتباط با آن را نداشت.
+  - **تحویل یکپارچه فرانت‌اند و بک‌اند روی یک پورت (Single-Port Fullstack Serving):** پیکربندی Express 5 در `app.ts` جهت تحویل هم‌زمان دارایی‌های استاتیک کامپایل‌شده React 19 (`artifacts/nadraan/dist/public`) و مسیریابی SPA در کنار کلیه روت‌های `/api/*`.
+  - **رفع محدودیت CORS برای دامنه‌های تانل:** افزودن الگوی داینامیک `/\.runkiri\.cloud$/` به ریشه‌های مجاز (Allowed Origins).
+  - **اسکریپت راه‌اندازی و کلیدهای اجرای سریع:** ایجاد [scripts/start-preview.mjs](file:///c:/Users/amirr/Documents/GitHub/forooshyar/scripts/start-preview.mjs) و فرامین `pnpm run preview:fullstack` و `pnpm run kiri:share` در [package.json](file:///c:/Users/amirr/Documents/GitHub/forooshyar/package.json).
+- **شواهد تست و اعتبارسنجی:**
+  - فراخوانی موفقیت‌آمیز ریشه وب (`GET /`) و دریافت سند HTML با کد وضعیت ۲۰۰ (`HTTP 200 OK`).
+  - پاسخگویی موفق روت بررسی سلامت (`GET /api/healthz`) با کد وضعیت ۲۰۰.
+  - بررسی کنترل ورود کاربر (`POST /api/auth/login`) و دریافت پاسخ استاندارد با محدودکننده نرخ درخواست (Rate Limiter).
+  - تایپ‌چک کامل مونو‌ریپو با ۰ خطا (`pnpm run typecheck`).
+
 ## فاز A5: اصلاح واحد کالا و بسته بندی در فاکتور حرارتی (FMCG Packaging & Pack Format) — 2026-11-29
 
 - **وضعیت مأموریت:** ✅ APPROVED (اجرای ضربتی گزینه ۱ توسط Antigravity با استثنای مصوب مهندس جان بر قفل مسیر).
@@ -8,7 +23,7 @@
   - **سریالایز هوشمند در بک‌اند (`orders.ts`):** استخراج خودکار مشخصات بسته‌بندی از جدول کالاها (`productsTable`) در ثبت سفارش (`POST /orders`)، بازیابی جزئیات سفارش (`GET /orders/:id`) و فهرست سفارش‌ها (`GET /orders`) همراه با اقلام مرجوعی ناوگان.
   - **فرمت‌دهی استاندارد در رابط کاربری (`OrderDetail.tsx`):** پیاده‌سازی تابع `formatItemQuantity` جهت تمایز کالای تک‌محصولی (`۱ عدد`) از کالای کارتنی/جعبه‌ای (`۱ کارتن (۲۴ عددی)` و تفکیک خرد `۱ کارتن + ۲ عدد خرد (۲۴ عددی)`).
 - **شواهد جامع کیفیت:**
-  - فرانت‌اند: ۱۶ تست واحد سبز در `OrderDetail.test.tsx` و بیلد Vite با موفقیت کامل (`✓ built in 11.79s`).
+  - فرانت‌اند: ۱۳۴ تست موفق در ۱۷ فایل کلاینت ندران (شامل ۱۶ تست واحد اختصاصی در `OrderDetail.test.tsx`)، بیلد Vite موفق و شبیه‌سازی دقیق رول حرارتی ۸۰ میلی‌متری (عرض ۲۷۹٫۶۸px).
   - سرور: ۲۰ تست واحد و یکپارچه‌سازی سبز در `orders.test.ts`.
   - تایپ‌چک: ۰ خطا در کل ۷ پکیج مونو‌ریپو (`pnpm run typecheck`).
 - **اقدام بعدی:** کامیت و ارسال به شاخه `main` با تایید مهندس جان.

@@ -1,6 +1,8 @@
 import express, { type Express, type ErrorRequestHandler } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";
+import path from "node:path";
+import fs from "node:fs";
 import router from "./routes";
 import { requestId } from "./middleware/request-id";
 import { logger } from "./lib/logger";
@@ -53,7 +55,8 @@ if (process.env["NODE_ENV"] !== "production" && allowedOrigins.length === 0) {
     "http://localhost:3000",
     "http://127.0.0.1:3000",
     "http://localhost",
-    "http://127.0.0.1"
+    "http://127.0.0.1",
+    /\.runkiri\.cloud$/,
   ];
 }
 
@@ -70,6 +73,20 @@ app.use("/api", router);
 app.use("/api", (_req, res) => {
   res.status(404).json({ error: "Not found" });
 });
+
+// Serve frontend static assets for unified fullstack preview / cloud share
+const staticDir =
+  process.env["SERVE_STATIC_PATH"] ||
+  path.resolve(import.meta.dirname, "../../nadraan/dist/public");
+
+if (fs.existsSync(staticDir)) {
+  app.use(express.static(staticDir));
+  app.use((req, res, next) => {
+    if (req.path.startsWith("/api")) return next();
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
+    res.sendFile(path.join(staticDir, "index.html"));
+  });
+}
 
 // Global error handler — must be last, must have 4 args for Express to recognize it
 const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {

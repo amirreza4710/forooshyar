@@ -15,6 +15,8 @@
     "typecheck": "pnpm run typecheck:libs && pnpm run --recursive --if-present typecheck",
     "test:libs": "pnpm --filter \"./lib/*\" test",
     "test": "pnpm run --recursive --if-present test",
+    "preview:fullstack": "node scripts/start-preview.mjs",
+    "kiri:share": "kiri share 3300 --name forooshyar",
     "graph:generate": "bash scripts/generate-graph.sh"
   },
   "private": true,
