@@ -1,23 +1,22 @@
-import { useQuery } from "@tanstack/react-query";
-import { ApiError } from "@workspace/api-client-react";
-import { z } from "zod";
+import { useGetMorningBriefing, type MorningBriefing as MorningBriefingData } from "@workspace/api-client-react";
 import { Link } from "wouter";
-import { getToken } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 
-const amount = z.number().finite().nonnegative();
-const count = amount.int();
-const percent = amount.max(100);
-// shortcut: قرارداد هنوز هوک تولیدشده ندارد؛ پس از تولید کلاینت، این مصرف‌کننده جایگزین شود.
-const briefingSchema = z.object({
-  overdueCollections: z.object({ count, totalAmount: amount, items: z.array(z.object({
-    id: count.positive(), code: z.string(), customerId: count.positive(), customerName: z.string(),
-    amount, dueDate: z.string().datetime({ offset: true }).nullable(), method: z.string(),
-  })) }),
-  targetsPacing: z.object({ achievedAmount: amount, totalTargetAmount: amount, pacingPercent: amount, expectedLinearPacingPercent: percent, onTrack: z.boolean() }),
-  visitCompliance: z.object({ totalVisitsToday: count, completedVisitsToday: count, inProgressVisitsToday: count, orderedVisitsToday: count, complianceRatePercent: percent }),
-});
-const endpoint = "/api/dashboard/morning-briefing";
+function hasDisplayableData(data?: MorningBriefingData): data is MorningBriefingData {
+  const overdue = data?.overdueCollections;
+  const pacing = data?.targetsPacing;
+  const visits = data?.visitCompliance;
+  if (!overdue || !pacing || !visits || !Array.isArray(overdue.items)) return false;
+  const amounts = [overdue.totalAmount, pacing.achievedAmount, pacing.totalTargetAmount, pacing.pacingPercent, pacing.expectedLinearPacingPercent, visits.complianceRatePercent];
+  const counts = [overdue.count, visits.totalVisitsToday, visits.completedVisitsToday, visits.inProgressVisitsToday, visits.orderedVisitsToday];
+  return amounts.every(value => typeof value === "number" && Number.isFinite(value) && value >= 0)
+    && counts.every(value => Number.isSafeInteger(value) && value >= 0)
+    && pacing.expectedLinearPacingPercent <= 100 && visits.complianceRatePercent <= 100 && typeof pacing.onTrack === "boolean"
+    && overdue.items.every(item => item && Number.isSafeInteger(item.id) && item.id > 0 && Number.isSafeInteger(item.customerId) && item.customerId > 0
+      && [item.code, item.customerName, item.method].every(value => typeof value === "string")
+      && typeof item.amount === "number" && Number.isFinite(item.amount) && item.amount >= 0
+      && (item.dueDate === null || (typeof item.dueDate === "string" && Number.isFinite(Date.parse(item.dueDate)))));
+}
 const n = (value: number) => value.toLocaleString("fa-IR");
 function Money({ value }: { value: number }) {
   return <span className="inline-flex flex-col"><span>{n(value)} ریال</span><span className="text-xs font-normal text-muted-foreground">{(value / 10).toLocaleString("fa-IR", { maximumFractionDigits: 1 })} تومان</span></span>;
@@ -25,19 +24,11 @@ function Money({ value }: { value: number }) {
 const card = "rounded-xl border bg-card p-3 sm:p-4 space-y-2 min-w-0";
 
 export function MorningBriefing() {
-  const query = useQuery({
-    queryKey: [endpoint],
-    queryFn: async ({ signal }) => {
-      const token = getToken();
-      const response = await fetch(endpoint, { credentials: "include", signal, headers: { Accept: "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
-      if (!response.ok) throw new ApiError(response, null, { method: "GET", url: endpoint });
-      return briefingSchema.parse(await response.json());
-    },
-  });
+  const query = useGetMorningBriefing();
   const data = query.data;
   return <section aria-label="گزارش صبحگاهی" dir="rtl" className="space-y-3">
     <h2 className="text-lg font-bold">گزارش صبحگاهی</h2>
-    {query.isPending ? <p role="status">در حال دریافت گزارش صبحگاهی...</p> : query.isError || !data ? <p role="alert" className="rounded-xl border p-3 text-destructive">دریافت گزارش صبحگاهی ناموفق بود. <Button variant="link" disabled={query.isFetching} onClick={() => void query.refetch()}>تلاش مجدد</Button></p> : <>
+    {query.isPending ? <p role="status">در حال دریافت گزارش صبحگاهی...</p> : query.isError || !hasDisplayableData(data) ? <p role="alert" className="rounded-xl border p-3 text-destructive">دریافت گزارش صبحگاهی ناموفق بود. <Button variant="link" disabled={query.isFetching} onClick={() => void query.refetch()}>تلاش مجدد</Button></p> : <>
       <div className="grid gap-3 md:grid-cols-3">
         <section aria-label="وصولی‌های سررسیدشده" className={`${card} border-amber-500/30`}>
           <h3 className="text-sm text-muted-foreground">وصولی‌های سررسیدشده</h3>
