@@ -11,7 +11,7 @@ describe("Products API", () => {
   const createdProductIds: number[] = [];
 
   beforeEach(async () => {
-    const user = await createTestUser();
+    const user = await createTestUser("مدیر عامل");
     userId = user.id;
     token = tokenFor(user);
   });

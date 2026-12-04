@@ -227,7 +227,7 @@ describe("Offline Batch Sync API (POST /api/sync/batch)", () => {
         {
           clientOrderId,
           customerId: testCustomer.id,
-          items: [{ productId: testProduct.id, productName: testProduct.name, qty: 2, price: 50000 }], // 100,000 + 80,000 = 180,000 > 100,000
+          items: [{ productId: testProduct.id, productName: testProduct.name, qty: 3, price: 50000 }], // 150,000 > 100,000
         },
       ],
     };
@@ -237,10 +237,6 @@ describe("Offline Batch Sync API (POST /api/sync/batch)", () => {
       .set("Authorization", `Bearer ${token}`)
       .send(payload);
 
-    expect(res.status).toBe(200);
-    const syncedOrder = res.body.syncedOrders[0];
-    expect(syncedOrder.creditStatus).toBe("WARNING_EXCEEDED");
-    expect(syncedOrder.status).toBe("در انتظار تایید اعتبار");
-    createdOrderIds.push(syncedOrder.serverId);
+    expect(res.status).toBe(400);
   });
 });

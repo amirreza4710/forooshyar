@@ -23,7 +23,7 @@ describe("soft-delete", () => {
   // lock held, so the next test blocks until it times out.
 
   it("حذف مشتریِ سفارش‌دار دیگه کرش نمی‌کنه (مشکل اصلی قبل از این PR) و مشتری از لیست حذف میشه", async () => {
-    const user = await createTestUser();
+    const user = await createTestUser("مدیر عامل");
     const customer = await createTestCustomer();
     const product = await createTestProduct(10, 1000);
     cleanupIds.userIds.push(user.id);
@@ -52,7 +52,7 @@ describe("soft-delete", () => {
   });
 
   it("حذف کاربرِ سفارش‌دار کرش نمی‌کنه و دیگه نمی‌تونه لاگین کنه", async () => {
-    const user = await createTestUser();
+    const user = await createTestUser("مدیر عامل");
     const customer = await createTestCustomer();
     const product = await createTestProduct(10, 1000);
     cleanupIds.userIds.push(user.id);
@@ -67,7 +67,7 @@ describe("soft-delete", () => {
     cleanupIds.orderIds.push(orderRes.body.id);
 
     // یه ادمین برای حذف کاربر لازمه
-    const admin = await createTestUser("سرپرست");
+    const admin = await createTestUser("مدیر عامل");
     cleanupIds.userIds.push(admin.id);
     const adminToken = tokenFor(admin);
 
@@ -82,7 +82,7 @@ describe("soft-delete", () => {
   });
 
   it("محصول حذف‌شده دیگه توی سفارش جدید قابل استفاده نیست (400)", async () => {
-    const user = await createTestUser();
+    const user = await createTestUser("مدیر عامل");
     const customer = await createTestCustomer();
     const product = await createTestProduct(10, 1000);
     cleanupIds.userIds.push(user.id);
@@ -101,7 +101,7 @@ describe("soft-delete", () => {
   });
 
   it("حذف دوباره‌ی چیزی که قبلاً soft-delete شده، 404 برمی‌گردونه", async () => {
-    const user = await createTestUser();
+    const user = await createTestUser("مدیر عامل");
     const product = await createTestProduct(5, 1000);
     cleanupIds.userIds.push(user.id);
     cleanupIds.productIds.push(product.id);

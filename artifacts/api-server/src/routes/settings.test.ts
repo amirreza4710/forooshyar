@@ -38,7 +38,7 @@ vi.mock("@workspace/db", () => {
 });
 
 describe("Settings Routes", () => {
-  const adminToken = signToken({ id: 1, username: "admin", name: "مدیر تستی", role: "سرپرست" });
+  const adminToken = signToken({ id: 1, username: "admin", name: "مدیر تستی", role: "مدیر عامل" });
   const repToken = signToken({ id: 2, username: "rep", name: "نماینده تستی", role: "نماینده فروش" });
 
   const mockSettings = {

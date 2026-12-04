@@ -142,7 +142,7 @@ describe("Hydra ACP Routes (TASK-004)", () => {
       .set("Authorization", `Bearer ${visitorToken}`);
 
     expect(res.status).toBe(403);
-    expect(res.body.error).toContain("مدیر عامل و مدیر سیستم");
+    expect(res.body.error).toContain("مدیر عامل و مدیر فروش");
   });
 
   it("POST /api/hydra/intents/:intentId/escalate records presidential decision", async () => {

@@ -127,7 +127,7 @@ describe("Empirical Challenger Stress Suite — Milestone 1 (D1, D2, D3)", () =>
     id: 1,
     username: "admin",
     name: "مدیر تستی",
-    role: "سرپرست",
+    role: "مدیر عامل",
     password: "$2a$10$hashedAdminPassword",
     createdAt: new Date(),
   };
@@ -481,6 +481,11 @@ describe("Empirical Challenger Stress Suite — Milestone 1 (D1, D2, D3)", () =>
       });
 
       const txMock = {
+        select: vi.fn().mockReturnValue({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue([{ id: 5, role: "نماینده فروش" }]),
+          }),
+        }),
         update: txUpdateMock,
         insert: vi.fn().mockReturnValue({
           values: vi.fn().mockResolvedValue([{ id: 1 }]),
