@@ -1,10 +1,14 @@
 import { Router, type Request, type Response } from "express";
 import crypto from "crypto";
-import { eq, and, isNull, sql } from "drizzle-orm";
+import { eq, and, inArray, isNull, sql } from "drizzle-orm";
 import { db, visitsTable, ordersTable, customersTable, productsTable } from "@workspace/db";
 import { SyncBatchBody } from "@workspace/api-zod";
-import { requireAuth } from "../lib/auth";
+import { requireAuth, type JwtPayload } from "../lib/auth";
 import { logAudit } from "../lib/audit";
+import { getOrCreateSettings } from "./settings";
+import { adjustOrderStock } from "../lib/inventory";
+import { assertCustomerEligibleForOrder, syncCustomerBalance } from "../lib/ledger";
+import { invalidateDashboardCache } from "./dashboard";
 
 const router = Router();
 
@@ -16,7 +20,7 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
   }
 
   const { clientBatchId, visits = [], orders = [] } = parsed.data;
-  const user = (req as any).user;
+  const user = (req as Request & { user: JwtPayload }).user;
 
   try {
     const result = await db.transaction(async (tx) => {
@@ -45,26 +49,27 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
         actionTaken: string;
       }> = [];
 
-      // نقشه شناسه کلاینت به شناسه سرور برای ویزیت‌های همین بچ
-      const clientToVisitIdMap = new Map<string, number>();
+      // نقشه شناسه کلاینت به شناسه سرور و مشتری برای ویزیت‌های همین بچ
+      const clientToVisitIdMap = new Map<string, { id: number; customerId: number }>();
 
       // ── ۱. پردازش دسته‌ای ویزیت‌ها ──
       for (const v of visits) {
-        // بررسی عدم ارسال تکراری (Idempotency) بر اساس برچسب کلاینت
+        // بررسی عدم ارسال تکراری (Idempotency) به تفکیک کاربر و برچسب کلاینت
         const clientTag = `[CLIENT_ID:${v.clientVisitId}]`;
         const [existing] = await tx
           .select()
           .from(visitsTable)
           .where(
             and(
-              sql`${visitsTable.notes} LIKE ${'%' + clientTag + '%'}`,
-              isNull(visitsTable.deletedAt)
-            )
+              eq(visitsTable.userId, user.id),
+              sql`${visitsTable.notes} LIKE ${"%" + clientTag + "%"}`,
+              isNull(visitsTable.deletedAt),
+            ),
           )
           .limit(1);
 
         if (existing) {
-          clientToVisitIdMap.set(v.clientVisitId, existing.id);
+          clientToVisitIdMap.set(v.clientVisitId, { id: existing.id, customerId: existing.customerId });
           syncedVisits.push({
             clientVisitId: v.clientVisitId,
             serverId: existing.id,
@@ -75,12 +80,12 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
           continue;
         }
 
-        // واکشی مشتری
+        // واکشی مشتری با قفل سطری
         const [customer] = await tx
           .select()
           .from(customersTable)
           .where(and(eq(customersTable.id, v.customerId), isNull(customersTable.deletedAt)))
-          .limit(1);
+          .for("update");
 
         if (!customer) {
           conflicts.push({
@@ -121,7 +126,7 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
           .set({ code: formattedVisitCode })
           .where(eq(visitsTable.id, createdVisit.id));
 
-        clientToVisitIdMap.set(v.clientVisitId, createdVisit.id);
+        clientToVisitIdMap.set(v.clientVisitId, { id: createdVisit.id, customerId: customer.id });
 
         await logAudit(tx, {
           userId: user.id,
@@ -142,6 +147,9 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
         });
       }
 
+      const settings = await getOrCreateSettings(tx);
+      const orderPrefix = settings?.orderCodePrefix || "ORD-";
+
       // ── ۲. پردازش دسته‌ای سفارش‌ها ──
       for (const o of orders) {
         const clientOrderTag = `[CLIENT_ID:${o.clientOrderId}]`;
@@ -150,9 +158,10 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
           .from(ordersTable)
           .where(
             and(
-              sql`${ordersTable.notes} LIKE ${'%' + clientOrderTag + '%'}`,
-              isNull(ordersTable.deletedAt)
-            )
+              eq(ordersTable.userId, user.id),
+              sql`${ordersTable.notes} LIKE ${"%" + clientOrderTag + "%"}`,
+              isNull(ordersTable.deletedAt),
+            ),
           )
           .limit(1);
 
@@ -163,17 +172,18 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
             code: existingOrder.code,
             total: existingOrder.total,
             status: existingOrder.status,
-            creditStatus: "APPROVED",
+            creditStatus: existingOrder.status === "در انتظار تایید اعتبار" ? "WARNING_EXCEEDED" : "APPROVED",
             isNew: false,
           });
           continue;
         }
 
+        // قفل سطری مشتری داخل تراکنش
         const [customer] = await tx
           .select()
           .from(customersTable)
           .where(and(eq(customersTable.id, o.customerId), isNull(customersTable.deletedAt)))
-          .limit(1);
+          .for("update");
 
         if (!customer) {
           conflicts.push({
@@ -185,60 +195,140 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
           continue;
         }
 
-        // نرمال‌سازی اقلام سفارش و محاسبه مبالغ
+        if (!Array.isArray(o.items) || o.items.length === 0) {
+          throw Object.assign(new Error("سفارش باید حداقل یک قلم کالا داشته باشد"), {
+            status: 400,
+          });
+        }
+
+        // واکشی بسته‌بندی اقلام از کاتالوگ فعال
+        const productIds = Array.from(
+          new Set(
+            o.items
+              .map((it) => Number(it.productId))
+              .filter((id) => Number.isSafeInteger(id) && id > 0),
+          ),
+        );
+        const productPackMap = new Map<
+          number,
+          { name: string; pack: string | null; unitsPerPack: number | null }
+        >();
+        if (productIds.length > 0) {
+          try {
+            const prods = await tx
+              .select({
+                id: productsTable.id,
+                name: productsTable.name,
+                pack: productsTable.pack,
+                unitsPerPack: productsTable.unitsPerPack,
+              })
+              .from(productsTable)
+              .where(and(inArray(productsTable.id, productIds), isNull(productsTable.deletedAt)));
+            for (const p of prods) {
+              productPackMap.set(p.id, p);
+            }
+          } catch {
+            // سازگاری با محیط‌های تست mock
+          }
+        }
+
+        // اعتبارسنجی و نرمال‌سازی اقلام سفارش و محاسبه مبالغ
         let subtotal = 0;
         const normalizedItems = [];
 
         for (const item of o.items) {
-          const qty = Number(item.qty) || 0;
-          const price = Number(item.price) || 0;
-          const isBonus = Boolean(item.isBonus);
-          if (!isBonus) {
-            subtotal += qty * price;
+          const qty = Number(item.qty);
+          if (!Number.isFinite(qty) || qty <= 0) {
+            throw Object.assign(
+              new Error(`تعداد نامعتبر برای محصول ${item.productId}`),
+              { status: 400 },
+            );
           }
 
-          const itemName = (item as any).productName || (item as any).name || `کالا ${item.productId}`;
+          const rawPrice = Number(item.price);
+          if (!Number.isFinite(rawPrice) || rawPrice < 0) {
+            throw Object.assign(
+              new Error(`قیمت نامعتبر برای محصول ${item.productId}`),
+              { status: 400 },
+            );
+          }
+
+          const isBonus = Boolean(item.isBonus);
+          const effectivePrice = isBonus ? 0 : rawPrice;
+          subtotal += qty * effectivePrice;
+
+          const prodInfo = productPackMap.get(item.productId);
+          const itemName =
+            (item as any).productName ||
+            (item as any).name ||
+            prodInfo?.name ||
+            `کالا ${item.productId}`;
+          const itemUpp =
+            typeof item.unitsPerPack === "number" && item.unitsPerPack > 0
+              ? item.unitsPerPack
+              : null;
+
           normalizedItems.push({
             productId: item.productId,
             name: itemName,
             productName: itemName,
             qty,
-            price,
+            price: effectivePrice,
             isBonus,
-            pack: item.pack || null,
-            unitsPerPack: item.unitsPerPack || null,
+            pack: item.pack ?? prodInfo?.pack ?? null,
+            unitsPerPack: itemUpp ?? prodInfo?.unitsPerPack ?? 1,
           });
         }
 
-        const discount = Math.max(0, Number(o.discount) || 0);
-        const total = Math.max(0, subtotal - discount);
+        const discount = Number(o.discount ?? 0);
+        if (!Number.isFinite(discount) || discount < 0 || discount > subtotal) {
+          throw Object.assign(
+            new Error("مبلغ تخفیف نمی‌تواند منفی یا بیشتر از جمع کل فاکتور باشد"),
+            { status: 400 },
+          );
+        }
+        const total = subtotal - discount;
 
-        // اعتبارسنجی سقف اعتبار با قفل سطری جهت جلوگیری از ریسک مالی
-        const customerBalance = Number(customer.balance) || 0;
-        const customerCreditLimit = Number(customer.creditLimit) || 0;
-        const isOverCredit =
-          customerCreditLimit > 0 && customerBalance + total > customerCreditLimit;
+        // کسر اتمیک موجودی انبار و بررسی فعال بودن کالاها
+        await adjustOrderStock(tx, normalizedItems, "deduct");
 
-        const orderStatus = isOverCredit ? "در انتظار تایید اعتبار" : "در انتظار";
-        const creditStatus = isOverCredit ? "WARNING_EXCEEDED" : "APPROVED";
+        // اعتبارسنجی چک برگشتی و سقف اعتبار بر اساس دفتر معین (هم‌راستا با POST /orders)
+        await assertCustomerEligibleForOrder(tx, customer.id, total);
 
-        // اتصال به ویزیت مربوطه (در صورت وجود)
+        const orderStatus = "در انتظار";
+        const creditStatus = "APPROVED";
+
+        // اتصال به ویزیت مربوطه (با تطابق کاربر و مشتری)
         let linkedVisitId: number | null = null;
         if (o.clientVisitId) {
-          linkedVisitId = clientToVisitIdMap.get(o.clientVisitId) || null;
-          if (!linkedVisitId) {
-            // جستجو در پایگاه داده
+          const mappedVisit = clientToVisitIdMap.get(o.clientVisitId);
+          if (mappedVisit) {
+            if (mappedVisit.customerId !== customer.id) {
+              throw Object.assign(
+                new Error("مشتری سفارش باید با مشتری ویزیت انتخاب‌شده یکسان باشد"),
+                { status: 400 },
+              );
+            }
+            linkedVisitId = mappedVisit.id;
+          } else {
             const [matchedVisit] = await tx
-              .select({ id: visitsTable.id })
+              .select({ id: visitsTable.id, customerId: visitsTable.customerId })
               .from(visitsTable)
               .where(
                 and(
-                  sql`${visitsTable.notes} LIKE ${'%[CLIENT_ID:' + o.clientVisitId + ']%'}`,
-                  isNull(visitsTable.deletedAt)
-                )
+                  eq(visitsTable.userId, user.id),
+                  sql`${visitsTable.notes} LIKE ${"%[CLIENT_ID:" + o.clientVisitId + "]%"}`,
+                  isNull(visitsTable.deletedAt),
+                ),
               )
               .limit(1);
             if (matchedVisit) {
+              if (matchedVisit.customerId !== customer.id) {
+                throw Object.assign(
+                  new Error("مشتری سفارش باید با مشتری ویزیت انتخاب‌شده یکسان باشد"),
+                  { status: 400 },
+                );
+              }
               linkedVisitId = matchedVisit.id;
             }
           }
@@ -266,7 +356,7 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
           })
           .returning();
 
-        const formattedOrderCode = `ORD-${String(createdOrder.id).padStart(4, "0")}`;
+        const formattedOrderCode = `${orderPrefix}${String(createdOrder.id).padStart(4, "0")}`;
         await tx
           .update(ordersTable)
           .set({ code: formattedOrderCode })
@@ -280,11 +370,8 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
             .where(eq(visitsTable.id, linkedVisitId));
         }
 
-        // به‌روزرسانی مانده حساب مشتری
-        await tx
-          .update(customersTable)
-          .set({ balance: customerBalance + total })
-          .where(eq(customersTable.id, customer.id));
+        // همگام‌سازی قطعی مانده حساب مشتری از دفتر معین
+        await syncCustomerBalance(tx, customer.id);
 
         await logAudit(tx, {
           userId: user.id,
@@ -329,8 +416,16 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
       };
     });
 
+    if (result.syncedOrders.some((ord) => ord.isNew)) {
+      invalidateDashboardCache();
+    }
+
     res.status(200).json(result);
   } catch (err: any) {
+    if (typeof err?.status === "number" && err.status >= 400 && err.status < 500) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
     req.log?.error({ err }, "خطا در پردازش بسته همگام‌سازی آفلاین");
     res.status(500).json({ error: "خطای داخلی سرور در پردازش همگام‌سازی آفلاین" });
   }

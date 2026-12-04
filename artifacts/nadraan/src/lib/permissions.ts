@@ -16,7 +16,7 @@ export const ROLE_HIERARCHY: RoleDefinition[] = [
     enTitle: "Managing Director / CEO",
     color: "bg-amber-500/15 text-amber-300 border-amber-500/30",
     description: "بالاترین مقام پلتفرم؛ دسترسی کامل و نامحدود به تمامی بخش‌ها، تنظیمات زیرساختی، لاگ‌های امنیتی و مدیریت کاربران.",
-    allowedNav: ["/", "/dashboard", "/alerts", "/deliveries", "/new-order", "/orders", "/visits", "/targets", "/collections", "/commissions", "/products", "/customers", "/users", "/profile"],
+    allowedNav: ["/", "/dashboard", "/alerts", "/deliveries", "/new-order", "/orders", "/visits", "/targets", "/collections", "/commissions", "/reports", "/products", "/customers", "/users", "/profile"],
   },
   {
     id: "مدیر فروش",
@@ -25,7 +25,7 @@ export const ROLE_HIERARCHY: RoleDefinition[] = [
     enTitle: "Sales Director",
     color: "bg-blue-500/15 text-blue-400 border-blue-500/30",
     description: "مدیریت کل فرآیند فروش و کاتالوگ، نظارت بر سرپرستان و ویزیتورها، قیمت‌گذاری و تایید سفارشات.",
-    allowedNav: ["/", "/dashboard", "/alerts", "/deliveries", "/new-order", "/orders", "/visits", "/targets", "/collections", "/commissions", "/products", "/customers", "/users", "/profile"],
+    allowedNav: ["/", "/dashboard", "/alerts", "/deliveries", "/new-order", "/orders", "/visits", "/targets", "/collections", "/commissions", "/reports", "/products", "/customers", "/users", "/profile"],
   },
   {
     id: "سرپرست فروش",
@@ -34,7 +34,7 @@ export const ROLE_HIERARCHY: RoleDefinition[] = [
     enTitle: "Sales Supervisor",
     color: "bg-purple-500/15 text-purple-400 border-purple-500/30",
     description: "نظارت بر ویزیتورهای منطقه، تایید سفارشات میدانی، کنترل سقف اعتبار و مطالبات مشتریان.",
-    allowedNav: ["/", "/dashboard", "/alerts", "/deliveries", "/new-order", "/orders", "/visits", "/targets", "/collections", "/commissions", "/products", "/customers", "/profile"],
+    allowedNav: ["/", "/dashboard", "/alerts", "/deliveries", "/new-order", "/orders", "/visits", "/targets", "/collections", "/commissions", "/reports", "/products", "/customers", "/profile"],
   },
   {
     id: "حسابدار / مدیر مالی",
@@ -43,11 +43,11 @@ export const ROLE_HIERARCHY: RoleDefinition[] = [
     enTitle: "Financial Officer / Accountant",
     color: "bg-cyan-500/15 text-cyan-400 border-cyan-500/30",
     description: "تایید مالی فاکتورها، پایش سقف اعتبار و مانده چک‌های مشتریان، تسویه حساب موزعین و گزارشات مالی.",
-    allowedNav: ["/", "/dashboard", "/alerts", "/collections", "/commissions", "/orders", "/customers", "/profile"],
+    allowedNav: ["/", "/dashboard", "/alerts", "/collections", "/commissions", "/reports", "/orders", "/customers", "/profile"],
   },
   {
     id: "انباردار",
-    level: 5,
+    level: 4,
     title: "انباردار",
     enTitle: "Warehouse Manager",
     color: "bg-orange-500/15 text-orange-400 border-orange-500/30",
@@ -56,7 +56,7 @@ export const ROLE_HIERARCHY: RoleDefinition[] = [
   },
   {
     id: "ویزیتور / نماینده فروش",
-    level: 6,
+    level: 5,
     title: "ویزیتور / نماینده فروش",
     enTitle: "Field Sales Rep / Visitor",
     color: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
@@ -65,7 +65,7 @@ export const ROLE_HIERARCHY: RoleDefinition[] = [
   },
   {
     id: "موزع / راننده",
-    level: 7,
+    level: 6,
     title: "موزع / راننده",
     enTitle: "Logistics / Delivery Driver",
     color: "bg-slate-400/15 text-slate-300 border-slate-400/30",
@@ -80,15 +80,22 @@ export const ROLE_ALIASES: Record<string, string> = {
   "سرپرست": "سرپرست فروش",
   "مدیر فروش / نماینده": "مدیر فروش",
   "نماینده فروش": "ویزیتور / نماینده فروش",
+  "ویزیتور": "ویزیتور / نماینده فروش",
+  "بازاریاب": "ویزیتور / نماینده فروش",
+  "نماینده": "ویزیتور / نماینده فروش",
   "مدیر سیستم": "مدیر عامل",
   "admin": "مدیر عامل",
+  "حسابدار": "حسابدار / مدیر مالی",
+  "موزع": "موزع / راننده",
+  "راننده": "موزع / راننده",
 };
 
 export function normalizeRole(roleName?: string): string {
-  if (!roleName) return "ویزیتور / نماینده فروش";
-  if (ROLE_ALIASES[roleName]) return ROLE_ALIASES[roleName];
-  const matched = ROLE_HIERARCHY.find(r => r.id === roleName);
-  return matched ? matched.id : roleName;
+  if (!roleName || !roleName.trim()) return "ویزیتور / نماینده فروش";
+  const trimmed = roleName.trim();
+  if (ROLE_ALIASES[trimmed]) return ROLE_ALIASES[trimmed];
+  const matched = ROLE_HIERARCHY.find(r => r.id === trimmed);
+  return matched ? matched.id : trimmed;
 }
 
 export function getRoleDefinition(roleName?: string): RoleDefinition {
@@ -110,10 +117,70 @@ export function getRoleBadgeClass(roleName?: string): string {
 export function canAccessRoute(userRole: string | undefined, href: string): boolean {
   if (!userRole) return false;
   const def = getRoleDefinition(userRole);
-  if (href === "/reports") return def.level <= 4;
+  if (href === "/reports") return def.level <= 3 || def.id === "حسابدار / مدیر مالی";
   // CEO (level 1) can access all routes
   if (def.level === 1) return true;
   return def.allowedNav.includes(href);
+}
+
+export function isCeoRole(role?: string): boolean {
+  return Boolean(role && getRoleLevel(role) === 1);
+}
+
+export function isAdminRole(role?: string): boolean {
+  return Boolean(role && getRoleLevel(role) <= 2);
+}
+
+export function isSupervisorOrAdminRole(role?: string): boolean {
+  return Boolean(role && getRoleLevel(role) <= 3);
+}
+
+export function isAccountantRole(role?: string): boolean {
+  return Boolean(role && normalizeRole(role) === "حسابدار / مدیر مالی");
+}
+
+export function isWarehouseRole(role?: string): boolean {
+  return Boolean(role && normalizeRole(role) === "انباردار");
+}
+
+export function isSalesRepRole(role?: string): boolean {
+  return Boolean(role && normalizeRole(role) === "ویزیتور / نماینده فروش");
+}
+
+export function isDriverRole(role?: string): boolean {
+  return Boolean(role && normalizeRole(role) === "موزع / راننده");
+}
+
+export function canManageProducts(role?: string): boolean {
+  return isAdminRole(role) || isWarehouseRole(role);
+}
+
+export function canManageCustomerCredit(role?: string): boolean {
+  return isSupervisorOrAdminRole(role) || isAccountantRole(role);
+}
+
+export function canDeleteCustomers(role?: string): boolean {
+  return isSupervisorOrAdminRole(role);
+}
+
+export function canEditCustomerInfo(role?: string): boolean {
+  return Boolean(role && !isDriverRole(role) && !isWarehouseRole(role));
+}
+
+export function canManageAnyOrder(role?: string): boolean {
+  return isSupervisorOrAdminRole(role) || isAccountantRole(role) || isWarehouseRole(role);
+}
+
+export function canManageTargets(role?: string): boolean {
+  return isSupervisorOrAdminRole(role);
+}
+
+export function canManageDeliveries(role?: string): boolean {
+  return isSupervisorOrAdminRole(role) || isWarehouseRole(role);
+}
+
+export function canManageCollections(role?: string): boolean {
+  return isSupervisorOrAdminRole(role) || isAccountantRole(role);
 }
 
 /**

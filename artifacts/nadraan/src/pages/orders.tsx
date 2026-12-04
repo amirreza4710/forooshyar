@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { useState, useMemo, useCallback } from "react";
 import { Link } from "wouter";
 import { useAuth } from "@/lib/auth-context";
-import { canAccessRoute } from "@/lib/permissions";
+import { canAccessRoute, canManageAnyOrder, isSalesRepRole } from "@/lib/permissions";
 import {
   useListOrders,
   useUpdateOrder,
@@ -58,6 +58,8 @@ function Skeleton({ className }: { className: string }) {
 
 export default function OrdersPage() {
   const { user } = useAuth();
+  const canBulkManage = canManageAnyOrder(user?.role);
+  const isRep = isSalesRepRole(user?.role);
   const { data: ordersRaw, isLoading } = useListOrders();
   const [detailId, setDetailId] = useState<number | null>(() => { const raw = new URLSearchParams(window.location.search).get("orderId"); const id = Number(raw); return raw && /^[1-9][0-9]*$/.test(raw) && Number.isSafeInteger(id) ? id : null; });
   const qc = useQueryClient();
@@ -350,7 +352,7 @@ export default function OrdersPage() {
       </div>
 
       {/* ── Bulk Action Bar ── */}
-      {selected.size > 0 && (
+      {canBulkManage && selected.size > 0 && (
         <div className="flex flex-wrap items-center gap-3 mb-3 p-3 rounded-xl border border-primary/30 bg-primary/5">
           <span className="text-sm font-medium text-primary">
             {n(selected.size)} سفارش انتخاب شد
@@ -390,19 +392,21 @@ export default function OrdersPage() {
           <table className="w-full text-sm min-w-[680px]">
             <thead className="sticky top-0 z-10">
               <tr className="border-b border-border bg-muted/50 backdrop-blur-sm">
-                <th className="pr-4 pl-2 py-3 w-10">
-                  <button
-                    onClick={toggleAll}
-                    className="flex items-center justify-center"
-                    aria-label="انتخاب همه"
-                  >
-                    {allPageSelected ? (
-                      <CheckSquare size={15} className="text-primary" />
-                    ) : (
-                      <Square size={15} className="text-muted-foreground/50" />
-                    )}
-                  </button>
-                </th>
+                {canBulkManage && (
+                  <th className="pr-4 pl-2 py-3 w-10">
+                    <button
+                      onClick={toggleAll}
+                      className="flex items-center justify-center"
+                      aria-label="انتخاب همه"
+                    >
+                      {allPageSelected ? (
+                        <CheckSquare size={15} className="text-primary" />
+                      ) : (
+                        <Square size={15} className="text-muted-foreground/50" />
+                      )}
+                    </button>
+                  </th>
+                )}
                 <Th label="کد سفارش" />
                 <Th label="مشتری" col="customerName" />
                 <Th label="نماینده" />
@@ -414,7 +418,7 @@ export default function OrdersPage() {
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={7} className="p-4">
+                  <td colSpan={canBulkManage ? 7 : 6} className="p-4">
                     <div className="space-y-2">
                       {Array.from({ length: 8 }).map((_, i) => (
                         <Skeleton key={i} className="h-11" />
@@ -423,64 +427,81 @@ export default function OrdersPage() {
                   </td>
                 </tr>
               ) : (
-                paginated.map((o) => (
-                  <tr
-                    key={o.id}
-                    className={`border-b border-border/50 hover:bg-muted/20 transition-colors ${selected.has(o.id) ? "bg-primary/5" : ""}`}
-                  >
-                    <td className="pr-4 pl-2 py-3">
-                      <button
-                        onClick={() => toggleOne(o.id)}
-                        aria-label={`انتخاب سفارش ${o.code}`}
-                      >
-                        {selected.has(o.id) ? (
-                          <CheckSquare size={15} className="text-primary" />
+                paginated.map((o) => {
+                  const canRepCancelOwnPending =
+                    isRep && o.userId === user?.id && (o.status ?? "در انتظار") === "در انتظار";
+                  const rowStatusOptions = canBulkManage
+                    ? STATUSES
+                    : ["در انتظار", "لغو شده"];
+                  return (
+                    <tr
+                      key={o.id}
+                      className={`border-b border-border/50 hover:bg-muted/20 transition-colors ${selected.has(o.id) ? "bg-primary/5" : ""}`}
+                    >
+                      {canBulkManage && (
+                        <td className="pr-4 pl-2 py-3">
+                          <button
+                            onClick={() => toggleOne(o.id)}
+                            aria-label={`انتخاب سفارش ${o.code}`}
+                          >
+                            {selected.has(o.id) ? (
+                              <CheckSquare size={15} className="text-primary" />
+                            ) : (
+                              <Square
+                                size={15}
+                                className="text-muted-foreground/30 hover:text-muted-foreground"
+                              />
+                            )}
+                          </button>
+                        </td>
+                      )}
+                      <td className="px-3 sm:px-4 py-3 font-mono text-xs text-muted-foreground whitespace-nowrap">
+                        <button className="text-primary underline" onClick={() => setDetailId(o.id)} aria-label={`جزئیات سفارش ${o.code ?? o.id}`}>{o.code ?? o.id}</button>
+                      </td>
+                      <td className="px-3 sm:px-4 py-3 font-medium text-sm whitespace-nowrap">
+                        {o.customerName}
+                      </td>
+                      <td className="px-3 sm:px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
+                        {o.repName}
+                      </td>
+                      <td className="px-3 sm:px-4 py-3 font-bold text-sm whitespace-nowrap tabular-nums">
+                        {n(o.total ?? 0)}
+                      </td>
+                      <td className="px-3 sm:px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
+                        {formatDate(o.createdAt ?? "")}
+                      </td>
+                      <td className="px-3 sm:px-4 py-3 whitespace-nowrap">
+                        {canBulkManage || canRepCancelOwnPending ? (
+                          <select
+                            value={o.status ?? "در انتظار"}
+                            onChange={(e) =>
+                              updateOrder.mutate({
+                                id: o.id,
+                                data: {
+                                  status: e.target.value as OrderUpdateStatus,
+                                },
+                              })
+                            }
+                            className={`text-xs px-2.5 py-1.5 rounded-full border font-medium focus:outline-none cursor-pointer transition-colors min-h-[32px] ${STATUS_STYLE[o.status ?? "در انتظار"] ?? "bg-muted text-muted-foreground border-border"}`}
+                            aria-label={`وضعیت سفارش ${o.code}`}
+                          >
+                            {rowStatusOptions.map((s) => (
+                              <option key={s} value={s}>
+                                {s}
+                              </option>
+                            ))}
+                          </select>
                         ) : (
-                          <Square
-                            size={15}
-                            className="text-muted-foreground/30 hover:text-muted-foreground"
-                          />
+                          <span
+                            className={`inline-block text-xs px-2.5 py-1 rounded-full border font-medium ${STATUS_STYLE[o.status ?? "در انتظار"] ?? "bg-muted text-muted-foreground border-border"}`}
+                          >
+                            {o.status ?? "در انتظار"}
+                          </span>
                         )}
-                      </button>
-                    </td>
-                    <td className="px-3 sm:px-4 py-3 font-mono text-xs text-muted-foreground whitespace-nowrap">
-                      <button className="text-primary underline" onClick={() => setDetailId(o.id)} aria-label={`جزئیات سفارش ${o.code ?? o.id}`}>{o.code ?? o.id}</button>
-                    </td>
-                    <td className="px-3 sm:px-4 py-3 font-medium text-sm whitespace-nowrap">
-                      {o.customerName}
-                    </td>
-                    <td className="px-3 sm:px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
-                      {o.repName}
-                    </td>
-                    <td className="px-3 sm:px-4 py-3 font-bold text-sm whitespace-nowrap tabular-nums">
-                      {n(o.total ?? 0)}
-                    </td>
-                    <td className="px-3 sm:px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
-                      {formatDate(o.createdAt ?? "")}
-                    </td>
-                    <td className="px-3 sm:px-4 py-3 whitespace-nowrap">
-                      <select
-                        value={o.status ?? "در انتظار"}
-                        onChange={(e) =>
-                          updateOrder.mutate({
-                            id: o.id,
-                            data: {
-                              status: e.target.value as OrderUpdateStatus,
-                            },
-                          })
-                        }
-                        className={`text-xs px-2.5 py-1.5 rounded-full border font-medium focus:outline-none cursor-pointer transition-colors min-h-[32px] ${STATUS_STYLE[o.status ?? "در انتظار"] ?? "bg-muted text-muted-foreground border-border"}`}
-                        aria-label={`وضعیت سفارش ${o.code}`}
-                      >
-                        {STATUSES.map((s) => (
-                          <option key={s} value={s}>
-                            {s}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                  </tr>
-                ))
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

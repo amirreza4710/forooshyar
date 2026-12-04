@@ -1,5 +1,15 @@
 # Changelog
 
+## فاز A5 و DP: سخت‌سازی RBAC، اتوماسیون، تست‌های E2E و مستندات پایلوت — 2026-12-04
+
+- **سخت‌سازی دسترسی‌ها و اتوماسیون (`M1 RBAC & AUT-F01..F03`):**
+  - یکپارچه‌سازی سلسله‌مراتب نقش‌ها (`ROLE_ALIASES`, `ROLE_LEVELS`) در `auth.ts`، `ledger.ts`، ۱۷ روت بک‌اند و `permissions.ts` فرانت‌اند؛ هماهنگ‌سازی `customers.test.tsx`.
+  - پیاده‌سازی سرویس و روت اتوماسیون (`services/automation.ts`، `routes/automation.ts`) و کدجن کامل در `openapi.yaml` و `@workspace/api-client-react` / `@workspace/api-zod`.
+- **مسیر تست جعبه سیاه (`scripts/e2e/`):**
+  - افزودن اسکریپت‌های تست E2E در ۴ سطح (`tier1-feature-coverage.mjs` تا `tier4-pilot-smoke.mjs`).
+- **مستندات پایلوت و پایدارسازی (`docs/10_Operations/`):**
+  - ایجاد `RUNBOOK_AND_RELEASE_NOTES.md` و `PILOT_TRAINING_AND_ROI.md`.
+
 ## فاز DP: گزارش صبحگاهی زنده و داده‌های پایه پایلوت ۶ کاربره (Morning Briefing & 6-Rep Pilot Seed) — 2026-11-29
 
 - **سرویس تحلیل زنده و گزارش صبحگاهی (`GET /api/dashboard/morning-briefing`):**

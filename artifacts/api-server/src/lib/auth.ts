@@ -1,5 +1,6 @@
 import jwt from "jsonwebtoken";
 import type { Request, Response, NextFunction } from "express";
+import { normalizeRole } from "./ledger";
 
 const secret = process.env["SESSION_SECRET"];
 
@@ -54,9 +55,10 @@ export function requireAuth(
  * until their token expires/re-logs in (max 7 days).
  */
 export function requireRole(...allowedRoles: string[]) {
+  const normalizedAllowed = new Set(allowedRoles.map((r) => normalizeRole(r)));
   return (req: Request, res: Response, next: NextFunction): void => {
     const user = (req as Request & { user?: JwtPayload }).user;
-    if (!user || !allowedRoles.includes(user.role)) {
+    if (!user || !user.role || !normalizedAllowed.has(normalizeRole(user.role))) {
       res
         .status(403)
         .json({

@@ -1,5 +1,11 @@
 # PROJECT_STATE.md
 
+## فاز A5 و DP: سخت‌سازی RBAC، اتوماسیون، E2E و مستندات عملیاتی — 2026-12-04
+
+- **وضعیت مأموریت:** ✅ READY FOR PILOT
+- **تغییرات:** سخت‌سازی RBAC و اتوماسیون `AUT-F01..F03` (`services/automation.ts`، `routes/automation.ts`، `openapi.yaml`، `permissions.ts`)، تست‌های E2E در `scripts/e2e/`، و مستندات `RUNBOOK_AND_RELEASE_NOTES.md` و `PILOT_TRAINING_AND_ROI.md`.
+- **راستی‌آزمایی:** `pnpm run typecheck` (۰ خطا)، `pnpm run test:libs` (۳۵/۳۵ سبز)، `customers.test.tsx` (۹/۹ سبز)، `pnpm run build` (موفق).
+
 ## فاز DP: گزارش صبحگاهی زنده و داده‌های پایه پایلوت ۶ کاربره — 2026-11-29
 
 - **وضعیت مأموریت:** ✅ VERIFIED & SYNCED

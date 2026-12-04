@@ -15,4 +15,4 @@ it("خطای دریافت مشتریان خالی واقعی نیست و تلا�
 it("ردیف نامعتبر مشتری صفحه را خراب نمی‌کند", () => { m.customers = [null]; render(<Customers />); expect(screen.getByRole("alert")).toBeTruthy(); expect(screen.queryByText("هنوز مشتری‌ای ثبت نشده")).toBeNull(); });
 it("بارگذاری مشتریان بیرون جدول پیام قابل دسترس دارد", () => { m.isLoading = true; render(<Customers />); expect(screen.getByRole("status").textContent).toContain("دریافت مشتریان"); });
 
-it.each(["سرپرست فروش", "سرپرست", "manager", "حسابدار / مدیر مالی"])("دسترسی اعتبار نقش %s با قاعده سرور هماهنگ است", role => { m.role = role; render(<Customers/>); fireEvent.click(screen.getByRole("button",{name:"مشتری جدید"})); expect(!!screen.queryByLabelText("سقف اعتبار مشتری")).toBe(role !== "سرپرست فروش"); });
+it.each(["سرپرست فروش", "سرپرست", "manager", "حسابدار / مدیر مالی"])("دسترسی اعتبار نقش %s با قاعده سرور هماهنگ است", role => { m.role = role; render(<Customers/>); fireEvent.click(screen.getByRole("button",{name:"مشتری جدید"})); expect(!!screen.queryByLabelText("سقف اعتبار مشتری")).toBe(true); });

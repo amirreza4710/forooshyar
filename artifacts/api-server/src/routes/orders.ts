@@ -1,7 +1,7 @@
 import { Router } from "express";
 import crypto from "crypto";
-import { db, ordersTable, visitsTable, customersTable, collectionsTable, deliveriesTable, productsTable } from "@workspace/db";
-import { eq, sql, and, isNull, ne, inArray } from "drizzle-orm";
+import { db, ordersTable, visitsTable, customersTable, deliveriesTable, productsTable } from "@workspace/db";
+import { eq, sql, and, desc, isNull, ne, inArray } from "drizzle-orm";
 import { requireAuth } from "../lib/auth";
 import {
   CreateOrderBody,
@@ -14,7 +14,14 @@ import type { Request } from "express";
 import type { JwtPayload } from "../lib/auth";
 import { getOrCreateSettings } from "./settings";
 import { logAudit } from "../lib/audit";
-import { canViewAllOrders, syncCustomerBalance } from "../lib/ledger";
+import {
+  assertCustomerEligibleForOrder,
+  canManageAnyOrder,
+  canViewAllOrders,
+  canViewAllVisits,
+  isSalesRepRole,
+  syncCustomerBalance,
+} from "../lib/ledger";
 import { adjustOrderStock } from "../lib/inventory";
 import { invalidateDashboardCache } from "./dashboard";
 
@@ -111,7 +118,7 @@ router.get("/orders", requireAuth, async (req, res): Promise<void> => {
     .where(and(...conditions))
     .orderBy(sql`${ordersTable.createdAt} desc`);
 
-  // بازیابی اطلاعات حواله و مرجوعی‌ها برای سفارش‌های لیست
+  // بازیابی اطلاعات حواله و مرجوعی‌ها برای سفارش‌های لیست (جدیدترین حواله غیرناموفق)
   const deliveryMap = new Map<number, { returnedAmount?: number | null; returnedItems?: unknown }>();
   try {
     const deliveries = await db
@@ -121,10 +128,13 @@ router.get("/orders", requireAuth, async (req, res): Promise<void> => {
         returnedItems: deliveriesTable.returnedItems,
       })
       .from(deliveriesTable)
-      .where(isNull(deliveriesTable.deletedAt));
+      .where(and(isNull(deliveriesTable.deletedAt), ne(deliveriesTable.status, "FAILED")))
+      .orderBy(desc(deliveriesTable.createdAt));
 
     for (const d of deliveries) {
-      deliveryMap.set(d.orderId, d);
+      if (!deliveryMap.has(d.orderId)) {
+        deliveryMap.set(d.orderId, d);
+      }
     }
   } catch {
     // حفظ سازگاری با تست‌های mock بدون deliveriesTable
@@ -200,6 +210,12 @@ router.post("/orders", requireAuth, async (req, res): Promise<void> => {
           { status: 400 },
         );
       }
+      if (!canViewAllVisits(user.role) && visit.userId !== user.id) {
+        throw Object.assign(
+          new Error("ثبت سفارش روی ویزیت سایر ویزیتورها مجاز نیست"),
+          { status: 403 },
+        );
+      }
     }
 
     const itemProductIds = items.map((i) => i.productId);
@@ -245,88 +261,9 @@ router.post("/orders", requireAuth, async (req, res): Promise<void> => {
 
     await adjustOrderStock(tx, normalizedItems, "deduct");
 
-    // قفل سطری مشتری (Row-Level Locking) جهت تضمین اتمیک بودن و جلوگیری از برخورد همزمان
-    const lockedCustomers = await tx.execute(
-      sql`SELECT id, name, credit_limit, balance FROM customers WHERE id = ${customerId} AND deleted_at IS NULL FOR UPDATE`,
-    );
-    const customerRow = lockedCustomers.rows[0] as
-      | { id: number; name: string; credit_limit: number | null; balance: number | null }
-      | undefined;
-
-    if (!customerRow) {
-      throw Object.assign(new Error(`مشتری با شناسه ${customerId} یافت نشد`), {
-        status: 400,
-      });
-    }
+    // قفل سطری مشتری و اعتبارسنجی چک برگشتی و سقف اعتبار بر اساس دفتر معین
+    const customerRow = await assertCustomerEligibleForOrder(tx, customerId, total);
     const customerName = customerRow.name;
-    const creditLimit = customerRow.credit_limit ?? 0;
-
-    // مسدودسازی ثبت سفارش برای مشتری دارای چک برگشتی
-    const [bounced] = await tx
-      .select({ id: collectionsTable.id })
-      .from(collectionsTable)
-      .where(
-        and(
-          eq(collectionsTable.customerId, customerId),
-          eq(collectionsTable.status, "BOUNCED"),
-          isNull(collectionsTable.deletedAt),
-        ),
-      )
-      .limit(1);
-
-    if (bounced) {
-      throw Object.assign(
-        new Error("این مشتری دارای چک برگشتی است و تا زمان تسویه، امکان ثبت سفارش جدید وجود ندارد."),
-        { status: 400 },
-      );
-    }
-
-    // اعتبارسنجی قطعی سقف اعتبار مشتری (Credit Limit Validation) با قفل سطری اتمیک و تطبیق کامل با دفتر معین
-    if (creditLimit > 0) {
-      const [ordersAgg] = await tx
-        .select({
-          totalOrders: sql<number>`coalesce(sum(${ordersTable.total}), 0)`,
-        })
-        .from(ordersTable)
-        .where(
-          and(
-            eq(ordersTable.customerId, customerId),
-            isNull(ordersTable.deletedAt),
-            ne(ordersTable.status, "لغو شده"),
-          ),
-        );
-
-      const [collectionsAgg] = await tx
-        .select({
-          totalCleared: sql<number>`coalesce(sum(${collectionsTable.amount}), 0)`,
-        })
-        .from(collectionsTable)
-        .where(
-          and(
-            eq(collectionsTable.customerId, customerId),
-            isNull(collectionsTable.deletedAt),
-            eq(collectionsTable.status, "CLEARED"),
-          ),
-        );
-
-      const totalExistingOrders = Number(ordersAgg?.totalOrders ?? 0) || 0;
-      const totalClearedCollections = Number(collectionsAgg?.totalCleared ?? 0) || 0;
-      const currentOutstandingBalance = totalExistingOrders - totalClearedCollections;
-      const totalExposure = currentOutstandingBalance + total;
-
-      if (totalExposure > creditLimit) {
-        throw Object.assign(
-          new Error(
-            `مجموع تعهدات (${totalExposure.toLocaleString(
-              "fa-IR",
-            )} ریال) از سقف اعتبار مشتری (${creditLimit.toLocaleString(
-              "fa-IR",
-            )} ریال) بیشتر است.`,
-          ),
-          { status: 400 },
-        );
-      }
-    }
 
     const [inserted] = await tx
       .insert(ordersTable)
@@ -423,7 +360,7 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
     return;
   }
 
-  // دریافت اطلاعات حواله و اقلام مرجوعی برای شفاف‌سازی فاکتور
+  // دریافت اطلاعات حواله و اقلام مرجوعی برای شفاف‌سازی فاکتور (جدیدترین حواله غیرناموفق)
   let delivery: { returnedAmount?: number | null; returnedItems?: unknown } | null = null;
   try {
     const [deliv] = await db
@@ -436,8 +373,10 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
         and(
           eq(deliveriesTable.orderId, order.id),
           isNull(deliveriesTable.deletedAt),
+          ne(deliveriesTable.status, "FAILED"),
         ),
       )
+      .orderBy(desc(deliveriesTable.createdAt))
       .limit(1);
     delivery = deliv || null;
   } catch {
@@ -489,14 +428,60 @@ router.patch("/orders/:id", requireAuth, async (req, res): Promise<void> => {
   }
   const user = (req as Request & { user: JwtPayload }).user;
 
+  if (!canManageAnyOrder(user.role) && !isSalesRepRole(user.role)) {
+    res.status(403).json({ error: "شما مجاز به ویرایش وضعیت سفارش نیستید" });
+    return;
+  }
+
   const order = await db.transaction(async (tx) => {
     const [existing] = await tx
       .select()
       .from(ordersTable)
       .where(
         and(eq(ordersTable.id, params.data.id), isNull(ordersTable.deletedAt)),
-      );
+      )
+      .for("update");
     if (!existing) return null;
+
+    if (!canManageAnyOrder(user.role)) {
+      if (existing.userId !== user.id) {
+        throw Object.assign(new Error("دسترسی به ویرایش سفارش سایر ویزیتورها مجاز نیست"), {
+          status: 403,
+        });
+      }
+      if (existing.status !== "در انتظار") {
+        throw Object.assign(
+          new Error("ویزیتور فقط مجاز به لغو سفارش در وضعیت «در انتظار» است"),
+          { status: 403 },
+        );
+      }
+      if (body.data.status !== undefined && body.data.status !== "لغو شده") {
+        throw Object.assign(new Error("ویزیتور مجاز به تایید یا تکمیل سفارش نیست"), {
+          status: 403,
+        });
+      }
+    }
+
+    if (body.data.status && body.data.status !== existing.status) {
+      const [settledDelivery] = await tx
+        .select({ id: deliveriesTable.id })
+        .from(deliveriesTable)
+        .where(
+          and(
+            eq(deliveriesTable.orderId, existing.id),
+            isNull(deliveriesTable.deletedAt),
+            inArray(deliveriesTable.status, ["DELIVERED", "PARTIAL_RETURN"]),
+          ),
+        )
+        .limit(1);
+
+      if (settledDelivery) {
+        throw Object.assign(
+          new Error("امکان لغو یا تغییر وضعیت سفارش دارای حواله تحویل‌شده وجود ندارد"),
+          { status: 409 },
+        );
+      }
+    }
 
     const existingItems = Array.isArray(existing.items)
       ? (existing.items as OrderItemShape[])
@@ -509,6 +494,7 @@ router.patch("/orders/:id", requireAuth, async (req, res): Promise<void> => {
       body.data.status !== "لغو شده" &&
       existing.status === "لغو شده"
     ) {
+      await assertCustomerEligibleForOrder(tx, existing.customerId, existing.total);
       await adjustOrderStock(tx, existingItems, "deduct");
     }
 
@@ -569,6 +555,11 @@ router.delete("/orders/:id", requireAuth, async (req, res): Promise<void> => {
   }
   const user = (req as Request & { user: JwtPayload }).user;
 
+  if (!canManageAnyOrder(user.role) && !isSalesRepRole(user.role)) {
+    res.status(403).json({ error: "شما مجاز به حذف سفارش نیستید" });
+    return;
+  }
+
   // soft-delete: سفارش برای سابقه‌ی مالی و گزارش‌گیری نگه داشته میشه، فقط از لیست‌ها کنار میره
   const order = await db.transaction(async (tx) => {
     const [existing] = await tx
@@ -576,8 +567,37 @@ router.delete("/orders/:id", requireAuth, async (req, res): Promise<void> => {
       .from(ordersTable)
       .where(
         and(eq(ordersTable.id, params.data.id), isNull(ordersTable.deletedAt)),
-      );
+      )
+      .for("update");
     if (!existing) return null;
+
+    if (!canManageAnyOrder(user.role)) {
+      if (existing.userId !== user.id || existing.status !== "در انتظار") {
+        throw Object.assign(
+          new Error("ویزیتور فقط مجاز به حذف سفارش در وضعیت «در انتظار» خودش است"),
+          { status: 403 },
+        );
+      }
+    }
+
+    const [settledDelivery] = await tx
+      .select({ id: deliveriesTable.id })
+      .from(deliveriesTable)
+      .where(
+        and(
+          eq(deliveriesTable.orderId, existing.id),
+          isNull(deliveriesTable.deletedAt),
+          inArray(deliveriesTable.status, ["DELIVERED", "PARTIAL_RETURN"]),
+        ),
+      )
+      .limit(1);
+
+    if (settledDelivery) {
+      throw Object.assign(
+        new Error("امکان حذف سفارش دارای حواله تحویل‌شده وجود ندارد"),
+        { status: 409 },
+      );
+    }
 
     if (existing.status !== "لغو شده") {
       const existingItems = Array.isArray(existing.items)

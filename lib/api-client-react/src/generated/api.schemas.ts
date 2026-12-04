@@ -1050,6 +1050,46 @@ export interface MorningBriefing {
   visitCompliance: MorningBriefingVisitCompliance;
 }
 
+export type AutomationWorkflowId = typeof AutomationWorkflowId[keyof typeof AutomationWorkflowId];
+
+
+export const AutomationWorkflowId = {
+  'AUT-F01': 'AUT-F01',
+  'AUT-F02': 'AUT-F02',
+  'AUT-F03': 'AUT-F03',
+} as const;
+
+export interface RunAutomationInput {
+  workflows?: AutomationWorkflowId[];
+  /**
+     * @minimum 1
+     * @maximum 720
+     */
+  inactivityHours?: number;
+  /**
+     * @minimum 1
+     * @maximum 720
+     */
+  reminderLookaheadHours?: number;
+}
+
+export type AutomationWorkflowResultMetrics = { [key: string]: unknown };
+
+export interface AutomationWorkflowResult {
+  workflow: AutomationWorkflowId;
+  action: string;
+  auditLogged: boolean;
+  notified: boolean;
+  summary: string;
+  metrics: AutomationWorkflowResultMetrics;
+}
+
+export interface AutomationRunResult {
+  executedAt: string;
+  executedBy: string;
+  results: AutomationWorkflowResult[];
+}
+
 export type ListVisitsParams = {
 customerId?: number;
 userId?: number;
@@ -1101,5 +1141,13 @@ status?: string;
 export type GetPerformanceReportParams = {
 from?: string;
 to?: string;
+};
+
+export type ListAutomationLogsParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
 };
 

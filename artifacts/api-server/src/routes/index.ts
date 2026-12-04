@@ -18,6 +18,7 @@ import auditRouter from "./audit";
 import hydraRouter from "./hydra";
 import reportsRouter from "./reports";
 import syncRouter from "./sync";
+import automationRouter from "./automation";
 import devSeedRouter from "./dev-seed";
 
 const router: IRouter = Router();
@@ -41,6 +42,7 @@ router.use(auditRouter);
 router.use(hydraRouter);
 router.use(reportsRouter);
 router.use(syncRouter);
+router.use(automationRouter);
 if (process.env.NODE_ENV !== "production") router.use(devSeedRouter);
 
 export default router;

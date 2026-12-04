@@ -2,7 +2,12 @@ import { Router, type Request } from "express";
 import { db, collectionsTable, customersTable, ordersTable, productsTable, usersTable, visitsTable } from "@workspace/db";
 import { isNull } from "drizzle-orm";
 import { requireAuth, type JwtPayload } from "../lib/auth";
-import { canViewAllOrders } from "../lib/ledger";
+import {
+  isAccountantRole,
+  isDriverRole,
+  isSalesRepRole,
+  isSupervisorOrAdminRole,
+} from "../lib/ledger";
 
 const router = Router();
 
@@ -56,20 +61,27 @@ router.get("/alerts/summary", requireAuth, async (req, res): Promise<void> => {
   ]);
 
   const alerts: OperationalAlert[] = [];
+  const isSupervisorOrAdmin = isSupervisorOrAdminRole(user.role);
+  const isAccountant = isAccountantRole(user.role);
+  const isRep = isSalesRepRole(user.role);
+  const isDriver = isDriverRole(user.role);
+  const repZone = isRep ? (users.find((u) => u.id === user.id)?.assignedZone ?? null) : null;
 
   // 1. هشدار کسری موجودی انبار
   let lowStockCount = 0;
-  for (const product of products) {
-    if (product.stock <= (product.minStock ?? 10)) {
-      lowStockCount += 1;
-      alerts.push({
-        id: `low-stock-${product.id}`,
-        category: "LOW_STOCK",
-        severity: product.stock === 0 ? "HIGH" : "MEDIUM",
-        title: `کمبود موجودی: ${product.name}`,
-        description: `موجودی فعلی ${product.stock} عدد است (حداقل مجاز ${product.minStock ?? 10} عدد).`,
-        entityId: product.id,
-      });
+  if (!isDriver) {
+    for (const product of products) {
+      if (product.stock <= (product.minStock ?? 10)) {
+        lowStockCount += 1;
+        alerts.push({
+          id: `low-stock-${product.id}`,
+          category: "LOW_STOCK",
+          severity: product.stock === 0 ? "HIGH" : "MEDIUM",
+          title: `کمبود موجودی: ${product.name}`,
+          description: `موجودی فعلی ${product.stock} عدد است (حداقل مجاز ${product.minStock ?? 10} عدد).`,
+          entityId: product.id,
+        });
+      }
     }
   }
 
@@ -83,21 +95,24 @@ router.get("/alerts/summary", requireAuth, async (req, res): Promise<void> => {
   }
 
   let dormantCustomersCount = 0;
-  for (const customer of customers) {
-    const lastOrderTs = latestOrderByCustomer.get(customer.id);
-    const referenceTs = lastOrderTs ?? customer.createdAt.getTime();
-    if (referenceTs < dormantCutoff) {
-      dormantCustomersCount += 1;
-      alerts.push({
-        id: `dormant-customer-${customer.id}`,
-        category: "DORMANT_CUSTOMER",
-        severity: "MEDIUM",
-        title: `مشتری راکد: ${customer.name}`,
-        description: lastOrderTs
-          ? "بیش از ۱۴ روز است سفارشی ثبت نکرده است."
-          : "بیش از ۱۴ روز از ثبت مشتری گذشته و هنوز سفارشی ندارد.",
-        entityId: customer.id,
-      });
+  if (isSupervisorOrAdmin || isAccountant || isRep) {
+    for (const customer of customers) {
+      if (isRep && repZone && customer.zone && customer.zone !== repZone) continue;
+      const lastOrderTs = latestOrderByCustomer.get(customer.id);
+      const referenceTs = lastOrderTs ?? customer.createdAt.getTime();
+      if (referenceTs < dormantCutoff) {
+        dormantCustomersCount += 1;
+        alerts.push({
+          id: `dormant-customer-${customer.id}`,
+          category: "DORMANT_CUSTOMER",
+          severity: "MEDIUM",
+          title: `مشتری راکد: ${customer.name}`,
+          description: lastOrderTs
+            ? "بیش از ۱۴ روز است سفارشی ثبت نکرده است."
+            : "بیش از ۱۴ روز از ثبت مشتری گذشته و هنوز سفارشی ندارد.",
+          entityId: customer.id,
+        });
+      }
     }
   }
 
@@ -110,9 +125,9 @@ router.get("/alerts/summary", requireAuth, async (req, res): Promise<void> => {
   }
 
   let inactiveRepsCount = 0;
-  if (canViewAllOrders(user.role)) {
+  if (isSupervisorOrAdmin) {
     for (const u of users) {
-      if (u.role !== "نماینده فروش") continue;
+      if (!isSalesRepRole(u.role)) continue;
       const lastCheckIn = latestVisitByRep.get(u.id);
       if ((lastCheckIn && lastCheckIn < inactivityCutoff) || (!lastCheckIn && u.createdAt.getTime() < inactivityCutoff)) {
         inactiveRepsCount += 1;
@@ -140,25 +155,28 @@ router.get("/alerts/summary", requireAuth, async (req, res): Promise<void> => {
   }
 
   let creditRiskCount = 0;
-  for (const customer of customers) {
-    const bouncedCount = bouncedCountByCustomer.get(customer.id) ?? 0;
-    const nearLimit =
-      customer.creditLimit > 0 && customer.balance >= customer.creditLimit * 0.9;
+  if (isSupervisorOrAdmin || isAccountant || isRep) {
+    for (const customer of customers) {
+      if (isRep && repZone && customer.zone && customer.zone !== repZone) continue;
+      const bouncedCount = bouncedCountByCustomer.get(customer.id) ?? 0;
+      const nearLimit =
+        customer.creditLimit > 0 && customer.balance >= customer.creditLimit * 0.9;
 
-    if (bouncedCount > 0 || nearLimit) {
-      creditRiskCount += 1;
-      alerts.push({
-        id: `credit-risk-${customer.id}`,
-        category: "CREDIT_OR_CHEQUE",
-        severity: bouncedCount > 0 || (customer.creditLimit > 0 && customer.balance >= customer.creditLimit) ? "HIGH" : "MEDIUM",
-        title: bouncedCount > 0
-          ? `چک برگشتی: ${customer.name}`
-          : `آستانه سقف اعتبار: ${customer.name}`,
-        description: bouncedCount > 0
-          ? `${bouncedCount} فقره چک برگشتی ثبت شده دارد.`
-          : `مانده بدهی (${customer.balance.toLocaleString("fa-IR")} ریال) به سقف اعتبار (${customer.creditLimit.toLocaleString("fa-IR")} ریال) نزدیک یا از آن عبور کرده است.`,
-        entityId: customer.id,
-      });
+      if (bouncedCount > 0 || nearLimit) {
+        creditRiskCount += 1;
+        alerts.push({
+          id: `credit-risk-${customer.id}`,
+          category: "CREDIT_OR_CHEQUE",
+          severity: bouncedCount > 0 || (customer.creditLimit > 0 && customer.balance >= customer.creditLimit) ? "HIGH" : "MEDIUM",
+          title: bouncedCount > 0
+            ? `چک برگشتی: ${customer.name}`
+            : `آستانه سقف اعتبار: ${customer.name}`,
+          description: bouncedCount > 0
+            ? `${bouncedCount} فقره چک برگشتی ثبت شده دارد.`
+            : `مانده بدهی (${customer.balance.toLocaleString("fa-IR")} ریال) به سقف اعتبار (${customer.creditLimit.toLocaleString("fa-IR")} ریال) نزدیک یا از آن عبور کرده است.`,
+          entityId: customer.id,
+        });
+      }
     }
   }
 

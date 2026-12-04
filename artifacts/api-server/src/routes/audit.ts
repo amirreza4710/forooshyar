@@ -3,9 +3,9 @@ import { db, auditLogsTable } from "@workspace/db";
 import { desc } from "drizzle-orm";
 import { requireAuth, requireRole } from "../lib/auth";
 import { ListAuditLogsQueryParams } from "@workspace/api-zod";
+import { ADMIN_ROLES } from "../lib/ledger";
 
 const router = Router();
-const ADMIN_ROLES = ["مدیر عامل", "مدیر سیستم", "سرپرست", "مدیر فروش / نماینده"];
 
 router.get(
   "/audit-logs",

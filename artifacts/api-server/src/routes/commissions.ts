@@ -2,7 +2,7 @@ import { Router, type Request } from "express";
 import { db, collectionsTable, ordersTable, targetsTable, usersTable } from "@workspace/db";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import { requireAuth, type JwtPayload } from "../lib/auth";
-import { canViewAllOrders } from "../lib/ledger";
+import { canViewAllCommissions, isSalesRepRole } from "../lib/ledger";
 
 const router = Router();
 
@@ -10,7 +10,7 @@ router.get("/commissions/summary", requireAuth, async (req, res): Promise<void> 
   const user = (req as Request & { user: JwtPayload }).user;
   const userConditions = [isNull(usersTable.deletedAt)];
 
-  if (!canViewAllOrders(user.role)) {
+  if (!canViewAllCommissions(user.role)) {
     userConditions.push(eq(usersTable.id, user.id));
   }
 
@@ -60,14 +60,7 @@ router.get("/commissions/summary", requireAuth, async (req, res): Promise<void> 
   }
 
   const results = users
-    .filter(
-      (u) =>
-        u.role.includes("نماینده") ||
-        u.role.includes("فروش") ||
-        salesByUser.has(u.id) ||
-        collectionsByUser.has(u.id) ||
-        targetsByUser.has(u.id),
-    )
+    .filter((u) => isSalesRepRole(u.role))
     .map((u) => {
       const sales = salesByUser.get(u.id) ?? { amount: 0, qty: 0 };
       const clearedCollectionsTotal = collectionsByUser.get(u.id) ?? 0;

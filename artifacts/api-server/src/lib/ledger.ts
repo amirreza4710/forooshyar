@@ -1,42 +1,125 @@
 import { db, customersTable, ordersTable, collectionsTable } from "@workspace/db";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 
+export const ROLE_ALIASES: Record<string, string> = {
+  "مدیر عامل": "مدیر عامل",
+  "مدیر سیستم": "مدیر عامل",
+  "admin": "مدیر عامل",
+  "مدیر فروش": "مدیر فروش",
+  "مدیر فروش / نماینده": "مدیر فروش",
+  "manager": "مدیر فروش",
+  "سرپرست فروش": "سرپرست فروش",
+  "سرپرست": "سرپرست فروش",
+  "حسابدار / مدیر مالی": "حسابدار / مدیر مالی",
+  "حسابدار": "حسابدار / مدیر مالی",
+  "انباردار": "انباردار",
+  "ویزیتور / نماینده فروش": "ویزیتور / نماینده فروش",
+  "نماینده فروش": "ویزیتور / نماینده فروش",
+  "ویزیتور": "ویزیتور / نماینده فروش",
+  "بازاریاب": "ویزیتور / نماینده فروش",
+  "نماینده": "ویزیتور / نماینده فروش",
+  "موزع / راننده": "موزع / راننده",
+  "موزع": "موزع / راننده",
+  "راننده": "موزع / راننده",
+};
+
+export const ROLE_LEVELS: Record<string, number> = {
+  "مدیر عامل": 1,
+  "مدیر فروش": 2,
+  "سرپرست فروش": 3,
+  "حسابدار / مدیر مالی": 4,
+  "انباردار": 4,
+  "ویزیتور / نماینده فروش": 5,
+  "موزع / راننده": 6,
+};
+
+export function normalizeRole(role?: string | null): string {
+  if (!role) return "";
+  const trimmed = role.trim();
+  if (!trimmed) return "";
+  return ROLE_ALIASES[trimmed] ?? trimmed;
+}
+
+export function getRoleLevel(role?: string | null): number {
+  const norm = normalizeRole(role);
+  return ROLE_LEVELS[norm] ?? 99;
+}
+
 export const ADMIN_ROLES = [
   "مدیر عامل",
-  "مدیر فروش",
   "مدیر سیستم",
-  "سرپرست",
-  "مدیر فروش / نماینده",
   "admin",
+  "مدیر فروش",
+  "مدیر فروش / نماینده",
   "manager",
 ] as const;
 
 export const SUPERVISOR_AND_ADMIN_ROLES = [
   ...ADMIN_ROLES,
   "سرپرست فروش",
+  "سرپرست",
 ] as const;
 
 export const TARGET_MANAGER_ROLES = SUPERVISOR_AND_ADMIN_ROLES;
 
-export const PRIVILEGED_ORDER_ROLES = [
-  ...SUPERVISOR_AND_ADMIN_ROLES,
-  "حسابدار / مدیر مالی",
+export const PRODUCT_MANAGER_ROLES = [
+  ...ADMIN_ROLES,
   "انباردار",
-  "موزع / راننده",
 ] as const;
 
+export const DELIVERY_MANAGER_ROLES = [
+  ...SUPERVISOR_AND_ADMIN_ROLES,
+  "انباردار",
+] as const;
+
+export const ORDER_MANAGER_ROLES = [
+  ...SUPERVISOR_AND_ADMIN_ROLES,
+  "حسابدار / مدیر مالی",
+  "حسابدار",
+  "انباردار",
+] as const;
+
+export const PRIVILEGED_ORDER_ROLES = [
+  ...ORDER_MANAGER_ROLES,
+  "موزع / راننده",
+  "موزع",
+  "راننده",
+] as const;
+
+export function isCeoRole(role?: string | null): boolean {
+  return getRoleLevel(role) === 1;
+}
+
 export function isAdminRole(role?: string | null): boolean {
-  return Boolean(role && (ADMIN_ROLES as readonly string[]).includes(role));
+  return getRoleLevel(role) <= 2;
 }
 
 export function isSupervisorOrAdminRole(role?: string | null): boolean {
-  return Boolean(
-    role && (SUPERVISOR_AND_ADMIN_ROLES as readonly string[]).includes(role),
-  );
+  return getRoleLevel(role) <= 3;
+}
+
+export function isAccountantRole(role?: string | null): boolean {
+  return normalizeRole(role) === "حسابدار / مدیر مالی";
+}
+
+export function isWarehouseRole(role?: string | null): boolean {
+  return normalizeRole(role) === "انباردار";
+}
+
+export function isSalesRepRole(role?: string | null): boolean {
+  return normalizeRole(role) === "ویزیتور / نماینده فروش";
+}
+
+export function isDriverRole(role?: string | null): boolean {
+  return normalizeRole(role) === "موزع / راننده";
 }
 
 export function canViewAllOrders(role?: string | null): boolean {
-  return Boolean(role && (PRIVILEGED_ORDER_ROLES as readonly string[]).includes(role));
+  return getRoleLevel(role) <= 6 && !isSalesRepRole(role);
+}
+
+export function canManageAnyOrder(role?: string | null): boolean {
+  return isSupervisorOrAdminRole(role) || isAccountantRole(role) || isWarehouseRole(role);
 }
 
 export function canViewAllVisits(role?: string | null): boolean {
@@ -47,11 +130,130 @@ export function canManageTargets(role?: string | null): boolean {
   return isSupervisorOrAdminRole(role);
 }
 
+export function canManageProducts(role?: string | null): boolean {
+  return isAdminRole(role) || isWarehouseRole(role);
+}
+
+export function canManageDeliveries(role?: string | null): boolean {
+  return isSupervisorOrAdminRole(role) || isWarehouseRole(role);
+}
+
 export function canManageCustomerCredit(role?: string | null): boolean {
-  return isSupervisorOrAdminRole(role) || role === "حسابدار / مدیر مالی";
+  return isSupervisorOrAdminRole(role) || isAccountantRole(role);
+}
+
+export function canViewAllReports(role?: string | null): boolean {
+  return isSupervisorOrAdminRole(role) || isAccountantRole(role);
+}
+
+export function canViewAllCollections(role?: string | null): boolean {
+  return isSupervisorOrAdminRole(role) || isAccountantRole(role);
+}
+
+export function canViewAllCommissions(role?: string | null): boolean {
+  return isSupervisorOrAdminRole(role) || isAccountantRole(role);
 }
 
 type DbLike = Pick<typeof db, "select" | "update">;
+
+/**
+ * قفل سطری مشتری و اعتبارسنجی چک برگشتی و سقف اعتبار بر اساس دفتر معین (Ledger-Accurate Credit Check)
+ */
+export async function assertCustomerEligibleForOrder(
+  tx: any,
+  customerId: number,
+  additionalOrderTotal: number,
+): Promise<{ id: number; name: string; creditLimit: number; balance: number }> {
+  const lockedCustomers = await tx.execute(
+    sql`SELECT id, name, credit_limit, balance FROM customers WHERE id = ${customerId} AND deleted_at IS NULL FOR UPDATE`,
+  );
+  const customerRow = lockedCustomers?.rows?.[0] as
+    | { id: number; name: string; credit_limit: number | null; balance: number | null }
+    | undefined;
+
+  if (!customerRow) {
+    throw Object.assign(new Error(`مشتری با شناسه ${customerId} یافت نشد`), {
+      status: 400,
+    });
+  }
+
+  const creditLimit = Number(customerRow.credit_limit ?? 0) || 0;
+  const balance = Number(customerRow.balance ?? 0) || 0;
+
+  // مسدودسازی ثبت سفارش برای مشتری دارای چک برگشتی
+  const [bounced] = await tx
+    .select({ id: collectionsTable.id })
+    .from(collectionsTable)
+    .where(
+      and(
+        eq(collectionsTable.customerId, customerId),
+        eq(collectionsTable.status, "BOUNCED"),
+        isNull(collectionsTable.deletedAt),
+      ),
+    )
+    .limit(1);
+
+  if (bounced) {
+    throw Object.assign(
+      new Error("این مشتری دارای چک برگشتی است و تا زمان تسویه، امکان ثبت سفارش جدید وجود ندارد."),
+      { status: 400 },
+    );
+  }
+
+  // اعتبارسنجی قطعی سقف اعتبار مشتری با تطبیق کامل با دفتر معین
+  if (creditLimit > 0) {
+    const [ordersAgg] = await tx
+      .select({
+        totalOrders: sql<number>`coalesce(sum(${ordersTable.total}), 0)`,
+      })
+      .from(ordersTable)
+      .where(
+        and(
+          eq(ordersTable.customerId, customerId),
+          isNull(ordersTable.deletedAt),
+          ne(ordersTable.status, "لغو شده"),
+        ),
+      );
+
+    const [collectionsAgg] = await tx
+      .select({
+        totalCleared: sql<number>`coalesce(sum(${collectionsTable.amount}), 0)`,
+      })
+      .from(collectionsTable)
+      .where(
+        and(
+          eq(collectionsTable.customerId, customerId),
+          isNull(collectionsTable.deletedAt),
+          eq(collectionsTable.status, "CLEARED"),
+        ),
+      );
+
+    const totalExistingOrders = Number(ordersAgg?.totalOrders ?? 0) || 0;
+    const totalClearedCollections = Number(collectionsAgg?.totalCleared ?? 0) || 0;
+    const currentOutstandingBalance = totalExistingOrders - totalClearedCollections;
+    const totalExposure = currentOutstandingBalance + additionalOrderTotal;
+
+    if (totalExposure > creditLimit) {
+      throw Object.assign(
+        new Error(
+          `مجموع تعهدات (${totalExposure.toLocaleString(
+            "fa-IR",
+          )} ریال) از سقف اعتبار مشتری (${creditLimit.toLocaleString(
+            "fa-IR",
+          )} ریال) بیشتر است.`,
+        ),
+        { status: 400 },
+      );
+    }
+  }
+
+  return {
+    id: customerRow.id,
+    name: customerRow.name,
+    creditLimit,
+    balance,
+  };
+}
 
 /**
  * بازمحاسبه قطعی و تراکنشی مانده بدهی مشتری (Customer Balance Ledger Sync)

@@ -28,6 +28,7 @@ import type {
   AlertsSummary,
   AuditLog,
   AuthResponse,
+  AutomationRunResult,
   ChangePasswordInput,
   Collection,
   CollectionInput,
@@ -52,6 +53,7 @@ import type {
   HydraIntentInput,
   HydraSenateResultResponse,
   ListAuditLogsParams,
+  ListAutomationLogsParams,
   ListCollectionsParams,
   ListDeliveriesParams,
   ListTargetsParams,
@@ -69,6 +71,7 @@ import type {
   RefreshInput,
   RefreshResponse,
   RepCommissionSummary,
+  RunAutomationInput,
   SalesChartPoint,
   SalesReportResponse,
   Settings,
@@ -5713,4 +5716,200 @@ export const useSyncBatch = <TError = ErrorType<ErrorResponse>,
       > => {
       return useMutation(getSyncBatchMutationOptions(options), queryClient);
     }
+
+export const getRunAutomationUrl = () => {
+
+
+
+
+  return `/api/automation/run`
+}
+
+/**
+ * @summary Execute logged non-mutating automation workflows (AUT-F01..F03)
+ */
+export const runAutomation = async (runAutomationInput?: RunAutomationInput, options?: Parameters<typeof customFetch>[1]): Promise<AutomationRunResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AutomationRunResult>(getRunAutomationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(runAutomationInput)
+  }
+);}
+
+
+
+
+
+export const getRunAutomationMutationKey = () => ['runAutomation'] as const;
+
+export const getRunAutomationMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runAutomation>>, TError,RunAutomationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof runAutomation>>, TError,RunAutomationMutationVariables, TContext> => {
+
+const mutationKey = getRunAutomationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof runAutomation>>, RunAutomationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  runAutomation(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RunAutomationMutationResult = NonNullable<Awaited<ReturnType<typeof runAutomation>>>
+    export type RunAutomationMutationBody = BodyType<RunAutomationInput> | undefined
+    export type RunAutomationMutationError = ErrorType<ErrorResponse>
+    export type RunAutomationMutationVariables = {data?: BodyType<RunAutomationInput>}
+
+    /**
+ * @summary Execute logged non-mutating automation workflows (AUT-F01..F03)
+ */
+export const useRunAutomation = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runAutomation>>, TError,RunAutomationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof runAutomation>>,
+        TError,
+        RunAutomationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRunAutomationMutationOptions(options), queryClient);
+    }
+
+export const getListAutomationLogsUrl = (params?: ListAutomationLogsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/automation/logs?${stringifiedParams}` : `/api/automation/logs`
+}
+
+/**
+ * @summary List automation execution audit logs
+ */
+export const listAutomationLogs = async (params?: ListAutomationLogsParams, options?: Parameters<typeof customFetch>[1]): Promise<AuditLog[]> => {
+
+  return customFetch<AuditLog[]>(getListAutomationLogsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAutomationLogsQueryKey = (params?: ListAutomationLogsParams,) => {
+    return [
+    `/api/automation/logs`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAutomationLogsQueryOptions = <TData = Awaited<ReturnType<typeof listAutomationLogs>>, TError = ErrorType<ErrorResponse>>(params?: ListAutomationLogsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAutomationLogs>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAutomationLogsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAutomationLogs>>> = ({ signal }) => listAutomationLogs(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAutomationLogs>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAutomationLogsQueryResult = NonNullable<Awaited<ReturnType<typeof listAutomationLogs>>>
+export type ListAutomationLogsQueryError = ErrorType<ErrorResponse>
+
+
+export function useListAutomationLogs<TData = Awaited<ReturnType<typeof listAutomationLogs>>, TError = ErrorType<ErrorResponse>>(
+ params: undefined |  ListAutomationLogsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAutomationLogs>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAutomationLogs>>,
+          TError,
+          Awaited<ReturnType<typeof listAutomationLogs>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListAutomationLogs<TData = Awaited<ReturnType<typeof listAutomationLogs>>, TError = ErrorType<ErrorResponse>>(
+ params?: ListAutomationLogsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAutomationLogs>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAutomationLogs>>,
+          TError,
+          Awaited<ReturnType<typeof listAutomationLogs>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListAutomationLogs<TData = Awaited<ReturnType<typeof listAutomationLogs>>, TError = ErrorType<ErrorResponse>>(
+ params?: ListAutomationLogsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAutomationLogs>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List automation execution audit logs
+ */
+
+export function useListAutomationLogs<TData = Awaited<ReturnType<typeof listAutomationLogs>>, TError = ErrorType<ErrorResponse>>(
+ params?: ListAutomationLogsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAutomationLogs>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAutomationLogsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 

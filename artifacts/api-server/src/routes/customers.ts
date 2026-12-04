@@ -2,14 +2,21 @@ import { Router } from "express";
 import crypto from "crypto";
 import { db, customersTable, usersTable } from "@workspace/db";
 import { eq, and, isNull } from "drizzle-orm";
-import { requireAuth } from "../lib/auth";
+import { requireAuth, requireRole } from "../lib/auth";
 import { CreateCustomerBody, UpdateCustomerBody, UpdateCustomerParams, DeleteCustomerParams } from "@workspace/api-zod";
 import { broadcast } from "../lib/notifications";
 import type { Request } from "express";
 import type { JwtPayload } from "../lib/auth";
 import { getOrCreateSettings } from "./settings";
 import { logAudit } from "../lib/audit";
-import { canManageCustomerCredit, canViewAllOrders, isAdminRole } from "../lib/ledger";
+import {
+  SUPERVISOR_AND_ADMIN_ROLES,
+  canManageCustomerCredit,
+  canViewAllOrders,
+  isDriverRole,
+  isSalesRepRole,
+  isWarehouseRole,
+} from "../lib/ledger";
 
 const router = Router();
 
@@ -93,6 +100,11 @@ router.patch("/customers/:id", requireAuth, async (req, res): Promise<void> => {
   if (!body.success) { res.status(400).json({ error: body.error.message }); return; }
   const user = (req as Request & { user: JwtPayload }).user;
 
+  if (isDriverRole(user.role) || isWarehouseRole(user.role)) {
+    res.status(403).json({ error: "راننده و انباردار مجاز به ویرایش اطلاعات مشتری نیستند" });
+    return;
+  }
+
   if (
     (body.data.creditLimit !== undefined || body.data.balance !== undefined) &&
     !canManageCustomerCredit(user.role)
@@ -102,6 +114,33 @@ router.patch("/customers/:id", requireAuth, async (req, res): Promise<void> => {
   }
 
   const cust = await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(customersTable)
+      .where(and(eq(customersTable.id, params.data.id), isNull(customersTable.deletedAt)));
+    if (!existing) return null;
+
+    if (isSalesRepRole(user.role)) {
+      const [dbUser] = await tx
+        .select({ assignedZone: usersTable.assignedZone })
+        .from(usersTable)
+        .where(eq(usersTable.id, user.id));
+      if (dbUser?.assignedZone) {
+        if (existing.zone && existing.zone !== dbUser.assignedZone) {
+          throw Object.assign(
+            new Error("ویرایش مشتریان خارج از منطقه شما مجاز نیست"),
+            { status: 403 },
+          );
+        }
+        if (body.data.zone !== undefined && body.data.zone !== dbUser.assignedZone) {
+          throw Object.assign(
+            new Error("تغییر منطقه مشتری به خارج از منطقه شما مجاز نیست"),
+            { status: 403 },
+          );
+        }
+      }
+    }
+
     const [updated] = await tx.update(customersTable).set(body.data)
       .where(and(eq(customersTable.id, params.data.id), isNull(customersTable.deletedAt)))
       .returning();
@@ -131,7 +170,11 @@ router.patch("/customers/:id", requireAuth, async (req, res): Promise<void> => {
   res.json({ ...cust, createdAt: cust.createdAt.toISOString() });
 });
 
-router.delete("/customers/:id", requireAuth, async (req, res): Promise<void> => {
+router.delete(
+  "/customers/:id",
+  requireAuth,
+  requireRole(...SUPERVISOR_AND_ADMIN_ROLES),
+  async (req, res): Promise<void> => {
   const params = DeleteCustomerParams.safeParse({ id: req.params.id });
   if (!params.success) { res.status(400).json({ error: "Invalid id" }); return; }
   const user = (req as Request & { user: JwtPayload }).user;

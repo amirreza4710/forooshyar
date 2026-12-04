@@ -6,6 +6,8 @@ import {
   getListProductsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/lib/auth-context";
+import { canManageProducts } from "@/lib/permissions";
 import { useToast } from "@/hooks/use-toast";
 import { Plus, Search, Pencil, Trash2, X, Package, ChevronUp, ChevronDown, Camera, Upload, ImageOff } from "lucide-react";
 import type { Product } from "@workspace/api-client-react";
@@ -62,6 +64,8 @@ function ProductThumb({ image, name, size = "text-xl" }: { image?: string; name:
 }
 
 export default function ProductsPage() {
+  const { user } = useAuth();
+  const canManage = canManageProducts(user?.role);
   const { data: raw, isLoading } = useListProducts();
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -176,11 +180,13 @@ export default function ProductsPage() {
           <h1 className="text-base sm:text-lg font-bold">کاتالوگ محصولات</h1>
           <p className="text-xs text-muted-foreground mt-0.5">{n(sorted.length)} محصول</p>
         </div>
-        <button onClick={openCreate} className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-primary text-white text-sm font-medium hover:opacity-90 transition shadow-sm min-h-[40px]">
-          <Plus size={15} aria-hidden />
-          <span className="hidden sm:inline">محصول جدید</span>
-          <span className="sm:hidden">جدید</span>
-        </button>
+        {canManage && (
+          <button onClick={openCreate} className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-primary text-white text-sm font-medium hover:opacity-90 transition shadow-sm min-h-[40px]">
+            <Plus size={15} aria-hidden />
+            <span className="hidden sm:inline">محصول جدید</span>
+            <span className="sm:hidden">جدید</span>
+          </button>
+        )}
       </div>
 
       {/* Search + category filter */}
@@ -213,18 +219,18 @@ export default function ProductsPage() {
                 <Th label="بسته‌بندی" />
                 <Th label="قیمت (ریال)" col="price" />
                 <Th label="موجودی" col="stock" />
-                <th className="px-3 sm:px-4 py-3 w-16" />
+                {canManage && <th className="px-3 sm:px-4 py-3 w-16" />}
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
-                <tr><td colSpan={7} className="p-4"><div className="space-y-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div></td></tr>
+                <tr><td colSpan={canManage ? 7 : 6} className="p-4"><div className="space-y-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div></td></tr>
               ) : sorted.length === 0 ? (
-                <tr><td colSpan={7}>
+                <tr><td colSpan={canManage ? 7 : 6}>
                   <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-3">
                     <Package size={40} className="opacity-20" />
                     <span className="text-sm">{search ? "محصولی یافت نشد" : "کاتالوگ خالی است"}</span>
-                    {!search && <button onClick={openCreate} className="text-xs text-primary hover:underline">اولین محصول را اضافه کنید ←</button>}
+                    {!search && canManage && <button onClick={openCreate} className="text-xs text-primary hover:underline">اولین محصول را اضافه کنید ←</button>}
                   </div>
                 </td></tr>
               ) : sorted.map(p => (
@@ -240,12 +246,14 @@ export default function ProductsPage() {
                   <td className="px-3 sm:px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{p.pack}</td>
                   <td className="px-3 sm:px-4 py-3 font-bold text-sm whitespace-nowrap tabular-nums">{n(p.price)}</td>
                   <td className="px-3 sm:px-4 py-3 whitespace-nowrap"><StockBadge stock={p.stock ?? 0} /></td>
-                  <td className="px-3 sm:px-4 py-3">
-                    <div className="flex items-center gap-1 justify-end opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                      <button onClick={() => openEdit(p)} className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors" aria-label="ویرایش"><Pencil size={15} /></button>
-                      <button onClick={() => setDeleteId(p.id)} className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors" aria-label="حذف"><Trash2 size={15} /></button>
-                    </div>
-                  </td>
+                  {canManage && (
+                    <td className="px-3 sm:px-4 py-3">
+                      <div className="flex items-center gap-1 justify-end opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                        <button onClick={() => openEdit(p)} className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors" aria-label="ویرایش"><Pencil size={15} /></button>
+                        <button onClick={() => setDeleteId(p.id)} className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors" aria-label="حذف"><Trash2 size={15} /></button>
+                      </div>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

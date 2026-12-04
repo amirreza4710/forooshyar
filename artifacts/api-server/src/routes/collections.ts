@@ -12,7 +12,12 @@ import {
 } from "@workspace/api-zod";
 import { logAudit } from "../lib/audit";
 import { broadcast } from "../lib/notifications";
-import { canViewAllOrders, isAdminRole, syncCustomerBalance } from "../lib/ledger";
+import {
+  canViewAllCollections,
+  isAccountantRole,
+  isSupervisorOrAdminRole,
+  syncCustomerBalance,
+} from "../lib/ledger";
 import { invalidateDashboardCache } from "./dashboard";
 
 const router = Router();
@@ -25,8 +30,8 @@ function serializeCollection(c: typeof collectionsTable.$inferSelect) {
   };
 }
 
-function canManageFinancialRecord(role: string, ownerId: number, userId: number): boolean {
-  return isAdminRole(role) || role === "حسابدار / مدیر مالی" || ownerId === userId;
+function isFinanceOrSupervisorRole(role?: string | null): boolean {
+  return isSupervisorOrAdminRole(role) || isAccountantRole(role);
 }
 
 router.get("/collections", requireAuth, async (req, res): Promise<void> => {
@@ -34,7 +39,7 @@ router.get("/collections", requireAuth, async (req, res): Promise<void> => {
   const parsed = ListCollectionsQueryParams.safeParse(req.query);
   const conditions = [isNull(collectionsTable.deletedAt)];
 
-  if (!canViewAllOrders(user.role)) {
+  if (!canViewAllCollections(user.role)) {
     conditions.push(eq(collectionsTable.userId, user.id));
   }
 
@@ -56,7 +61,7 @@ router.get("/collections", requireAuth, async (req, res): Promise<void> => {
 router.get("/collections/stats/summary", requireAuth, async (req, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
   const conditions = [isNull(collectionsTable.deletedAt)];
-  if (!canViewAllOrders(user.role)) {
+  if (!canViewAllCollections(user.role)) {
     conditions.push(eq(collectionsTable.userId, user.id));
   }
 
@@ -216,8 +221,21 @@ router.patch("/collections/:id", requireAuth, async (req, res): Promise<void> =>
 
     if (!existing) return null;
 
-    if (!canManageFinancialRecord(user.role, existing.userId, user.id)) {
+    const isFinanceOrSupervisor = isFinanceOrSupervisorRole(user.role);
+    if (!isFinanceOrSupervisor && existing.userId !== user.id) {
       throw Object.assign(new Error("دسترسی به ویرایش این وصولی مجاز نیست"), { status: 403 });
+    }
+    if (!isFinanceOrSupervisor) {
+      if (
+        body.data.status !== undefined ||
+        existing.status === "CLEARED" ||
+        existing.method === "CHEQUE"
+      ) {
+        throw Object.assign(
+          new Error("تایید یا تغییر وضعیت وصولی و چک فقط توسط واحد مالی، سرپرست یا مدیران مجاز است"),
+          { status: 403 },
+        );
+      }
     }
 
     const updates: Partial<typeof collectionsTable.$inferInsert> = {};
@@ -281,8 +299,11 @@ router.delete("/collections/:id", requireAuth, async (req, res): Promise<void> =
 
     if (!existing) return null;
 
-    if (!canManageFinancialRecord(user.role, existing.userId, user.id)) {
-      throw Object.assign(new Error("دسترسی به حذف این وصولی مجاز نیست"), { status: 403 });
+    if (!isFinanceOrSupervisorRole(user.role)) {
+      throw Object.assign(
+        new Error("حذف رکورد وصولی فقط توسط واحد مالی، سرپرست یا مدیران مجاز است"),
+        { status: 403 },
+      );
     }
 
     const [removed] = await tx

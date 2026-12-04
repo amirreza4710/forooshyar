@@ -18,6 +18,7 @@ tags:
   - name: settings
   - name: audit
   - name: sync
+  - name: automation
 
 paths:
   /healthz:
@@ -1247,6 +1248,68 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── AUTOMATION (AUT-F01..F03) ───
+  /automation/run:
+    post:
+      operationId: runAutomation
+      tags: [automation]
+      summary: Execute logged non-mutating automation workflows (AUT-F01..F03)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunAutomationInput"
+      responses:
+        "200":
+          description: Automation workflow execution result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutomationRunResult"
+        "400":
+          description: Invalid parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /automation/logs:
+    get:
+      operationId: listAutomationLogs
+      tags: [automation]
+      summary: List automation execution audit logs
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: List of automation audit logs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AuditLog"
+        "403":
+          description: Forbidden
           content:
             application/json:
               schema:
@@ -2673,6 +2736,61 @@ components:
               type: integer
             complianceRatePercent:
               type: integer
+
+    # ── Automation (AUT-F01..F03) ──
+    AutomationWorkflowId:
+      type: string
+      enum: [AUT-F01, AUT-F02, AUT-F03]
+
+    RunAutomationInput:
+      type: object
+      properties:
+        workflows:
+          type: array
+          items:
+            $ref: "#/components/schemas/AutomationWorkflowId"
+        inactivityHours:
+          type: integer
+          minimum: 1
+          maximum: 720
+          default: 24
+        reminderLookaheadHours:
+          type: integer
+          minimum: 1
+          maximum: 720
+          default: 48
+
+    AutomationWorkflowResult:
+      type: object
+      required: [workflow, action, auditLogged, notified, summary, metrics]
+      properties:
+        workflow:
+          $ref: "#/components/schemas/AutomationWorkflowId"
+        action:
+          type: string
+        auditLogged:
+          type: boolean
+        notified:
+          type: boolean
+        summary:
+          type: string
+        metrics:
+          type: object
+          additionalProperties: true
+
+    AutomationRunResult:
+      type: object
+      required: [executedAt, executedBy, results]
+      properties:
+        executedAt:
+          type: string
+          format: date-time
+        executedBy:
+          type: string
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/AutomationWorkflowResult"
 
 
 

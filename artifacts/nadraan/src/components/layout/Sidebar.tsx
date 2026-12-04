@@ -152,7 +152,7 @@ export default function Sidebar({ onNavClick }: { onNavClick?: () => void }) {
                 {roleDef?.title || user.role}
               </span>
               <span className="text-[10px] text-muted-foreground font-mono">
-                سطح {roleDef?.level ?? 7}
+                سطح {roleDef?.level ?? 6}
               </span>
             </div>
           </div>

@@ -5,7 +5,7 @@ import { eq, and, isNull } from "drizzle-orm";
 import { requireAuth, requireRole, type JwtPayload } from "../lib/auth";
 import { CreateUserBody, UpdateUserBody, UpdateUserParams, DeleteUserParams, PasswordSchema } from "@workspace/api-zod";
 import { logAudit } from "../lib/audit";
-import { ADMIN_ROLES } from "../lib/ledger";
+import { ADMIN_ROLES, getRoleLevel, normalizeRole } from "../lib/ledger";
 
 const router = Router();
 
@@ -58,6 +58,18 @@ router.post("/users", requireAuth, requireRole(...ADMIN_ROLES), async (req, res)
     return;
   }
 
+  const admin = (req as Request & { user: JwtPayload }).user;
+  const actorLevel = getRoleLevel(admin.role);
+  const targetLevel = getRoleLevel(role);
+  if (targetLevel === 99) {
+    res.status(400).json({ error: "نقش سازمانی نامعتبر است" });
+    return;
+  }
+  if (actorLevel !== 1 && actorLevel >= targetLevel) {
+    res.status(403).json({ error: "ایجاد کاربر هم‌سطح یا بالاتر از سطح سازمانی شما مجاز نیست" });
+    return;
+  }
+
   const { password, phone, assignedZone } = parsed.data;
   const existing = await db.select().from(usersTable).where(eq(usersTable.username, username));
   if (existing.length > 0) {
@@ -65,7 +77,6 @@ router.post("/users", requireAuth, requireRole(...ADMIN_ROLES), async (req, res)
     return;
   }
 
-  const admin = (req as Request & { user: JwtPayload }).user;
   const hashed = await bcrypt.hash(password, 10);
 
   let user: typeof usersTable.$inferSelect;
@@ -134,7 +145,11 @@ router.patch("/users/:id", requireAuth, requireRole(...ADMIN_ROLES), async (req,
       res.status(400).json({ error: "نقش نمی‌تواند خالی باشد" });
       return;
     }
-    if (params.data.id === admin.id && trimmedRole !== admin.role) {
+    if (getRoleLevel(trimmedRole) === 99) {
+      res.status(400).json({ error: "نقش سازمانی نامعتبر است" });
+      return;
+    }
+    if (params.data.id === admin.id && normalizeRole(trimmedRole) !== normalizeRole(admin.role)) {
       res.status(403).json({ error: "امکان تغییر نقش حساب کاربری خودتان وجود ندارد" });
       return;
     }
@@ -149,6 +164,29 @@ router.patch("/users/:id", requireAuth, requireRole(...ADMIN_ROLES), async (req,
   }
 
   const user = await db.transaction(async (tx) => {
+    const [existingTarget] = await tx
+      .select()
+      .from(usersTable)
+      .where(and(eq(usersTable.id, params.data.id), isNull(usersTable.deletedAt)));
+    if (!existingTarget) return null;
+
+    const actorLevel = getRoleLevel(admin.role);
+    if (actorLevel !== 1 && actorLevel >= getRoleLevel(existingTarget.role)) {
+      throw Object.assign(
+        new Error("امکان ویرایش کاربر هم‌سطح یا بالاتر وجود ندارد"),
+        { status: 403 },
+      );
+    }
+    if (body.data.role !== undefined) {
+      const incomingLevel = getRoleLevel(String(updates.role));
+      if (actorLevel !== 1 && actorLevel >= incomingLevel) {
+        throw Object.assign(
+          new Error("امکان ارتقای نقش کاربر به سطح خود یا بالاتر وجود ندارد"),
+          { status: 403 },
+        );
+      }
+    }
+
     const [updated] = await tx.update(usersTable).set(updates)
       .where(and(eq(usersTable.id, params.data.id), isNull(usersTable.deletedAt)))
       .returning();
@@ -197,6 +235,20 @@ router.delete("/users/:id", requireAuth, requireRole(...ADMIN_ROLES), async (req
 
   // soft-delete: کاربر سفارش‌دار با حذف قطعی به‌خاطر کلید خارجی از orders کرش می‌کنه
   const user = await db.transaction(async (tx) => {
+    const [existingTarget] = await tx
+      .select()
+      .from(usersTable)
+      .where(and(eq(usersTable.id, params.data.id), isNull(usersTable.deletedAt)));
+    if (!existingTarget) return null;
+
+    const actorLevel = getRoleLevel(admin.role);
+    if (actorLevel !== 1 && actorLevel >= getRoleLevel(existingTarget.role)) {
+      throw Object.assign(
+        new Error("امکان حذف کاربر هم‌سطح یا بالاتر وجود ندارد"),
+        { status: 403 },
+      );
+    }
+
     const [deleted] = await tx.update(usersTable).set({ deletedAt: new Date() })
       .where(and(eq(usersTable.id, params.data.id), isNull(usersTable.deletedAt)))
       .returning();

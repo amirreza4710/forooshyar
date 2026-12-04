@@ -4,9 +4,9 @@ import { eq } from "drizzle-orm";
 import { requireAuth, requireRole, type JwtPayload } from "../lib/auth";
 import { UpdateSettingsBody } from "@workspace/api-zod";
 import { logAudit } from "../lib/audit";
+import { ADMIN_ROLES } from "../lib/ledger";
 
 const router = Router();
-const ADMIN_ROLES = ["مدیر عامل", "مدیر سیستم", "سرپرست", "مدیر فروش / نماینده"];
 
 export async function getOrCreateSettings(txOrDb: any = db) {
   const [row] = await txOrDb.select().from(settingsTable).limit(1);

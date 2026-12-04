@@ -1,6 +1,7 @@
 import { CurrencyInput } from "@/components/CurrencyInput";
 import { parseRial } from "@/lib/currency";
 import { useAuth } from "@/lib/auth-context";
+import { canDeleteCustomers, canEditCustomerInfo, canManageCustomerCredit } from "@/lib/permissions";
 import { useState } from "react";
 import {
   useListCustomers,
@@ -87,7 +88,10 @@ export default function CustomersPage() {
   const { data: raw, isLoading, isError, refetch } = useListCustomers();
   const qc = useQueryClient();
   const { user } = useAuth();
-  const canEditCredit = ["مدیر عامل", "مدیر فروش", "مدیر سیستم", "سرپرست", "مدیر فروش / نماینده", "admin", "manager", "حسابدار / مدیر مالی"].includes(user?.role ?? "");
+  const canEditCredit = canManageCustomerCredit(user?.role);
+  const canEdit = canEditCustomerInfo(user?.role);
+  const canDelete = canDeleteCustomers(user?.role);
+  const showActions = canEdit || canDelete;
   const [credit, setCredit] = useState("");
   const { toast } = useToast();
 
@@ -222,12 +226,14 @@ export default function CustomersPage() {
             مدیریت مشتریان، فروشگاه‌ها و اطلاعات تماس
           </p>
         </div>
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <Button onClick={openCreate} className="w-full sm:w-auto">
-            <Plus size={16} className="ml-2" />
-            مشتری جدید
-          </Button>
-        </div>
+        {canEdit && (
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <Button onClick={openCreate} className="w-full sm:w-auto">
+              <Plus size={16} className="ml-2" />
+              مشتری جدید
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Filters */}
@@ -259,7 +265,7 @@ export default function CustomersPage() {
               <TableHead>شماره تماس</TableHead>
               <TableHead>آدرس</TableHead>
               <TableHead>تاریخ ثبت</TableHead>
-              <TableHead className="w-24 text-left">عملیات</TableHead>
+              {showActions && <TableHead className="w-24 text-left">عملیات</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -284,20 +290,22 @@ export default function CustomersPage() {
                   <TableCell>
                     <Skeleton className="h-4 w-[100px]" />
                   </TableCell>
-                  <TableCell>
-                    <Skeleton className="h-8 w-16" />
-                  </TableCell>
+                  {showActions && (
+                    <TableCell>
+                      <Skeleton className="h-8 w-16" />
+                    </TableCell>
+                  )}
                 </TableRow>
               ))
             ) : isError || invalidCustomers ? null : filtered.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="h-48 text-center">
+                <TableCell colSpan={showActions ? 5 : 4} className="h-48 text-center">
                   <div className="flex flex-col items-center justify-center text-muted-foreground gap-3">
                     <Users size={40} className="opacity-20" />
                     <span className="text-sm">
                       {search ? "مشتری‌ای یافت نشد" : "هنوز مشتری‌ای ثبت نشده"}
                     </span>
-                    {!search && (
+                    {!search && canEdit && (
                       <Button
                         variant="link"
                         onClick={openCreate}
@@ -350,28 +358,34 @@ export default function CustomersPage() {
                       {formatDate(c.createdAt ?? "")}
                     </div>
                   </TableCell>
-                  <TableCell className="text-left">
-                    <div className="flex items-center gap-1 justify-end opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10"
-                        onClick={() => openEdit(c)}
-                        aria-label="ویرایش"
-                      >
-                        <Pencil size={15} />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                        onClick={() => setDeleteId(c.id)}
-                        aria-label="حذف"
-                      >
-                        <Trash2 size={15} />
-                      </Button>
-                    </div>
-                  </TableCell>
+                  {showActions && (
+                    <TableCell className="text-left">
+                      <div className="flex items-center gap-1 justify-end opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                        {canEdit && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10"
+                            onClick={() => openEdit(c)}
+                            aria-label="ویرایش"
+                          >
+                            <Pencil size={15} />
+                          </Button>
+                        )}
+                        {canDelete && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                            onClick={() => setDeleteId(c.id)}
+                            aria-label="حذف"
+                          >
+                            <Trash2 size={15} />
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))
             )}

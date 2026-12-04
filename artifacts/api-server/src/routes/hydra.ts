@@ -8,16 +8,15 @@ import {
 import { db } from "@workspace/db";
 import { requireAuth, type JwtPayload } from "../lib/auth";
 import { logAudit } from "../lib/audit";
+import { isAdminRole } from "../lib/ledger";
 import { runHydraSenate, getRecentHydraReceipts, getHydraReceiptByIntentId, updateHydraReceipt } from "../services/hydra/senate-engine";
 
 const router = Router();
 
-const HYDRA_ADMIN_ROLES = ["مدیر عامل", "مدیر سیستم", "admin", "manager"];
-
 function requireHydraAdmin(req: Request, res: Response, next: NextFunction): void {
   const user = (req as Request & { user: JwtPayload }).user;
-  if (!HYDRA_ADMIN_ROLES.includes(user.role)) {
-    res.status(403).json({ error: "دسترسی به کنسول و عملیات هیدرا فقط برای مدیر عامل و مدیر سیستم مجاز است" });
+  if (!isAdminRole(user.role)) {
+    res.status(403).json({ error: "دسترسی به کنسول و عملیات هیدرا فقط برای مدیر عامل و مدیر فروش مجاز است" });
     return;
   }
   next();

@@ -1687,3 +1687,60 @@ export const SyncBatchResponse = zod.object({
 })
 
 
+/**
+ * @summary Execute logged non-mutating automation workflows (AUT-F01..F03)
+ */
+export const runAutomationBodyInactivityHoursDefault = 24;
+export const runAutomationBodyInactivityHoursMax = 720;
+
+export const runAutomationBodyReminderLookaheadHoursDefault = 48;
+export const runAutomationBodyReminderLookaheadHoursMax = 720;
+
+
+
+export const RunAutomationBody = zod.object({
+  "workflows": zod.array(zod.enum(['AUT-F01', 'AUT-F02', 'AUT-F03'])).optional(),
+  "inactivityHours": zod.int().min(1).max(runAutomationBodyInactivityHoursMax).default(runAutomationBodyInactivityHoursDefault),
+  "reminderLookaheadHours": zod.int().min(1).max(runAutomationBodyReminderLookaheadHoursMax).default(runAutomationBodyReminderLookaheadHoursDefault)
+})
+
+export const RunAutomationResponse = zod.object({
+  "executedAt": zod.coerce.date(),
+  "executedBy": zod.string(),
+  "results": zod.array(zod.object({
+  "workflow": zod.enum(['AUT-F01', 'AUT-F02', 'AUT-F03']),
+  "action": zod.string(),
+  "auditLogged": zod.boolean(),
+  "notified": zod.boolean(),
+  "summary": zod.string(),
+  "metrics": zod.record(zod.string(), zod.unknown())
+}))
+})
+
+
+/**
+ * @summary List automation execution audit logs
+ */
+export const listAutomationLogsQueryLimitDefault = 20;
+export const listAutomationLogsQueryLimitMax = 100;
+
+
+
+export const ListAutomationLogsQueryParams = zod.object({
+  "limit": zod.coerce.number().int().min(1).max(listAutomationLogsQueryLimitMax).default(listAutomationLogsQueryLimitDefault)
+})
+
+export const ListAutomationLogsResponseItem = zod.object({
+  "id": zod.int(),
+  "userId": zod.int().nullish(),
+  "actorName": zod.string().nullish(),
+  "action": zod.string(),
+  "entity": zod.string(),
+  "entityId": zod.string().nullish(),
+  "details": zod.string().nullish(),
+  "ipAddress": zod.string().nullish(),
+  "createdAt": zod.string()
+})
+export const ListAutomationLogsResponse = zod.array(ListAutomationLogsResponseItem)
+
+

@@ -8,7 +8,8 @@ export interface AppNotification {
     | "product_created" | "product_updated" | "product_deleted"
     | "customer_created" | "customer_updated" | "customer_deleted"
     | "collection_created" | "collection_updated" | "cheque_bounced"
-    | "delivery_assigned" | "delivery_updated";
+    | "delivery_assigned" | "delivery_updated"
+    | "automation_daily_summary" | "automation_rep_inactivity" | "automation_collection_reminder";
   message: string;
   actor: string;
   timestamp: string;

@@ -2,7 +2,7 @@ import { Router, type Request } from "express";
 import crypto from "crypto";
 import { db, deliveriesTable, ordersTable, productsTable, usersTable } from "@workspace/db";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { requireAuth, type JwtPayload } from "../lib/auth";
+import { requireAuth, requireRole, type JwtPayload } from "../lib/auth";
 import {
   AssignDeliveryBody,
   CompleteDeliveryBody,
@@ -13,7 +13,14 @@ import {
 import { logAudit } from "../lib/audit";
 import { broadcast } from "../lib/notifications";
 import { adjustOrderStock } from "../lib/inventory";
-import { isAdminRole, isSupervisorOrAdminRole, syncCustomerBalance } from "../lib/ledger";
+import {
+  DELIVERY_MANAGER_ROLES,
+  isDriverRole,
+  isSalesRepRole,
+  isSupervisorOrAdminRole,
+  isWarehouseRole,
+  syncCustomerBalance,
+} from "../lib/ledger";
 import { invalidateDashboardCache } from "./dashboard";
 
 const router = Router();
@@ -46,8 +53,22 @@ router.get("/deliveries", requireAuth, async (req, res): Promise<void> => {
   const parsed = ListDeliveriesQueryParams.safeParse(req.query);
   const conditions = [isNull(deliveriesTable.deletedAt)];
 
-  if (user.role === "موزع / راننده") {
+  if (isDriverRole(user.role)) {
     conditions.push(eq(deliveriesTable.driverId, user.id));
+  } else if (isSalesRepRole(user.role)) {
+    const repOrders = await db
+      .select({ id: ordersTable.id })
+      .from(ordersTable)
+      .where(and(eq(ordersTable.userId, user.id), isNull(ordersTable.deletedAt)));
+    const repOrderIds = repOrders.map((o) => o.id);
+    if (repOrderIds.length === 0) {
+      res.json([]);
+      return;
+    }
+    conditions.push(inArray(deliveriesTable.orderId, repOrderIds));
+    if (parsed.success && parsed.data.driverId) {
+      conditions.push(eq(deliveriesTable.driverId, parsed.data.driverId));
+    }
   } else if (parsed.success && parsed.data.driverId) {
     conditions.push(eq(deliveriesTable.driverId, parsed.data.driverId));
   }
@@ -74,8 +95,22 @@ router.get("/deliveries/loading-sheet", requireAuth, async (req, res): Promise<v
     inArray(deliveriesTable.status, ["ASSIGNED", "OUT_FOR_DELIVERY"]),
   ];
 
-  if (user.role === "موزع / راننده") {
+  if (isDriverRole(user.role)) {
     conditions.push(eq(deliveriesTable.driverId, user.id));
+  } else if (isSalesRepRole(user.role)) {
+    const repOrders = await db
+      .select({ id: ordersTable.id })
+      .from(ordersTable)
+      .where(and(eq(ordersTable.userId, user.id), isNull(ordersTable.deletedAt)));
+    const repOrderIds = repOrders.map((o) => o.id);
+    if (repOrderIds.length === 0) {
+      res.json([]);
+      return;
+    }
+    conditions.push(inArray(deliveriesTable.orderId, repOrderIds));
+    if (parsed.success && parsed.data.driverId) {
+      conditions.push(eq(deliveriesTable.driverId, parsed.data.driverId));
+    }
   } else if (parsed.success && parsed.data.driverId) {
     conditions.push(eq(deliveriesTable.driverId, parsed.data.driverId));
   }
@@ -91,11 +126,16 @@ router.get("/deliveries/loading-sheet", requireAuth, async (req, res): Promise<v
     return;
   }
 
+  const orderConditions = [inArray(ordersTable.id, orderIds), isNull(ordersTable.deletedAt)];
+  if (isSalesRepRole(user.role)) {
+    orderConditions.push(eq(ordersTable.userId, user.id));
+  }
+
   const [orders, products] = await Promise.all([
     db
       .select({ items: ordersTable.items })
       .from(ordersTable)
-      .where(and(inArray(ordersTable.id, orderIds), isNull(ordersTable.deletedAt))),
+      .where(and(...orderConditions)),
     db
       .select({ id: productsTable.id, name: productsTable.name, unitsPerPack: productsTable.unitsPerPack })
       .from(productsTable)
@@ -143,7 +183,11 @@ router.get("/deliveries/loading-sheet", requireAuth, async (req, res): Promise<v
   res.json(sheet);
 });
 
-router.post("/deliveries", requireAuth, async (req, res): Promise<void> => {
+router.post(
+  "/deliveries",
+  requireAuth,
+  requireRole(...DELIVERY_MANAGER_ROLES),
+  async (req, res): Promise<void> => {
   const parsed = AssignDeliveryBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
@@ -301,9 +345,11 @@ router.patch("/deliveries/:id", requireAuth, async (req, res): Promise<void> => 
       createdAt: rawDelivery.created_at,
     };
 
-    // گارد دسترسی: فقط مدیران، سرپرستان و راننده اختصاص‌یافته به این حواله مجاز به به‌روزرسانی هستند
+    // گارد دسترسی: فقط مدیران، سرپرستان، انباردار و راننده اختصاص‌یافته به این حواله مجاز به به‌روزرسانی هستند
     const canUpdate =
-      isSupervisorOrAdminRole(user.role) || existing.driverId === user.id;
+      isSupervisorOrAdminRole(user.role) ||
+      isWarehouseRole(user.role) ||
+      existing.driverId === user.id;
     if (!canUpdate) {
       throw Object.assign(
         new Error("شما مجاز به تغییر وضعیت این حواله ارسال نیستید"),
@@ -353,6 +399,7 @@ router.patch("/deliveries/:id", requireAuth, async (req, res): Promise<void> => 
     const orderProductMap = new Map<number, {
       productName: string;
       paidQty: number;
+      paidTotalValue: number;
       paidUnitPrice: number;
       bonusQty: number;
       totalOrderedQty: number;
@@ -363,87 +410,149 @@ router.patch("/deliveries/:id", requireAuth, async (req, res): Promise<void> => 
       const current = orderProductMap.get(oi.productId) || {
         productName: oi.productName || "کالا",
         paidQty: 0,
+        paidTotalValue: 0,
         paidUnitPrice: 0,
         bonusQty: 0,
         totalOrderedQty: 0,
       };
-      if (oi.isBonus || oi.price === 0) {
-        current.bonusQty += Number(oi.qty || 0);
+      const qty = Number(oi.qty || 0);
+      const price = Number(oi.price || 0);
+      if (oi.isBonus || price === 0) {
+        current.bonusQty += qty;
       } else {
-        current.paidQty += Number(oi.qty || 0);
-        current.paidUnitPrice = Number(oi.price || 0);
+        current.paidQty += qty;
+        current.paidTotalValue += qty * price;
+        current.paidUnitPrice = current.paidQty > 0 ? current.paidTotalValue / current.paidQty : 0;
       }
       current.totalOrderedQty = current.paidQty + current.bonusQty;
       orderProductMap.set(oi.productId, current);
     }
 
-    const rawReturns = returnedItems ?? [];
-    for (const item of rawReturns) {
-      if (item.qty <= 0 || item.price < 0) {
-        throw Object.assign(new Error("تعداد یا قیمت اقلام مرجوعی نامعتبر است"), { status: 400 });
-      }
-    }
-
-    if (status === "PARTIAL_RETURN" && rawReturns.length === 0) {
-      throw Object.assign(new Error("برای ثبت مرجوعی جزئی، حداقل یک قلم کالا لازم است"), {
-        status: 400,
-      });
-    }
-
-    // تجمیع تعداد مرجوعی به ازای هر کالا جهت جلوگیری از دور زدن سقف با ردیف‌های تکراری
-    const returnedQtyByProduct = new Map<number, number>();
-    for (const ret of rawReturns) {
-      returnedQtyByProduct.set(
-        ret.productId,
-        (returnedQtyByProduct.get(ret.productId) || 0) + ret.qty,
-      );
-    }
-
-    // ضریب تخفیف سفارش جهت تخصیص عادلانه تخفیف به اقلام مرجوعی
-    const discountFactor = order.subtotal > 0 ? order.total / order.subtotal : 1;
-
-    // بررسی سقف تعداد سفارش و محاسبه مبلغ بستانکاری بر اساس تفکیک فروشی، اشانتیون و تسهیم تخفیف
-    let totalCalculatedReturnAmount = 0;
-    for (const [productId, totalReturnedQty] of returnedQtyByProduct.entries()) {
-      const orderProd = orderProductMap.get(productId);
-      if (!orderProd) {
-        throw Object.assign(
-          new Error(`کالای مرجوعی با شناسه ${productId} در اقلام سفارش اصلی وجود ندارد`),
-          { status: 400 },
-        );
-      }
-      if (totalReturnedQty > orderProd.totalOrderedQty) {
-        throw Object.assign(
-          new Error(
-            `تعداد مرجوعی کالای «${orderProd.productName}» (${totalReturnedQty}) نمی‌تواند بیشتر از تعداد سفارش داده‌شده (${orderProd.totalOrderedQty}) باشد`,
-          ),
-          { status: 400 },
-        );
-      }
-
-      // محاسبه بستانکاری مالی: اقلام اشانتیون قیمت صفر دارند و اقلام فروشی قیمت مؤثر پس از کسر سهم تخفیف را می‌گیرند
-      const creditedPaidUnits = Math.min(totalReturnedQty, orderProd.paidQty);
-      const effectiveUnitPrice = Math.max(0, Math.round(orderProd.paidUnitPrice * discountFactor));
-      totalCalculatedReturnAmount += creditedPaidUnits * effectiveUnitPrice;
-    }
-
-    // تنظیم قیمت و نام اقلام بر اساس داده‌های قطعی سفارش اصلی (با احتساب سهم تخفیف)
-    const normalizedReturns: ReturnedItemShape[] = rawReturns.map((item) => {
-      const orderProd = orderProductMap.get(item.productId);
-      const effectiveUnitPrice = Math.max(0, Math.round((orderProd?.paidUnitPrice ?? 0) * discountFactor));
-      return {
-        productId: item.productId,
-        productName: orderProd?.productName || item.productName,
-        qty: item.qty,
-        price: effectiveUnitPrice,
-        restock: item.restock ?? true,
-      };
-    });
-
-    // سقف مبلغ مرجوعی هرگز نمی‌تواند از مبلغ کل پرداخت‌شده سفارش بیشتر شود
-    const returnedAmount = Math.min(totalCalculatedReturnAmount, order.total);
+    let normalizedReturns: ReturnedItemShape[] =
+      status === "OUT_FOR_DELIVERY" && Array.isArray(existing.returnedItems)
+        ? (existing.returnedItems as ReturnedItemShape[])
+        : [];
+    let returnedAmount = status === "OUT_FOR_DELIVERY" ? existing.returnedAmount : 0;
 
     if (status === "PARTIAL_RETURN") {
+      const rawReturns = returnedItems ?? [];
+      for (const item of rawReturns) {
+        if (item.qty <= 0 || item.price < 0) {
+          throw Object.assign(new Error("تعداد یا قیمت اقلام مرجوعی نامعتبر است"), { status: 400 });
+        }
+      }
+
+      if (rawReturns.length === 0) {
+        throw Object.assign(new Error("برای ثبت مرجوعی جزئی، حداقل یک قلم کالا لازم است"), {
+          status: 400,
+        });
+      }
+
+      // تجمیع تعداد مرجوعی به ازای هر کالا جهت جلوگیری از دور زدن سقف با ردیف‌های تکراری
+      const returnedQtyByProduct = new Map<number, number>();
+      for (const ret of rawReturns) {
+        returnedQtyByProduct.set(
+          ret.productId,
+          (returnedQtyByProduct.get(ret.productId) || 0) + ret.qty,
+        );
+      }
+
+      // بررسی سقف تعداد سفارش به ازای هر کالا
+      for (const [productId, totalReturnedQty] of returnedQtyByProduct.entries()) {
+        const orderProd = orderProductMap.get(productId);
+        if (!orderProd) {
+          throw Object.assign(
+            new Error(`کالای مرجوعی با شناسه ${productId} در اقلام سفارش اصلی وجود ندارد`),
+            { status: 400 },
+          );
+        }
+        if (totalReturnedQty > orderProd.totalOrderedQty) {
+          throw Object.assign(
+            new Error(
+              `تعداد مرجوعی کالای «${orderProd.productName}» (${totalReturnedQty}) نمی‌تواند بیشتر از تعداد سفارش داده‌شده (${orderProd.totalOrderedQty}) باشد`,
+            ),
+            { status: 400 },
+          );
+        }
+      }
+
+      // ضریب تخفیف سفارش جهت تخصیص عادلانه تخفیف به اقلام مرجوعی
+      const discountFactor = order.subtotal > 0 ? order.total / order.subtotal : 1;
+
+      // تفکیک قطعی اقلام فروشی و اشانتیون در مرجوعی (واحدهای اشانتیون با قیمت صفر)
+      const remainingPaidByProduct = new Map<number, number>();
+      for (const [productId, orderProd] of orderProductMap.entries()) {
+        remainingPaidByProduct.set(productId, orderProd.paidQty);
+      }
+
+      normalizedReturns = [];
+      for (const item of rawReturns) {
+        const orderProd = orderProductMap.get(item.productId)!;
+        const remPaid = remainingPaidByProduct.get(item.productId) ?? 0;
+        const paidPart = Math.min(item.qty, remPaid);
+        const bonusPart = item.qty - paidPart;
+        remainingPaidByProduct.set(item.productId, remPaid - paidPart);
+
+        const effectiveUnitPrice = Math.max(0, Math.round(orderProd.paidUnitPrice * discountFactor));
+        if (paidPart > 0) {
+          normalizedReturns.push({
+            productId: item.productId,
+            productName: orderProd.productName,
+            qty: paidPart,
+            price: effectiveUnitPrice,
+            restock: item.restock ?? true,
+          });
+        }
+        if (bonusPart > 0) {
+          normalizedReturns.push({
+            productId: item.productId,
+            productName: orderProd.productName,
+            qty: bonusPart,
+            price: 0,
+            restock: item.restock ?? true,
+          });
+        }
+      }
+
+      // تعدیل سرریز گردکردن اعشار تا جمع دقیق اقلام مرجوعی با مبلغ کسرشده همیشه برابر بماند
+      const rawSum = normalizedReturns.reduce((s, r) => s + r.qty * r.price, 0);
+      if (rawSum > order.total) {
+        let overflow = rawSum - order.total;
+        for (let i = normalizedReturns.length - 1; i >= 0 && overflow > 0; i--) {
+          const r = normalizedReturns[i]!;
+          if (r.price <= 0 || r.qty <= 0) continue;
+          const maxRed = r.qty * r.price;
+          const take = Math.min(overflow, maxRed);
+          const fullCut = Math.floor(take / r.qty);
+          const rem = take % r.qty;
+          overflow -= take;
+
+          if (rem === 0) {
+            normalizedReturns.splice(i, 1, {
+              ...r,
+              price: r.price - fullCut,
+            });
+          } else {
+            normalizedReturns.splice(
+              i,
+              1,
+              {
+                ...r,
+                qty: r.qty - rem,
+                price: r.price - fullCut,
+              },
+              {
+                ...r,
+                qty: rem,
+                price: r.price - fullCut - 1,
+              },
+            );
+          }
+        }
+      }
+
+      returnedAmount = normalizedReturns.reduce((s, r) => s + r.qty * r.price, 0);
+
       const restockItems = normalizedReturns.filter((item) => item.restock !== false);
       if (restockItems.length > 0) {
         await adjustOrderStock(tx, restockItems, "restore");
@@ -471,7 +580,7 @@ router.patch("/deliveries/:id", requireAuth, async (req, res): Promise<void> => 
       .set({
         status,
         returnedItems: normalizedReturns as unknown as object,
-        returnedAmount: status === "PARTIAL_RETURN" ? returnedAmount : existing.returnedAmount,
+        returnedAmount,
         signatureNote: signatureNote !== undefined ? signatureNote : existing.signatureNote,
         deliveredAt,
       })

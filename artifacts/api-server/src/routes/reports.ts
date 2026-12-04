@@ -3,14 +3,14 @@ import { db, ordersTable, visitsTable, targetsTable, collectionsTable, customers
 import { eq, sql, and, isNull, ne, gte, lte, desc } from "drizzle-orm";
 import { requireAuth, type JwtPayload } from "../lib/auth";
 import { logAudit } from "../lib/audit";
-import { canViewAllVisits } from "../lib/ledger";
+import { canViewAllReports, isSalesRepRole } from "../lib/ledger";
 
 const router = Router();
 
 // ─── GET /reports/sales ───
 router.get("/reports/sales", requireAuth, async (req: Request, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
-  const isManager = canViewAllVisits(user.role);
+  const isManager = canViewAllReports(user.role);
 
   const from = typeof req.query.from === "string" ? req.query.from : undefined;
   const to = typeof req.query.to === "string" ? req.query.to : undefined;
@@ -176,7 +176,7 @@ router.get("/reports/sales", requireAuth, async (req: Request, res): Promise<voi
 // ─── GET /reports/visits ───
 router.get("/reports/visits", requireAuth, async (req: Request, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
-  const isManager = canViewAllVisits(user.role);
+  const isManager = canViewAllReports(user.role);
 
   const from = typeof req.query.from === "string" ? req.query.from : undefined;
   const to = typeof req.query.to === "string" ? req.query.to : undefined;
@@ -260,21 +260,20 @@ router.get("/reports/visits", requireAuth, async (req: Request, res): Promise<vo
 // ─── GET /reports/performance ───
 router.get("/reports/performance", requireAuth, async (req: Request, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
-  const isManager = canViewAllVisits(user.role);
+  const isManager = canViewAllReports(user.role);
 
   const from = typeof req.query.from === "string" ? req.query.from : undefined;
   const to = typeof req.query.to === "string" ? req.query.to : undefined;
 
   const repConditions = [
     isNull(usersTable.deletedAt),
-    sql`(${usersTable.role} IN ('ویزیتور', 'نماینده فروش', 'ویزیتور / نماینده فروش', 'بازاریاب', 'نماینده', 'موزع', 'موزع / راننده') OR ${usersTable.role} LIKE '%ویزیتور%' OR ${usersTable.role} LIKE '%نماینده%')`,
   ];
 
   if (!isManager) {
     repConditions.push(eq(usersTable.id, user.id));
   }
 
-  const reps = await db
+  const allCandidateReps = await db
     .select({
       id: usersTable.id,
       name: usersTable.name,
@@ -282,6 +281,8 @@ router.get("/reports/performance", requireAuth, async (req: Request, res): Promi
     })
     .from(usersTable)
     .where(and(...repConditions));
+
+  const reps = allCandidateReps.filter((r) => isSalesRepRole(r.role));
 
   const targetConditions = [isNull(targetsTable.deletedAt)];
   if (from) targetConditions.push(gte(targetsTable.endDate, new Date(from)));

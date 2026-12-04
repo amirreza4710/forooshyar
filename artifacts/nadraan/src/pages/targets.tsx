@@ -3,12 +3,12 @@ import { useListTargets, useCreateTarget, useUpdateTarget, useListUsers, getList
 import type { Target, TargetInput } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth-context";
+import { canManageTargets } from "@/lib/permissions";
 import { CurrencyInput } from "@/components/CurrencyInput";
 import { parseRial } from "@/lib/currency";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-const managers = ["مدیر عامل", "مدیر فروش", "مدیر سیستم", "سرپرست", "مدیر فروش / نماینده", "admin", "manager"];
 const statuses: Record<string, string> = { IN_PROGRESS: "در حال انجام", ACHIEVED: "محقق شده", MISSED: "محقق نشده", CANCELLED: "لغو شده" };
 const types = { AMOUNT: "ریالی", QUANTITY: "مقداری", HYBRID: "ترکیبی" };
 const empty = { title: "", userId: "", targetType: "AMOUNT" as NonNullable<TargetInput["targetType"]>, amount: "", quantity: "", startDate: "", endDate: "" };
@@ -39,7 +39,7 @@ function TargetForm({ target, close, refresh }: { target: Target | null; close: 
   </form>;
 }
 export default function TargetsPage() {
-  const { user } = useAuth(); const canManage = !!user && managers.includes(user.role);
+  const { user } = useAuth(); const canManage = canManageTargets(user?.role);
   const [search, setSearch] = useState(""); const [status, setStatus] = useState(""); const [open, setOpen] = useState(false); const [editing, setEditing] = useState<Target | null>(null);
   const targets = useListTargets(); const qc = useQueryClient();
   const refresh = () => { void qc.invalidateQueries({ queryKey: getListTargetsQueryKey() }); void qc.invalidateQueries({ queryKey: getGetTargetsSummaryQueryKey() }); };
