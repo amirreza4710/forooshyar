@@ -98,4 +98,18 @@ describe("alerts routes", () => {
     expect(categories.has("REP_INACTIVITY")).toBe(true);
     expect(categories.has("CREDIT_OR_CHEQUE")).toBe(true);
   });
+
+  it("دسترسی نماینده فروش، موزع و انباردار به هشدارهای شرکت‌گستر را با 403 رد می‌کند", async () => {
+    const rep = await createTestUser("نماینده فروش");
+    const driver = await createTestUser("موزع / راننده");
+    const warehouse = await createTestUser("انباردار");
+    createdUserIds.push(rep.id, driver.id, warehouse.id);
+
+    for (const user of [rep, driver, warehouse]) {
+      const res = await request(app)
+        .get("/api/alerts/summary")
+        .set("Authorization", `Bearer ${tokenFor(user)}`);
+      expect(res.status).toBe(403);
+    }
+  });
 });

@@ -1,7 +1,7 @@
 import { Router, type Request } from "express";
 import { db, collectionsTable, customersTable, ordersTable, productsTable, usersTable, visitsTable } from "@workspace/db";
 import { isNull } from "drizzle-orm";
-import { requireAuth, type JwtPayload } from "../lib/auth";
+import { requireAuth, requireRole, type JwtPayload } from "../lib/auth";
 import {
   isAccountantRole,
   isDriverRole,
@@ -23,7 +23,16 @@ interface OperationalAlert {
 const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
-router.get("/alerts/summary", requireAuth, async (req, res): Promise<void> => {
+// هشدارهای عملیاتی شرکت‌گستر فقط برای نقش‌های مدیریتی/مالی مجاز است
+// (هم‌راستا با allowedNav صفحه /alerts در فرانت‌اند)
+const ALERT_VIEWER_ROLES = [
+  "مدیر عامل",
+  "مدیر فروش",
+  "سرپرست فروش",
+  "حسابدار / مدیر مالی",
+] as const;
+
+router.get("/alerts/summary", requireAuth, requireRole(...ALERT_VIEWER_ROLES), async (req, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
   const now = Date.now();
   const dormantCutoff = now - FOURTEEN_DAYS_MS;
