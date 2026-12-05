@@ -299,10 +299,10 @@ describe("Tier 2 — Boundary & Corner Cases", () => {
 
   describe("Core Entities Boundaries", () => {
     it("2.4.1 should allow creating promotional product with price = 0", async () => {
-      const repToken = getRepToken();
+      const adminToken = getAdminToken();
       const res = await request(app)
         .post("/api/products")
-        .set("Authorization", `Bearer ${repToken}`)
+        .set("Authorization", `Bearer ${adminToken}`)
         .send({
           name: "کاتالوگ رایگان معرفی محصولات",
           category: "تبلیغاتی",
@@ -316,10 +316,10 @@ describe("Tier 2 — Boundary & Corner Cases", () => {
     });
 
     it("2.4.2 should allow creating product with stock = 0 (out of stock initial state)", async () => {
-      const repToken = getRepToken();
+      const adminToken = getAdminToken();
       const res = await request(app)
         .post("/api/products")
-        .set("Authorization", `Bearer ${repToken}`)
+        .set("Authorization", `Bearer ${adminToken}`)
         .send({
           name: "کالای ناموجود پیش‌سفارش",
           category: "سفارشی",

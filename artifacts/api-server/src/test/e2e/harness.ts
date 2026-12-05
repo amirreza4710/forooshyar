@@ -1,5 +1,15 @@
 import bcrypt from "bcryptjs";
-import { signToken } from "../../lib/auth";
+import jwt from "jsonwebtoken";
+
+// Local token signer for the E2E harness. We deliberately avoid importing
+// `../../lib/auth` here: auth -> ledger -> @workspace/db would trigger the
+// hoisted `vi.mock("@workspace/db", () => createDbMock())` factory *while this
+// module is still initializing*, so `createDbMock` would be accessed before
+// initialization (Vitest "Cannot access '__vi_import_1__' before initialization").
+// Signing with the same SESSION_SECRET keeps tokens verifiable by requireAuth.
+function signToken(payload: { id: number; username: string; name: string; role: string }): string {
+  return jwt.sign(payload, process.env["SESSION_SECRET"] as string, { expiresIn: "15m" });
+}
 
 export interface SettingsRow {
   id: number;
@@ -125,7 +135,7 @@ function initialStoreState(): StoreState {
         username: "admin",
         password: DEFAULT_ADMIN_PASSWORD_HASH,
         name: "مدیر تستی",
-        role: "سرپرست",
+        role: "مدیر عامل",
         createdAt: new Date("2026-01-01T00:00:00.000Z"),
         deletedAt: null,
       },
