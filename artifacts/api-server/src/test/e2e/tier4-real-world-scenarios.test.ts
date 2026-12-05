@@ -162,10 +162,10 @@ describe("Tier 4 — Real-World Application Scenarios", () => {
     expect(customerRes.status).toBe(201);
     const customerId = customerRes.body.id;
 
-    // 2. Sales rep catalogs warehouse products
+    // 2. Admin (product-manager role) catalogs warehouse products
     const product1Res = await request(app)
       .post("/api/products")
-      .set("Authorization", `Bearer ${repToken}`)
+      .set("Authorization", `Bearer ${adminToken}`)
       .send({
         name: "شکلات صبحانه فندقی ۵۰۰ گرم",
         category: "شیرینی‌جات",
@@ -177,7 +177,7 @@ describe("Tier 4 — Real-World Application Scenarios", () => {
 
     const product2Res = await request(app)
       .post("/api/products")
-      .set("Authorization", `Bearer ${repToken}`)
+      .set("Authorization", `Bearer ${adminToken}`)
       .send({
         name: "بیسکویت پذیرایی کرمدار",
         category: "تنقلات",
@@ -243,7 +243,7 @@ describe("Tier 4 — Real-World Application Scenarios", () => {
 
     const prodRes = await request(app)
       .post("/api/products")
-      .set("Authorization", `Bearer ${repToken}`)
+      .set("Authorization", `Bearer ${adminToken}`)
       .send({
         name: "آبمیوه پرتقال پالپ‌دار",
         category: "نوشیدنی",
@@ -267,13 +267,13 @@ describe("Tier 4 — Real-World Application Scenarios", () => {
     // 3. Soft-delete the product
     const delProdRes = await request(app)
       .delete(`/api/products/${prodId}`)
-      .set("Authorization", `Bearer ${repToken}`);
+      .set("Authorization", `Bearer ${adminToken}`);
     expect(delProdRes.status).toBe(204);
 
     // 4. Soft-delete the customer
     const delCustRes = await request(app)
       .delete(`/api/customers/${custId}`)
-      .set("Authorization", `Bearer ${repToken}`);
+      .set("Authorization", `Bearer ${adminToken}`);
     expect(delCustRes.status).toBe(204);
 
     // 5. Existing order remains accessible and undamaged in order list
