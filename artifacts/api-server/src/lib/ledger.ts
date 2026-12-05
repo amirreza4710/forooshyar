@@ -157,6 +157,15 @@ export function canViewAllCommissions(role?: string | null): boolean {
 type DbLike = Pick<typeof db, "select" | "update">;
 
 /**
+ * قفل سطری (Row-Level Lock) روی رکورد مشتری داخل تراکنش جاری.
+ * برای سریال‌سازی بازمحاسبه مانده بدهی و جلوگیری از گم‌شدن به‌روزرسانی (Lost Update)
+ * هنگام ثبت/ویرایش/حذف هم‌زمان وصولی‌ها استفاده می‌شود.
+ */
+export async function lockCustomerRow(tx: any, customerId: number): Promise<void> {
+  await tx.execute(sql`SELECT id FROM customers WHERE id = ${customerId} FOR UPDATE`);
+}
+
+/**
  * قفل سطری مشتری و اعتبارسنجی چک برگشتی و سقف اعتبار بر اساس دفتر معین (Ledger-Accurate Credit Check)
  */
 export async function assertCustomerEligibleForOrder(

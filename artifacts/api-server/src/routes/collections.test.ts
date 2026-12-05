@@ -198,4 +198,47 @@ describe("collections routes", () => {
     expect(colRes.status).toBe(400);
     expect(colRes.body.error).toContain("متعلق به مشتری انتخاب‌شده نیست");
   });
+
+  it("ثبت هم‌زمان چند وصولی برای یک مشتری، مانده بدهی را بدون گم‌شدن به‌روزرسانی می‌کند (قفل سطری مشتری)", async () => {
+    const prod = await createTestProduct(100, 10_000);
+    createdProductIds.push(prod.id);
+
+    const orderRes = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${managerToken}`)
+      .send({
+        customerId: customer.id,
+        items: [{ productId: prod.id, productName: prod.name, qty: 10, price: 10_000 }],
+      });
+    expect(orderRes.status).toBe(201);
+    createdOrderIds.push(orderRes.body.id);
+
+    const [afterOrder] = await db
+      .select()
+      .from(customersTable)
+      .where(eq(customersTable.id, customer.id));
+    expect(afterOrder?.balance).toBe(100_000);
+
+    const CONCURRENT = 8;
+    const AMOUNT = 10_000;
+    const responses = await Promise.all(
+      Array.from({ length: CONCURRENT }, () =>
+        request(app)
+          .post("/api/collections")
+          .set("Authorization", `Bearer ${managerToken}`)
+          .send({ customerId: customer.id, method: "CASH", amount: AMOUNT }),
+      ),
+    );
+
+    for (const res of responses) {
+      expect(res.status).toBe(201);
+      createdCollectionIds.push(res.body.id);
+    }
+
+    const [afterConcurrent] = await db
+      .select()
+      .from(customersTable)
+      .where(eq(customersTable.id, customer.id));
+    expect(afterConcurrent?.balance).toBe(100_000 - CONCURRENT * AMOUNT);
+  });
 });

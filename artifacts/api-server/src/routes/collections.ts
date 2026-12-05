@@ -16,6 +16,7 @@ import {
   canViewAllCollections,
   isAccountantRole,
   isSupervisorOrAdminRole,
+  lockCustomerRow,
   syncCustomerBalance,
 } from "../lib/ledger";
 import { invalidateDashboardCache } from "./dashboard";
@@ -120,6 +121,8 @@ router.post("/collections", requireAuth, async (req, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
 
   const collection = await db.transaction(async (tx) => {
+    await lockCustomerRow(tx, customerId);
+
     const [customer] = await tx
       .select()
       .from(customersTable)
@@ -221,6 +224,8 @@ router.patch("/collections/:id", requireAuth, async (req, res): Promise<void> =>
 
     if (!existing) return null;
 
+    await lockCustomerRow(tx, existing.customerId);
+
     const isFinanceOrSupervisor = isFinanceOrSupervisorRole(user.role);
     if (!isFinanceOrSupervisor && existing.userId !== user.id) {
       throw Object.assign(new Error("دسترسی به ویرایش این وصولی مجاز نیست"), { status: 403 });
@@ -298,6 +303,8 @@ router.delete("/collections/:id", requireAuth, async (req, res): Promise<void> =
       .where(and(eq(collectionsTable.id, params.data.id), isNull(collectionsTable.deletedAt)));
 
     if (!existing) return null;
+
+    await lockCustomerRow(tx, existing.customerId);
 
     if (!isFinanceOrSupervisorRole(user.role)) {
       throw Object.assign(

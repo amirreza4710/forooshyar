@@ -114,4 +114,19 @@ describe("commissions routes", () => {
     expect(repRow.commissionRate).toBe(3);
     expect(repRow.earnedCommission).toBe(3_000);
   });
+
+  it("انباردار و موزع به پورسانت سایر نمایندگان دسترسی ندارند (ردیف خالی)", async () => {
+    const warehouse = await createTestUser("انباردار");
+    const driver = await createTestUser("موزع / راننده");
+    createdUserIds.push(warehouse.id, driver.id);
+
+    for (const user of [warehouse, driver]) {
+      const res = await request(app)
+        .get("/api/commissions/summary")
+        .set("Authorization", `Bearer ${tokenFor(user)}`);
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual([]);
+      expect(res.body.find((r: { userId: number }) => r.userId === repId)).toBeUndefined();
+    }
+  });
 });
