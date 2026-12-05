@@ -310,10 +310,10 @@ describe("Tier 1 — Feature Coverage", () => {
 
   describe("Feature 4: Core Entities (Products, Customers, Orders)", () => {
     it("4.1 should create product and derive code using productCodePrefix", async () => {
-      const repToken = getRepToken();
+      const adminToken = getAdminToken();
       const res = await request(app)
         .post("/api/products")
-        .set("Authorization", `Bearer ${repToken}`)
+        .set("Authorization", `Bearer ${adminToken}`)
         .send({
           name: "روغن زیتون فرابکر ۱ لیتری",
           category: "مواد غذایی",
@@ -383,10 +383,10 @@ describe("Tier 1 — Feature Coverage", () => {
     });
 
     it("4.4 should reject product creation with missing required fields (400)", async () => {
-      const repToken = getRepToken();
+      const adminToken = getAdminToken();
       const res = await request(app)
         .post("/api/products")
-        .set("Authorization", `Bearer ${repToken}`)
+        .set("Authorization", `Bearer ${adminToken}`)
         .send({
           name: "محصول بدون دسته‌بندی",
         });
@@ -401,7 +401,7 @@ describe("Tier 1 — Feature Coverage", () => {
     });
 
     it("4.6 should soft-delete product and mark deletedAt", async () => {
-      const repToken = getRepToken();
+      const adminToken = getAdminToken();
       const store = getStore();
 
       store.products.push({
@@ -417,7 +417,7 @@ describe("Tier 1 — Feature Coverage", () => {
 
       const delRes = await request(app)
         .delete("/api/products/1")
-        .set("Authorization", `Bearer ${repToken}`);
+        .set("Authorization", `Bearer ${adminToken}`);
 
       expect(delRes.status).toBe(204);
 

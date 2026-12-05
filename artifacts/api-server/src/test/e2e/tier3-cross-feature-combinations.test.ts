@@ -49,10 +49,10 @@ describe("Tier 3 — Cross-Feature Pairwise Combinations", () => {
       expect(customerRes.status).toBe(201);
       expect(customerRes.body.code).toBe("MOSHTARI-001");
 
-      // Step 3: Sales rep creates product -> code must use "KALA-"
+      // Step 3: Admin (product-manager role) creates product -> code must use "KALA-"
       const productRes = await request(app)
         .post("/api/products")
-        .set("Authorization", `Bearer ${repToken}`)
+        .set("Authorization", `Bearer ${adminToken}`)
         .send({
           name: "زعفران قائنات یک مثقالی",
           category: "ادویه‌جات",
@@ -179,13 +179,12 @@ describe("Tier 3 — Cross-Feature Pairwise Combinations", () => {
 
   describe("Pair 4: Core Entity Creation & Deletion -> Transactional Audit Trail", () => {
     it("should log product creation and soft-deletion in audit logs with accurate actor details", async () => {
-      const repToken = getRepToken();
       const adminToken = getAdminToken();
 
-      // Step 1: Create product
+      // Step 1: Admin (product-manager role) creates product
       const createRes = await request(app)
         .post("/api/products")
-        .set("Authorization", `Bearer ${repToken}`)
+        .set("Authorization", `Bearer ${adminToken}`)
         .send({
           name: "عسل طبیعی سبلان ۵۰۰ گرمی",
           category: "مواد غذایی",
@@ -196,10 +195,10 @@ describe("Tier 3 — Cross-Feature Pairwise Combinations", () => {
       expect(createRes.status).toBe(201);
       const productId = createRes.body.id;
 
-      // Step 2: Delete product
+      // Step 2: Admin soft-deletes product
       const deleteRes = await request(app)
         .delete(`/api/products/${productId}`)
-        .set("Authorization", `Bearer ${repToken}`);
+        .set("Authorization", `Bearer ${adminToken}`);
 
       expect(deleteRes.status).toBe(204);
 
@@ -214,13 +213,13 @@ describe("Tier 3 — Cross-Feature Pairwise Combinations", () => {
         (l: any) => l.action === "PRODUCT_CREATE" && l.entityId === String(productId)
       );
       expect(createAudit).toBeDefined();
-      expect(createAudit.actorName).toBe("نماینده تستی");
+      expect(createAudit.actorName).toBe("مدیر تستی");
 
       const deleteAudit = auditRes.body.find(
         (l: any) => l.action === "PRODUCT_DELETE" && l.entityId === String(productId)
       );
       expect(deleteAudit).toBeDefined();
-      expect(deleteAudit.actorName).toBe("نماینده تستی");
+      expect(deleteAudit.actorName).toBe("مدیر تستی");
     });
   });
 

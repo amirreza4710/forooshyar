@@ -339,12 +339,13 @@ describe("POST /api/orders", () => {
       .send({ status: "لغو شده" });
     expect(cancelRes.status).toBe(200);
 
-    // تکرار لغو نباید موجودی را دوبار برگرداند
+    // M1 RBAC: ویزیتور فقط سفارش «در انتظار» را می‌تواند لغو کند؛ لغو دوباره 403 می‌دهد
+    // و مهم‌تر اینکه موجودی نباید دوبار برگردد.
     const cancelTwice = await request(app)
       .patch(`/api/orders/${orderA.body.id}`)
       .set("Authorization", `Bearer ${token}`)
       .send({ status: "لغو شده" });
-    expect(cancelTwice.status).toBe(200);
+    expect(cancelTwice.status).toBe(403);
 
     const [afterCancel] = await db
       .select()
@@ -377,6 +378,11 @@ describe("POST /api/orders", () => {
     const otherRep = await createTestUser("نماینده فروش");
     extraUserIds.push(otherRep.id);
     const otherToken = tokenFor(otherRep);
+
+    // M1 RBAC: تغییر وضعیت وصولی/چک فقط توسط واحد مالی یا سرپرست/مدیر مجاز است
+    const manager = await createTestUser("مدیر فروش");
+    extraUserIds.push(manager.id);
+    const managerToken = tokenFor(manager);
 
     const prod = await createTestProduct(10, 5_000);
     createdProductIds.push(prod.id);
@@ -412,10 +418,11 @@ describe("POST /api/orders", () => {
         chequeNumber: "998877",
       });
     createdCollectionIds.push(colRes.body.id);
-    await request(app)
+    const bounceRes = await request(app)
       .patch(`/api/collections/${colRes.body.id}`)
-      .set("Authorization", `Bearer ${token}`)
+      .set("Authorization", `Bearer ${managerToken}`)
       .send({ status: "BOUNCED" });
+    expect(bounceRes.status).toBe(200);
 
     const blockedOrder = await request(app)
       .post("/api/orders")
