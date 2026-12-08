@@ -54,8 +54,8 @@ Thumbs.db
 .local/
 .replit-artifact/
 
-# Database backups (keep local, do not track binary dumps in VCS)
-backups/*.dump
+# Database backups (keep local, do not track dumps/json in VCS)
+backups/
 
 # Disallowed lockfiles (project is strictly pnpm-only per AGENTS.md)
 package-lock.json
