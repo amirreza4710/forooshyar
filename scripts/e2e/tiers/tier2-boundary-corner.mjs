@@ -566,7 +566,7 @@ export const tier2Tests = [
     id: "T2-F5-03",
     tier: 2,
     feature: "F5",
-    name: "verify-integrity.mjs detects orphaned visitId on an order and exits non-zero",
+    name: "FK constraint blocks orphaned visitId on an order and verify-integrity.mjs passes (no orphan possible)",
     async run(ctx) {
       if (ctx.skipDbOps) return { skipped: true, reason: "--skip-db-ops enabled" };
       const cust = await ctx.createEphemeralCustomer(ctx.ceoClient, { creditLimit: 50000000 });
@@ -578,14 +578,39 @@ export const tier2Tests = [
       assert.equal(ord.status, 201);
 
       try {
-        await runDbSnippet(`
+        // An orphaned visitId is impossible by design: the FK
+        // orders_visit_id_visits_id_fk must reject the UPDATE outright.
+        const orphanAttempt = await runDbSnippet(`
           import { db, ordersTable } from "@workspace/db";
           import { eq } from "drizzle-orm";
           await db.update(ordersTable).set({ visitId: 99999999 }).where(eq(ordersTable.id, ${ord.data.id}));
           process.exit(0);
         `);
+        assert.notEqual(
+          orphanAttempt.exitCode,
+          0,
+          "DB must reject an orphaned visitId via foreign-key constraint",
+        );
+        assert.match(
+          orphanAttempt.combined,
+          /23503|foreign key/i,
+          "Rejection must be a foreign-key constraint violation (23503)",
+        );
+
+        // The order must be unchanged after the rejected UPDATE.
+        const unchanged = await runDbSnippet(`
+          import { db, ordersTable } from "@workspace/db";
+          import { eq } from "drizzle-orm";
+          const [row] = await db.select({ visitId: ordersTable.visitId }).from(ordersTable).where(eq(ordersTable.id, ${ord.data.id}));
+          console.log("VISIT_ID:" + String(row?.visitId ?? null));
+          process.exit(0);
+        `);
+        assert.equal(unchanged.exitCode, 0);
+        assert.match(unchanged.combined, /VISIT_ID:null/, "Order visitId must stay null after rejected UPDATE");
+
+        // With no orphan possible, verify-integrity must pass cleanly.
         const res = await runWorkspaceScript("scripts/verify-integrity.mjs", []);
-        assert.notEqual(res.exitCode, 0, "verify-integrity.mjs must catch orphaned visitId");
+        assert.equal(res.exitCode, 0, `verify-integrity.mjs must pass with no orphan: ${res.combined}`);
       } finally {
         await runDbSnippet(`
           import { db, ordersTable } from "@workspace/db";

@@ -255,9 +255,17 @@ export async function bootstrapCeoClient(baseUrl) {
     attempts.push(`env login (${envUser}) -> HTTP ${res.status}`);
   }
 
-  // Try /api/dev/seed-admin if exposed in dev/preview mode
+  // Try /api/dev/seed-admin if exposed in dev/preview mode. The route requires
+  // the x-seed-token header matching the server's SEED_TOKEN env value.
   const anon = new ApiClient({ baseUrl });
-  const seedRes = await anon.post("/api/dev/seed-admin", {}, { noAuth: true }).catch((e) => ({ ok: false, status: 0, data: e.message }));
+  const seedToken = process.env.E2E_SEED_TOKEN || process.env.SEED_TOKEN;
+  const seedRes = await anon
+    .post(
+      "/api/dev/seed-admin",
+      {},
+      { noAuth: true, headers: seedToken ? { "x-seed-token": seedToken } : {} },
+    )
+    .catch((e) => ({ ok: false, status: 0, data: e.message }));
   if (seedRes.ok && seedRes.data) {
     if (seedRes.data.token) {
       const client = anon.withToken(seedRes.data.token, seedRes.data.refreshToken ?? null, seedRes.data.user ?? null);

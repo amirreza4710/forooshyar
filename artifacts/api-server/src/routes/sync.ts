@@ -151,7 +151,8 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
       const orderPrefix = settings?.orderCodePrefix || "ORD-";
 
       // ── ۲. پردازش دسته‌ای سفارش‌ها ──
-      for (const o of orders) {
+      for (let orderIndex = 0; orderIndex < orders.length; orderIndex++) {
+        const o = orders[orderIndex];
         const clientOrderTag = `[CLIENT_ID:${o.clientOrderId}]`;
         const [existingOrder] = await tx
           .select()
@@ -290,10 +291,30 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
         const total = subtotal - discount;
 
         // کسر اتمیک موجودی انبار و بررسی فعال بودن کالاها
-        await adjustOrderStock(tx, normalizedItems, "deduct");
+        // هر سفارش داخل یک SAVEPOINT (نقطه ذخیره) پردازش می‌شود تا خطای
+        // کمبود موجودی یا عدم احراز شرایط اعتباری (سقف اعتبار / چک برگشتی)
+        // همان سفارش فقط همان سفارش را به conflicts[] بفرستد
+        // و بقیهٔ بچ (batch) ادامه پیدا کند.
+        const savepoint = `sync_order_${orderIndex}`;
+        await tx.execute(sql.raw(`SAVEPOINT ${savepoint}`));
+        try {
+          await adjustOrderStock(tx, normalizedItems, "deduct");
 
         // اعتبارسنجی چک برگشتی و سقف اعتبار بر اساس دفتر معین (هم‌راستا با POST /orders)
-        await assertCustomerEligibleForOrder(tx, customer.id, total);
+        // خطای این بررسی فقط همان سفارش را به conflicts[] می‌فرستد (با پرچم
+        // بازبینی مدیر) و بچ با ۲۰۰ ادامه می‌یابد — هم‌رفتار با کمبود موجودی.
+        try {
+          await assertCustomerEligibleForOrder(tx, customer.id, total);
+        } catch (eligibilityErr: any) {
+          await tx.execute(sql.raw(`ROLLBACK TO SAVEPOINT ${savepoint}`));
+          conflicts.push({
+            type: "order",
+            clientId: o.clientOrderId,
+            reason: `${eligibilityErr?.code || "CREDIT_CHECK_FAILED"}: ${eligibilityErr?.message || "عدم احراز شرایط اعتباری مشتری"}`,
+            actionTaken: "FLAGGED_FOR_MANAGER_REVIEW",
+          });
+          continue;
+        }
 
         const orderStatus = "در انتظار";
         const creditStatus = "APPROVED";
@@ -397,6 +418,25 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
           creditStatus,
           isNew: true,
         });
+          await tx.execute(sql.raw(`RELEASE SAVEPOINT ${savepoint}`));
+        } catch (err: any) {
+          // برگرداندن نوشته‌های همین سفارش، بدون لمس بقیهٔ بچ
+          await tx.execute(sql.raw(`ROLLBACK TO SAVEPOINT ${savepoint}`));
+          // فقط کمبود موجودی (409) به conflicts[] می‌رود — همان رفتاری که
+          // تست E2E ی T2-F1-02 انتظار دارد. خطای سقف اعتبار/چک برگشتی هم
+          // بالاتر (در بررسی احراز شرایط) به conflicts[] می‌رود؛ سایر خطاها
+          // (مثل دادهٔ نامعتبر) همچنان کل بچ را رد می‌کنند.
+          if (err?.status === 409) {
+            conflicts.push({
+              type: "order",
+              clientId: o.clientOrderId,
+              reason: err.message,
+              actionTaken: "IGNORED",
+            });
+            continue;
+          }
+          throw err;
+        }
       }
 
       const totalAmount = syncedOrders.reduce((sum, ord) => sum + ord.total, 0);

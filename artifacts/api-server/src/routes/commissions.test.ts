@@ -115,6 +115,38 @@ describe("commissions routes", () => {
     expect(repRow.earnedCommission).toBe(3_000);
   });
 
+  it("وصولی تسویه‌شده‌ای که حسابدار برای سفارش ویزیتور ثبت می‌کند به پورسانت همان ویزیتور می‌رسد", async () => {
+    const product = await createTestProduct(50, 100_000);
+    createdProductIds.push(product.id);
+
+    const orderRes = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${repToken}`)
+      .send({
+        customerId,
+        items: [{ productId: product.id, productName: product.name, qty: 2, price: 100_000 }],
+      });
+    expect(orderRes.status).toBe(201);
+    createdOrderIds.push(orderRes.body.id);
+
+    // حسابدار وصولی ۲۰۰٬۰۰۰ ریالی را برای سفارش ویزیتور ثبت و تسویه می‌کند
+    const colRes = await request(app)
+      .post("/api/collections")
+      .set("Authorization", `Bearer ${managerToken}`)
+      .send({ customerId, orderId: orderRes.body.id, method: "CASH", amount: 200_000 });
+    expect(colRes.status).toBe(201);
+    createdCollectionIds.push(colRes.body.id);
+
+    const summaryRes = await request(app)
+      .get("/api/commissions/summary")
+      .set("Authorization", `Bearer ${repToken}`);
+    expect(summaryRes.status).toBe(200);
+    const repRow = summaryRes.body.find((r: { userId: number }) => r.userId === repId);
+    expect(repRow).toBeDefined();
+    expect(repRow.clearedCollectionsTotal).toBe(200_000);
+    expect(repRow.earnedCommission).toBeGreaterThan(0);
+  });
+
   it("انباردار و موزع به پورسانت سایر نمایندگان دسترسی ندارند (ردیف خالی)", async () => {
     const warehouse = await createTestUser("انباردار");
     const driver = await createTestUser("موزع / راننده");

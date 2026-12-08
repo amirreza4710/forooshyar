@@ -183,6 +183,7 @@ export async function assertCustomerEligibleForOrder(
   if (!customerRow) {
     throw Object.assign(new Error(`مشتری با شناسه ${customerId} یافت نشد`), {
       status: 400,
+      code: "CUSTOMER_NOT_FOUND",
     });
   }
 
@@ -205,7 +206,7 @@ export async function assertCustomerEligibleForOrder(
   if (bounced) {
     throw Object.assign(
       new Error("این مشتری دارای چک برگشتی است و تا زمان تسویه، امکان ثبت سفارش جدید وجود ندارد."),
-      { status: 400 },
+      { status: 400, code: "BOUNCED_CHECK" },
     );
   }
 
@@ -251,7 +252,7 @@ export async function assertCustomerEligibleForOrder(
             "fa-IR",
           )} ریال) بیشتر است.`,
         ),
-        { status: 400 },
+        { status: 400, code: "CREDIT_LIMIT_EXCEEDED" },
       );
     }
   }

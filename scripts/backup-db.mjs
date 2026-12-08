@@ -23,6 +23,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const backupDir = path.join(rootDir, "backups");
 
+if (!process.env.DATABASE_URL) {
+  console.error("[BACKUP] DATABASE_URL is not set — refusing to back up an unknown database.");
+  process.exit(1);
+}
+
 if (!fs.existsSync(backupDir)) {
   fs.mkdirSync(backupDir, { recursive: true });
 }

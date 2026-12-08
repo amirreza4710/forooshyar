@@ -3,13 +3,19 @@ import { db, ordersTable, visitsTable, targetsTable, collectionsTable, customers
 import { eq, sql, and, isNull, ne, gte, lte, desc } from "drizzle-orm";
 import { requireAuth, type JwtPayload } from "../lib/auth";
 import { logAudit } from "../lib/audit";
-import { canViewAllReports, isSalesRepRole } from "../lib/ledger";
+import { canViewAllReports, isDriverRole, isSalesRepRole, isWarehouseRole } from "../lib/ledger";
 
 const router = Router();
 
 // ─── GET /reports/sales ───
 router.get("/reports/sales", requireAuth, async (req: Request, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
+  // گزارش فروش مالی است: موزع و انباردار به داده مالی فروش دسترسی ندارند (403).
+  // ویزیتور فقط گزارش محدود به خودش را می‌بیند؛ مدیر/سرپرست/حسابدار کامل.
+  if (isDriverRole(user.role) || isWarehouseRole(user.role)) {
+    res.status(403).json({ error: "دسترسی به گزارش فروش برای این نقش مجاز نیست" });
+    return;
+  }
   const isManager = canViewAllReports(user.role);
 
   const from = typeof req.query.from === "string" ? req.query.from : undefined;

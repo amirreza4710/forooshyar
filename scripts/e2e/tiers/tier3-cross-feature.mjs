@@ -2,6 +2,7 @@
 // Tier 3: Cross-Feature Pairwise Interaction Scenarios (9 scenarios)
 
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -239,7 +240,9 @@ export const tier3Tests = [
       assert.equal(health.status, 200);
       assert.equal(health.data.maxDebateRounds, 2);
 
-      const intentId = uniqueTag("HYDRA");
+      // intentId must be a UUID: HydraIntentSchema and the OpenAPI spec
+      // require it (z.string().uuid()), so a non-UUID tag is rejected 400.
+      const intentId = crypto.randomUUID();
       const baseIntent = {
         intentId,
         action: "APPROVE_CREDIT_OVERRIDE",

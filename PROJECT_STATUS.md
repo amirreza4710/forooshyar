@@ -1,5 +1,39 @@
 # وضعیت پروژه — فروشیار پلاس
 
+## تکمیل E2E و یکسان‌سازی sync/batch — 2026-12-08 (با تایید مهندس جان)
+
+- **وضعیت مأموریت:** ✅ E2E **۱۰۴/۱۰۴** — Tier 1: ۴۵/۴۵، Tier 2: ۴۵/۴۵، Tier 3: ۹/۹، Tier 4: ۵/۵؛ تست‌های api-server **۲۷۹/۲۷۹** سبز؛ تایپ‌چک خروج ۰.
+- **اصلاح شد:** T2-F5-03 (تست حالا رد FK با 23503 را assert می‌کند)؛ T3-X-04 (‏`intentId` با UUID)؛ یکسان‌سازی `sync/batch`: سقف اعتبار و چک برگشتی مثل کمبود موجودی فقط همان سفارش را با `FLAGGED_FOR_MANAGER_REVIEW` به `conflicts[]` می‌فرستند و بچ ۲۰۰ می‌گیرد (کدهای `CREDIT_LIMIT_EXCEEDED` / `BOUNCED_CHECK` در `ledger.ts`؛ تست واحدی قفل‌شده بازنویسی + ۱ تست جدید).
+- **محیط:** ‏`SEED_ADMIN_USERNAME` به `admin` تغییر کرد تا با کاربر پایلوت تداخل نکند؛ اجرای E2E نیازمند `DATABASE_URL` است؛ اسکریپت `restore` به `scripts/package.json` اضافه شد.
+- **یادداشت:** بدون کامیت/پوش؛ همگام‌سازی `HANDOVER_SYSTEM_TRANSFER.md` در درایو «مگامن» معلق (دستی)؛ تانل عمومی همچنان ۴۰۴.
+
+## رفع شکست‌های E2E — 2026-12-08 (با تایید مهندس جان)
+
+- **وضعیت مأموریت:** ✅ E2E **۱۰۲/۱۰۴** (از ۴۹/۱۰۴) — Tier 1: ۴۵/۴۵، Tier 2: ۴۴/۴۵، Tier 3: ۸/۹، Tier 4: ۵/۵؛ تست‌های api-server **۲۷۸/۲۷۸** سبز؛ تایپ‌چک خروج ۰.
+- **ساخته شد:** ۴ اسکریپت (`restore-db.mjs`، `verify-integrity.mjs`، `import-pilot-csv.mjs`، `pilot-kpi-report.mjs`) + ۴ سند (`PERMISSION_MATRIX.md`، `RELEASE_NOTES.md`، `Runbook.md`، `Deployment.md`).
+- **اصلاح شد:** گزارش فروش برای راننده/انباردار ۴۰۳؛ پورسانت وصولی به صاحب سفارش؛ سفارش کم‌موجودی در `sync/batch` به `conflicts[]` می‌رود (۲۰۰)؛ اسنیپت‌های E2E زیر `artifacts/api-server/.e2e-snippets/`؛ باندل nadraan با `VITE_DEMO_MODE=false` (بدون توکن دمو)؛ پیش‌نمایش با `SEED_TOKEN` ری‌استارت شد.
+- **باقی‌مانده (۲):** T2-F5-03 (FK جلوی یتیم شدن `visit_id` را می‌گیرد) و T3-X-04 (Hydra شناسهٔ غیر UUID می‌خواهد در برابر اسکیمای UUID) — هر دو تعارض تست با مشخصات/زیرساخت.
+- **تصمیم معلق:** یکسان‌سازی رفتار سقف اعتبار/چک برگشتی در `sync/batch` با رفتار کمبود موجودی (نیازمند تصمیم مهندس جان).
+- **یادداشت:** بدون کامیت/پوش؛ همگام‌سازی `HANDOVER_SYSTEM_TRANSFER.md` در درایو «مگامن» معلق (دستی)؛ تانل عمومی همچنان ۴۰۴.
+
+## استارت PostgreSQL میزبان و راستی‌آزمایی دوبارهٔ DB — 2026-12-08 (با تایید مهندس جان)
+
+- **وضعیت مأموریت:** ✅ DB LIVE — تست‌های api-server **۲۷۵/۲۷۵** سبز؛ E2E **۴۹/۱۰۴** (علت: فایل‌های غایب + شکست‌های منطقی، نه قطعی DB)؛ تانل عمومی همچنان ۴۰۴
+- **شواهد سبز:** کلاستر `16/main` ‏`online` روی 5432 (‏`pg_isready`: ‏`accepting connections`)؛ نقش `farakhorasan` + دیتابیس `farakhorasan_db` ساخته شد؛ ‏`drizzle-kit push` خروج ۰ — **۱۱ جدول**؛ سید خروج ۰ (**۶ ویزیتور، ۸ مشتری، ۲۰۰ کالا**)؛ پیش‌نمایش همان PID ‏۱۱۲۹۵: ‏`GET /` ‏→ ۲۰۰، ‏`/api/healthz` ‏→ ۲۰۰، ‏`auth/me` ‏→ ۴۰۱ (نه ۵۰۰).
+- **E2E:** احراز هویت فقط با JWT موقت (`ephemeral-jwt` با `SESSION_SECRET` پیش‌نمایش) ممکن شد؛ **۴۱ شکست** از ۸ فایل/سند غایب با مسیر دقیق تست‌ها (`restore-db.mjs`، `verify-integrity.mjs`، `import-pilot-csv.mjs`، `pilot-kpi-report.mjs`، ‏`PERMISSION_MATRIX.md`، ‏`RELEASE_NOTES.md`، ‏`Runbook.md`، ‏`Deployment.md`)؛ **۱۴ شکست** واقعی API از جمله ‏T3-X-04 (‏Hydra ‏`Invalid UUID`)، ‏T3-X-01 (پورسانت)، ‏T4-P3 (باندل با `VITE_DEMO_MODE=true`).
+- **یادداشت:** بدون کامیت/پوش؛ `CHANGELOG.md` دست نخورده؛ همگام‌سازی `HANDOVER_SYSTEM_TRANSFER.md` در درایو «مگامن» معلق (دستی).
+
+## راستی‌آزمایی پایلوت P0+P1 (Pilot Action Queue) — 2026-12-08
+
+- **وضعیت مأموریت:** ⚠️ PARTIAL — تایپ‌چک، `test:libs`، بیلد و پیش‌نمایش محلی سبز؛ همهٔ مراحل وابسته به دیتابیس (DB) مسدود (BLOCKED)
+- **شواهد سبز:**
+  - `pnpm run typecheck` خروج ۰ (۷ از ۸ پروژه)؛ `pnpm run test:libs` خروج ۰ — **۳۵/۳۵** (‏`api-client-react` ‏۱۴، ‏`api-zod` ‏۲۱).
+  - بیلد خروج ۰ (‏Vite ‏۶٫۷۵ ثانیه + ‏api-server ‏`dist/index.mjs`)؛ پیش‌نمایش یکپارچه روی پورت ۳۳۰۰ در حال اجرا (PID ‏۱۱۲۹۵): ‏`GET /` ‏→ ۲۰۰، ‏`GET /api/healthz` ‏→ ۲۰۰ `{"status":"ok"}`.
+  - گیت روی `78414ca`؛ ‏pnpm ‏۱۰٫۳۴٫۹ (نسخهٔ ۱۲ مخزن را رد کرد).
+- **مسدودکنندهٔ ۱ — دیتابیس:** پول ایمیج `postgres:15-alpine` با پروکسی IPv6 لیترال در سرویس کیری رفع شد، ولی **اجرای کانتینر در Kiri ممکن نیست** (‏`mount sys: Operation not permitted` — سلول بدون `CAP_SYS_ADMIN`؛ نیازمند اصلاح بالادستی یا بیلد پچ‌شده). ‏PostgreSQL 16 روی میزبان نصب شد ولی کلاستر `16/main` خاموش است و **استارت آن نیازمند تایید مهندس جان است** (تاییدیه تایم‌اوت خورد — استارت نشده). پیامد: تست‌های api-server **۱۲۸/۲۷۵** (همهٔ ۱۴۷ شکست `ECONNREFUSED 127.0.0.1:5432`؛ ۰ شکست منتسب به کد)؛ ‏E2E ‏**۰/۱۰۴** اجرا (پیش‌شرط احراز هویت: `seed-admin` ‏۴۰۴، ‏`auth/me` ‏۵۰۰).
+- **مسدودکنندهٔ ۲ — تانل عمومی:** ‏`kiri share login` ناموفق (`failed to lookup address information`، ۲ تلاش)؛ `https://forooshyar.runkiri.cloud` ‏→ 404 ‏«No tunnel here». پایشگر: محلی 🟢 UP ‏(۳۷ms) / تانل 🔴 UNREACHABLE — وضعیت **DEGRADED**.
+- **یادداشت:** `CHANGELOG.md` دست نخورده؛ بدون کامیت/پوش. همگام‌سازی `HANDOVER_SYSTEM_TRANSFER.md` در درایو «مگامن» معلق (دستی).
+
 ## فاز A5 و DP: سخت‌سازی RBAC، اتوماسیون، E2E و مستندات عملیاتی — 2026-12-04
 
 - **وضعیت مأموریت:** ✅ READY FOR PILOT (تایید `typecheck`، `test:libs` ۳۵/۳۵، `customers.test.tsx` ۹/۹ و `build`)

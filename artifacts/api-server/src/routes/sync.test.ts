@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import request from "supertest";
 import crypto from "crypto";
 import app from "../app";
-import { db, ordersTable, visitsTable, customersTable, auditLogsTable } from "@workspace/db";
+import { db, ordersTable, visitsTable, customersTable, auditLogsTable, collectionsTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import {
   createTestUser,
@@ -218,16 +218,22 @@ describe("Offline Batch Sync API (POST /api/sync/batch)", () => {
       .set({ creditLimit: 100000, balance: 80000 })
       .where(eq(customersTable.id, testCustomer.id));
 
-    const clientOrderId = `co-credit-${crypto.randomUUID()}`;
+    const overLimitOrderId = `co-credit-${crypto.randomUUID()}`;
+    const okOrderId = `co-credit-ok-${crypto.randomUUID()}`;
 
     const payload = {
       clientBatchId: `batch-credit-${crypto.randomUUID()}`,
       visits: [],
       orders: [
         {
-          clientOrderId,
+          clientOrderId: overLimitOrderId,
           customerId: testCustomer.id,
           items: [{ productId: testProduct.id, productName: testProduct.name, qty: 3, price: 50000 }], // 150,000 > 100,000
+        },
+        {
+          clientOrderId: okOrderId,
+          customerId: testCustomer.id,
+          items: [{ productId: testProduct.id, productName: testProduct.name, qty: 1, price: 50000 }], // 50,000 <= 100,000
         },
       ],
     };
@@ -237,6 +243,108 @@ describe("Offline Batch Sync API (POST /api/sync/batch)", () => {
       .set("Authorization", `Bearer ${token}`)
       .send(payload);
 
-    expect(res.status).toBe(400);
+    // رفتار یکسان با کمبود موجودی: فقط سفارش متخلف به conflicts می‌رود و
+    // بقیهٔ بچ با ۲۰۰ همگام‌سازی می‌شود.
+    expect(res.status).toBe(200);
+    expect(res.body.syncedOrders).toHaveLength(1);
+    expect(res.body.syncedOrders[0].clientOrderId).toBe(okOrderId);
+    expect(res.body.conflicts).toHaveLength(1);
+    expect(res.body.conflicts[0].type).toBe("order");
+    expect(res.body.conflicts[0].clientId).toBe(overLimitOrderId);
+    expect(res.body.conflicts[0].actionTaken).toBe("FLAGGED_FOR_MANAGER_REVIEW");
+    expect(res.body.conflicts[0].reason).toMatch(/CREDIT_LIMIT_EXCEEDED/);
+    createdOrderIds.push(res.body.syncedOrders[0].serverId);
+  });
+
+  it("flags a bounced-cheque customer order for manager review without breaking the batch", async () => {
+    const [bouncedCollection] = await db
+      .insert(collectionsTable)
+      .values({
+        code: `TEST-COLL-${crypto.randomUUID()}`,
+        customerId: testCustomer.id,
+        customerName: testCustomer.name,
+        userId: repUser.id,
+        collectorName: repUser.name || "نماینده فروش",
+        method: "CHEQUE",
+        amount: 10000,
+        status: "BOUNCED",
+      })
+      .returning();
+
+    const okCustomer = await createTestCustomer("مشتری بدون چک برگشتی تستی");
+    createdCustomerIds.push(okCustomer.id);
+
+    const bouncedOrderId = `co-bounced-${crypto.randomUUID()}`;
+    const okOrderId = `co-bounced-ok-${crypto.randomUUID()}`;
+
+    const payload = {
+      clientBatchId: `batch-bounced-${crypto.randomUUID()}`,
+      visits: [],
+      orders: [
+        {
+          clientOrderId: bouncedOrderId,
+          customerId: testCustomer.id,
+          items: [{ productId: testProduct.id, productName: testProduct.name, qty: 1, price: 50000 }],
+        },
+        {
+          clientOrderId: okOrderId,
+          customerId: okCustomer.id,
+          items: [{ productId: testProduct.id, productName: testProduct.name, qty: 1, price: 50000 }],
+        },
+      ],
+    };
+
+    try {
+      const res = await request(app)
+        .post("/api/sync/batch")
+        .set("Authorization", `Bearer ${token}`)
+        .send(payload);
+
+      expect(res.status).toBe(200);
+      expect(res.body.syncedOrders).toHaveLength(1);
+      expect(res.body.syncedOrders[0].clientOrderId).toBe(okOrderId);
+      expect(res.body.conflicts).toHaveLength(1);
+      expect(res.body.conflicts[0].type).toBe("order");
+      expect(res.body.conflicts[0].clientId).toBe(bouncedOrderId);
+      expect(res.body.conflicts[0].actionTaken).toBe("FLAGGED_FOR_MANAGER_REVIEW");
+      expect(res.body.conflicts[0].reason).toMatch(/BOUNCED_CHECK/);
+      createdOrderIds.push(res.body.syncedOrders[0].serverId);
+    } finally {
+      // حذف وصولی برگشتی تستی تا پاک‌سازی afterEach روی مشتری قفل نکند
+      await db.delete(collectionsTable).where(eq(collectionsTable.id, bouncedCollection.id));
+    }
+  });
+
+  it("records a zero-stock order as a conflict and syncs the remaining orders (200)", async () => {
+    const zeroStock = await createTestProduct(0, 40000);
+    createdProductIds.push(zeroStock.id);
+
+    const payload = {
+      clientBatchId: `batch-zstock-${crypto.randomUUID()}`,
+      visits: [],
+      orders: [
+        {
+          clientOrderId: `co-zstock-${crypto.randomUUID()}`,
+          customerId: testCustomer.id,
+          items: [{ productId: zeroStock.id, productName: zeroStock.name, qty: 1, price: 40000 }],
+        },
+        {
+          clientOrderId: `co-ok-${crypto.randomUUID()}`,
+          customerId: testCustomer.id,
+          items: [{ productId: testProduct.id, productName: testProduct.name, qty: 1, price: 50000 }],
+        },
+      ],
+    };
+
+    const res = await request(app)
+      .post("/api/sync/batch")
+      .set("Authorization", `Bearer ${token}`)
+      .send(payload);
+
+    expect(res.status).toBe(200);
+    expect(res.body.syncedOrders).toHaveLength(1);
+    expect(res.body.conflicts).toHaveLength(1);
+    expect(res.body.conflicts[0].type).toBe("order");
+    createdOrderIds.push(res.body.syncedOrders[0].serverId);
   });
 });

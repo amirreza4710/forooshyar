@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased — 2026-12-08
+
+- **یکسان‌سازی `POST /api/sync/batch` (‏E2E ‏۱۰۲/۱۰۴ → ۱۰۴/۱۰۴):**
+  - سقف اعتبار و چک برگشتی دیگر کل بچ را با ۴۰۰ رد نمی‌کنند؛ مثل کمبود موجودی، فقط همان سفارش به `conflicts[]` می‌رود (`FLAGGED_FOR_MANAGER_REVIEW` + کد `CREDIT_LIMIT_EXCEEDED` / `BOUNCED_CHECK`) و بچ با ۲۰۰ ادامه می‌یابد. `assertCustomerEligibleForOrder` حالا `code` روی خطا می‌گذارد؛ رفتار `POST /orders` بدون تغییر.
+  - تست‌های E2E ی T2-F5-03 (رد FK با 23503) و T3-X-04 (‏`intentId` با UUID) اصلاح شدند؛ اسکیمای Hydra و FK دست نخورده‌اند.
+  - `scripts/package.json`: اسکریپت `restore` (اجرای `restore-db.mjs` با `tsx`) اضافه شد.
+- **رفع شکست‌های E2E (‏۴۹/۱۰۴ → ۱۰۲/۱۰۴):**
+  - `artifacts/api-server/src/routes/sync.ts`: سفارش با کمبود موجودی در `POST /api/sync/batch` دیگر کل بچ را با ۴۰۹ رد نمی‌کند؛ داخل `SAVEPOINT` پردازش و به `conflicts[]` می‌رود و بچ با ۲۰۰ ادامه می‌یابد (+ تست واحدی جدید).
+  - `artifacts/api-server/src/routes/reports.ts`: راننده و انباردار روی `GET /api/reports/sales` پاسخ ۴۰۳ می‌گیرند (+ ۲ تست واحدی).
+  - `artifacts/api-server/src/routes/commissions.ts`: وصولی تسویه‌شده به صاحب سفارش (ویزیتور) نسبت داده می‌شود، نه ثبت‌کننده (+ تست واحدی).
+  - `lib/db/src/index.ts`: بازصدور `sql` از `drizzle-orm` برای اسکریپت‌ها.
+- **اسکریپت‌های عملیاتی (`scripts/`):** `restore-db.mjs`، `verify-integrity.mjs`، `import-pilot-csv.mjs`، `pilot-kpi-report.mjs` + نگهبان `DATABASE_URL` در `backup-db.mjs`.
+- **مستندات:** `PERMISSION_MATRIX.md`، `RELEASE_NOTES.md`، `Runbook.md`، `Deployment.md`؛ بخش‌های جدید در `PILOT_TRAINING_AND_ROI.md`.
+- **هارنس E2E:** اسنیپت‌های DB زیر `artifacts/api-server/.e2e-snippets/`؛ ارسال `x-seed-token` در `bootstrapCeoClient`.
+
 ## فاز A5 و DP: سخت‌سازی RBAC، اتوماسیون، تست‌های E2E و مستندات پایلوت — 2026-12-04
 
 - **سخت‌سازی دسترسی‌ها و اتوماسیون (`M1 RBAC & AUT-F01..F03`):**
