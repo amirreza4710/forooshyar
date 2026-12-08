@@ -197,6 +197,17 @@ describe("Reports Routes (Phase A4: DASH-F01..F03, REP-F01..F03)", () => {
     expect(res.body.totalSales).toBe(0);
   });
 
+  it("GET /api/reports/sales returns 403 for driver and warehouse roles (financial leakage guard)", async () => {
+    for (const role of ["موزع / راننده", "انباردار"]) {
+      const user = await createTestUser(role);
+      createdUserIds.push(user.id);
+      const res = await request(app)
+        .get("/api/reports/sales")
+        .set("Authorization", `Bearer ${tokenFor(user)}`);
+      expect(res.status).toBe(403);
+    }
+  });
+
   it("GET /api/reports/performance enforces rep RBAC (visitor sees only self)", async () => {
     const res = await request(app)
       .get("/api/reports/performance")

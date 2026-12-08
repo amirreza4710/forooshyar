@@ -57,6 +57,9 @@ Thumbs.db
 # Database backups (keep local, do not track dumps/json in VCS)
 backups/
 
+# Transient E2E DB snippets (written inside the repo so @workspace/db resolves)
+artifacts/api-server/.e2e-snippets/
+
 # Disallowed lockfiles (project is strictly pnpm-only per AGENTS.md)
 package-lock.json
 yarn.lock

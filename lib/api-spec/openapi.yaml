@@ -1235,7 +1235,7 @@ paths:
               $ref: "#/components/schemas/SyncBatchInput"
       responses:
         "200":
-          description: Batch sync results
+          description: Batch sync results. Per-order failures (stock shortage, credit-limit exceedance, bounced cheque) are reported in conflicts[] with actionTaken FLAGGED_FOR_MANAGER_REVIEW or IGNORED and do not fail the batch; only malformed batch data returns 400.
           content:
             application/json:
               schema:

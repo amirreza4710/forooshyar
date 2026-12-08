@@ -17,11 +17,11 @@ router.get("/commissions/summary", requireAuth, async (req, res): Promise<void> 
   const [users, orders, clearedCollections, targets] = await Promise.all([
     db.select().from(usersTable).where(and(...userConditions)),
     db
-      .select({ userId: ordersTable.userId, total: ordersTable.total, items: ordersTable.items })
+      .select({ id: ordersTable.id, userId: ordersTable.userId, total: ordersTable.total, items: ordersTable.items })
       .from(ordersTable)
       .where(and(isNull(ordersTable.deletedAt), ne(ordersTable.status, "لغو شده"))),
     db
-      .select({ userId: collectionsTable.userId, amount: collectionsTable.amount })
+      .select({ userId: collectionsTable.userId, orderId: collectionsTable.orderId, amount: collectionsTable.amount })
       .from(collectionsTable)
       .where(and(isNull(collectionsTable.deletedAt), eq(collectionsTable.status, "CLEARED"))),
     db
@@ -29,6 +29,13 @@ router.get("/commissions/summary", requireAuth, async (req, res): Promise<void> 
       .from(targetsTable)
       .where(isNull(targetsTable.deletedAt)),
   ]);
+
+  // وصولی تسویه‌شده به صاحب سفارش تعلق می‌گیرد، نه لزوماً به ثبت‌کننده وصولی
+  // (حسابدار وصولی مشتری را ثبت می‌کند، اما پورسانت مال ویزیتور صاحب سفارش است).
+  const orderUserById = new Map<number, number>();
+  for (const order of orders) {
+    if (order.userId) orderUserById.set(order.id, order.userId);
+  }
 
   const salesByUser = new Map<number, { amount: number; qty: number }>();
   for (const order of orders) {
@@ -44,9 +51,10 @@ router.get("/commissions/summary", requireAuth, async (req, res): Promise<void> 
 
   const collectionsByUser = new Map<number, number>();
   for (const col of clearedCollections) {
+    const attributedUserId = col.orderId ? (orderUserById.get(col.orderId) ?? col.userId) : col.userId;
     collectionsByUser.set(
-      col.userId,
-      (collectionsByUser.get(col.userId) ?? 0) + (Number(col.amount) || 0),
+      attributedUserId,
+      (collectionsByUser.get(attributedUserId) ?? 0) + (Number(col.amount) || 0),
     );
   }
 
