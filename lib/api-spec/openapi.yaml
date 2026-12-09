@@ -1662,6 +1662,12 @@ components:
         invoiceNote:
           type: ["string", "null"]
           description: "null = default disclaimer note; empty string = hide the note; other text = custom note"
+        vatRate:
+          type: number
+          minimum: 0
+          maximum: 100
+          default: 0
+          description: "VAT rate of this organization in percent (0-100); applied to new orders/invoices of this org"
         createdAt:
           type: string
 
@@ -1689,6 +1695,12 @@ components:
           type: ["string", "null"]
         invoiceNote:
           type: ["string", "null"]
+        vatRate:
+          type: number
+          minimum: 0
+          maximum: 100
+          default: 0
+          description: "VAT rate of this organization in percent (0-100); applied to new orders/invoices of this org"
         createdAt:
           type: string
         myRole:
@@ -1730,6 +1742,11 @@ components:
           type: ["string", "null"]
           maxLength: 500
           description: "null = default disclaimer note; empty string = hide the note; other text = custom note"
+        vatRate:
+          type: ["number", "null"]
+          minimum: 0
+          maximum: 100
+          description: "VAT rate in percent (0-100); null resets to 0 (no VAT)"
 
     InvoicePrint:
       type: object
@@ -1801,6 +1818,11 @@ components:
         invoiceNote:
           type: ["string", "null"]
           maxLength: 500
+        vatRate:
+          type: ["number", "null"]
+          minimum: 0
+          maximum: 100
+          description: "VAT rate in percent (0-100); null/omitted means 0 (no VAT)"
 
     AddMemberInput:
       type: object
@@ -2081,6 +2103,12 @@ components:
           type: integer
         discount:
           type: integer
+        vatRate:
+          type: number
+          description: "VAT rate snapshot in percent (0-100) applied when the order was created"
+        vatAmount:
+          type: integer
+          description: "VAT amount in Rial included in total (0 when the org rate is 0/unset)"
         total:
           type: integer
         paymentMethod:
@@ -2872,7 +2900,7 @@ components:
 
     SalesReportResponse:
       type: object
-      required: [totalSales, totalOrders, totalDiscounts, totalReturns, netSales, byPeriod, byZone, topCustomers]
+      required: [totalSales, totalOrders, totalDiscounts, totalReturns, totalVat, netSales, byPeriod, byZone, topCustomers]
       properties:
         totalSales:
           type: integer
@@ -2882,6 +2910,9 @@ components:
           type: integer
         totalReturns:
           type: integer
+        totalVat:
+          type: integer
+          description: "Total VAT embedded in the reported sales (net of the VAT share of returns); 0 when no org rate is set"
         netSales:
           type: integer
         byPeriod:

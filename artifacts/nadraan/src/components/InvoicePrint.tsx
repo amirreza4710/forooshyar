@@ -1,4 +1,5 @@
 import type { Order, OrderItem, Organization, ReturnedItem } from "@workspace/api-client-react";
+import { hasVat, vatRowLabel } from "@/lib/vat";
 import "./OrderDetail.css";
 
 /**
@@ -59,7 +60,11 @@ export function getInvoicePrintState(order: Order): InvoicePrintState {
   const returnedItems = Array.isArray(order.returnedItems)
     ? (order.returnedItems as ReturnedItem[])
     : [];
-  const unexplainedDiff = (order.subtotal ?? 0) - (order.discount ?? 0) - returnedAmount - order.total;
+  // هویت مالی فاکتور با مالیات (Fix B): total = subtotal - discount + vatAmount - returnedAmount.
+  // مرجوعی VAT-inclusive است (قیمت مؤثر مرجوعی از total شامل مالیات می‌آید)، پس یک کسر واحد می‌ماند.
+  // vatAmount برای سفارش‌های قدیمی/بدون مالیات ۰ است و هویت دقیقاً مثل قبل می‌ماند.
+  const vatAmount = order.vatAmount ?? 0;
+  const unexplainedDiff = (order.subtotal ?? 0) - (order.discount ?? 0) + vatAmount - returnedAmount - order.total;
   const hasUnexplainedAdjustment =
     typeof order.subtotal === "number" && typeof order.discount === "number" && unexplainedDiff !== 0;
   const hasInconsistentReturns =
@@ -204,6 +209,11 @@ export function InvoicePrint({
       <div className="rounded border p-3 space-y-2" aria-label="اطلاعات مالی سفارش">
         {order.subtotal !== undefined && <p>جمع پیش از تخفیف: {order.subtotal.toLocaleString("fa-IR")} ریال</p>}
         {order.discount !== undefined && <p>تخفیف: {order.discount.toLocaleString("fa-IR")} ریال</p>}
+        {hasVat(order) && (
+          <p>
+            {vatRowLabel(order.vatRate)}: {(order.vatAmount ?? 0).toLocaleString("fa-IR")} ریال
+          </p>
+        )}
         <p className="font-bold">مبلغ کل: {order.total.toLocaleString("fa-IR")} ریال</p>
         {returnedAmount > 0 && (
           <>

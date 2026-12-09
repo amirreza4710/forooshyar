@@ -35,6 +35,10 @@ export interface Order {
   visitId?: number | null;
   subtotal?: number;
   discount?: number;
+  /** VAT rate snapshot in percent (0-100) applied when the order was created */
+  vatRate?: number;
+  /** VAT amount in Rial included in total (0 when the org rate is 0/unset) */
+  vatAmount?: number;
   total: number;
   paymentMethod?: OrderPaymentMethod;
   status: OrderStatus;

@@ -2,6 +2,7 @@ import { db, organizationsTable, userOrganizationsTable, usersTable } from "@wor
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { getRoleLevel } from "./ledger";
 import { assertValidInvoicePrefix } from "./invoice-numbering";
+import { assertValidVatRate } from "./vat";
 
 /**
  * منطق عضویت سازمانی (multi-tenancy).
@@ -218,6 +219,8 @@ export async function createOrganizationWithOwner(
     signatureText?: string | null;
     invoicePrefix?: string | null;
     invoiceNote?: string | null;
+    /** نرخ مالیات بر ارزش افزوده سازمان (Fix B) — درصد ۰ تا ۱۰۰؛ نامعتبر = خطای ۴۰۰. */
+    vatRate?: number | null;
   },
 ): Promise<typeof organizationsTable.$inferSelect> {
   const name = opts.name.trim();
@@ -225,6 +228,7 @@ export async function createOrganizationWithOwner(
     throw Object.assign(new Error("نام سازمان نمی‌تواند خالی باشد"), { status: 400 });
   }
   if (opts.invoicePrefix) assertValidInvoicePrefix(opts.invoicePrefix.trim());
+  const vatRate = assertValidVatRate(opts.vatRate ?? null);
   const count = await countApprovedMemberships(executor, opts.ownerUserId);
   if (count >= MAX_ORGS_PER_USER) {
     throw planLimitError();
@@ -241,6 +245,7 @@ export async function createOrganizationWithOwner(
       signatureText: opts.signatureText ?? null,
       invoicePrefix: opts.invoicePrefix ?? null,
       invoiceNote: opts.invoiceNote ?? null,
+      vatRate,
     })
     .returning();
   await executor.insert(userOrganizationsTable).values({

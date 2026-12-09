@@ -31,6 +31,7 @@ import {
   resolveInvoicePrefix,
 } from "../lib/invoice-numbering";
 import { serializeOrganization } from "./organizations";
+import { calcOrderTotalsWithVat, getOrgVatRate } from "../lib/vat";
 
 const router = Router();
 
@@ -319,7 +320,11 @@ router.post("/orders", requireAuth, requireOrg, async (req, res): Promise<void> 
         { status: 400 },
       );
     }
-    const total = subtotal - discount;
+    // مالیات بر ارزش افزوده (Fix B): نرخ سازمان فعال، روی مبلغ پس از
+    // تخفیف؛ نرخ روی سفارش اسنپ‌شات می‌شود تا تغییر بعدی نرخ، این
+    // فاکتور را عوض نکند. نرخ ۰ یعنی total دقیقاً مثل قبل.
+    const vatRate = await getOrgVatRate(tx, orgId);
+    const { vatAmount, total } = calcOrderTotalsWithVat(subtotal, discount, vatRate);
 
     await adjustOrderStock(tx, normalizedItems, "deduct", orgId);
 
@@ -339,6 +344,8 @@ router.post("/orders", requireAuth, requireOrg, async (req, res): Promise<void> 
         visitId: visitId ?? null,
         subtotal,
         discount,
+        vatRate,
+        vatAmount,
         total,
         paymentMethod,
         notes: notes ?? null,
@@ -380,7 +387,7 @@ router.post("/orders", requireAuth, requireOrg, async (req, res): Promise<void> 
       action: "ORDER_CREATE",
       entity: "order",
       entityId: String(final!.id),
-      details: { code: final!.code, customerId, subtotal, discount, total, paymentMethod, visitId },
+      details: { code: final!.code, customerId, subtotal, discount, vatRate, vatAmount, total, paymentMethod, visitId },
       ipAddress: req.ip || null,
     });
 

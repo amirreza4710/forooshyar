@@ -159,6 +159,9 @@ export const createOrganizationBodyInvoicePrefixMax = 12;
 export const createOrganizationBodyInvoicePrefixRegExp = new RegExp('^[A-Za-z0-9][A-Za-z0-9\\-_/.]{0,11}$');
 export const createOrganizationBodyInvoiceNoteMax = 500;
 
+export const createOrganizationBodyVatRateMin = 0;
+export const createOrganizationBodyVatRateMax = 100;
+
 
 
 export const CreateOrganizationBody = zod.object({
@@ -170,13 +173,18 @@ export const CreateOrganizationBody = zod.object({
   "footerText": zod.string().nullish(),
   "signatureText": zod.string().nullish(),
   "invoicePrefix": zod.string().max(createOrganizationBodyInvoicePrefixMax).regex(createOrganizationBodyInvoicePrefixRegExp).nullish(),
-  "invoiceNote": zod.string().max(createOrganizationBodyInvoiceNoteMax).nullish()
+  "invoiceNote": zod.string().max(createOrganizationBodyInvoiceNoteMax).nullish(),
+  "vatRate": zod.number().min(createOrganizationBodyVatRateMin).max(createOrganizationBodyVatRateMax).nullish().describe('VAT rate in percent (0-100); null/omitted means 0 (no VAT)')
 })
 
 export const createOrganizationResponseInvoicePrefixMax = 12;
 
 
 export const createOrganizationResponseInvoicePrefixRegExp = new RegExp('^[A-Za-z0-9][A-Za-z0-9\\-_/.]{0,11}$');
+export const createOrganizationResponseVatRateDefault = 0;
+export const createOrganizationResponseVatRateMin = 0;
+export const createOrganizationResponseVatRateMax = 100;
+
 
 
 export const CreateOrganizationResponse = zod.object({
@@ -190,6 +198,7 @@ export const CreateOrganizationResponse = zod.object({
   "signatureText": zod.string().nullish(),
   "invoicePrefix": zod.string().max(createOrganizationResponseInvoicePrefixMax).regex(createOrganizationResponseInvoicePrefixRegExp).nullish(),
   "invoiceNote": zod.string().nullish().describe('null = default disclaimer note; empty string = hide the note; other text = custom note'),
+  "vatRate": zod.number().min(createOrganizationResponseVatRateMin).max(createOrganizationResponseVatRateMax).default(createOrganizationResponseVatRateDefault).describe('VAT rate of this organization in percent (0-100); applied to new orders/invoices of this org'),
   "createdAt": zod.string().optional()
 })
 
@@ -197,6 +206,12 @@ export const CreateOrganizationResponse = zod.object({
 /**
  * @summary Get the active organization's branding plus the caller's membership role
  */
+export const getActiveOrganizationResponseVatRateDefault = 0;
+export const getActiveOrganizationResponseVatRateMin = 0;
+export const getActiveOrganizationResponseVatRateMax = 100;
+
+
+
 export const GetActiveOrganizationResponse = zod.object({
   "id": zod.int(),
   "name": zod.string(),
@@ -208,6 +223,7 @@ export const GetActiveOrganizationResponse = zod.object({
   "signatureText": zod.string().nullish(),
   "invoicePrefix": zod.string().nullish(),
   "invoiceNote": zod.string().nullish(),
+  "vatRate": zod.number().min(getActiveOrganizationResponseVatRateMin).max(getActiveOrganizationResponseVatRateMax).default(getActiveOrganizationResponseVatRateDefault).describe('VAT rate of this organization in percent (0-100); applied to new orders/invoices of this org'),
   "createdAt": zod.string().optional(),
   "myRole": zod.enum(['manager', 'rep']),
   "isManager": zod.boolean()
@@ -241,6 +257,9 @@ export const updateOrganizationBrandingBodyInvoicePrefixMax = 12;
 export const updateOrganizationBrandingBodyInvoicePrefixRegExp = new RegExp('^[A-Za-z0-9][A-Za-z0-9\\-_/.]{0,11}$');
 export const updateOrganizationBrandingBodyInvoiceNoteMax = 500;
 
+export const updateOrganizationBrandingBodyVatRateMin = 0;
+export const updateOrganizationBrandingBodyVatRateMax = 100;
+
 
 
 export const UpdateOrganizationBrandingBody = zod.object({
@@ -252,13 +271,18 @@ export const UpdateOrganizationBrandingBody = zod.object({
   "footerText": zod.string().max(updateOrganizationBrandingBodyFooterTextMax).nullish(),
   "signatureText": zod.string().max(updateOrganizationBrandingBodySignatureTextMax).nullish(),
   "invoicePrefix": zod.string().max(updateOrganizationBrandingBodyInvoicePrefixMax).regex(updateOrganizationBrandingBodyInvoicePrefixRegExp).nullish(),
-  "invoiceNote": zod.string().max(updateOrganizationBrandingBodyInvoiceNoteMax).nullish().describe('null = default disclaimer note; empty string = hide the note; other text = custom note')
+  "invoiceNote": zod.string().max(updateOrganizationBrandingBodyInvoiceNoteMax).nullish().describe('null = default disclaimer note; empty string = hide the note; other text = custom note'),
+  "vatRate": zod.number().min(updateOrganizationBrandingBodyVatRateMin).max(updateOrganizationBrandingBodyVatRateMax).nullish().describe('VAT rate in percent (0-100); null resets to 0 (no VAT)')
 })
 
 export const updateOrganizationBrandingResponseInvoicePrefixMax = 12;
 
 
 export const updateOrganizationBrandingResponseInvoicePrefixRegExp = new RegExp('^[A-Za-z0-9][A-Za-z0-9\\-_/.]{0,11}$');
+export const updateOrganizationBrandingResponseVatRateDefault = 0;
+export const updateOrganizationBrandingResponseVatRateMin = 0;
+export const updateOrganizationBrandingResponseVatRateMax = 100;
+
 
 
 export const UpdateOrganizationBrandingResponse = zod.object({
@@ -272,6 +296,7 @@ export const UpdateOrganizationBrandingResponse = zod.object({
   "signatureText": zod.string().nullish(),
   "invoicePrefix": zod.string().max(updateOrganizationBrandingResponseInvoicePrefixMax).regex(updateOrganizationBrandingResponseInvoicePrefixRegExp).nullish(),
   "invoiceNote": zod.string().nullish().describe('null = default disclaimer note; empty string = hide the note; other text = custom note'),
+  "vatRate": zod.number().min(updateOrganizationBrandingResponseVatRateMin).max(updateOrganizationBrandingResponseVatRateMax).default(updateOrganizationBrandingResponseVatRateDefault).describe('VAT rate of this organization in percent (0-100); applied to new orders/invoices of this org'),
   "createdAt": zod.string().optional()
 })
 
@@ -598,6 +623,8 @@ export const ListOrdersResponseItem = zod.object({
   "visitId": zod.int().nullish().describe('شناسه ویزیت متصل'),
   "subtotal": zod.int().optional(),
   "discount": zod.int().optional(),
+  "vatRate": zod.number().optional().describe('VAT rate snapshot in percent (0-100) applied when the order was created'),
+  "vatAmount": zod.int().optional().describe('VAT amount in Rial included in total (0 when the org rate is 0/unset)'),
   "total": zod.int(),
   "paymentMethod": zod.enum(['CASH', 'CARD', 'CREDIT', 'CHEQUE']).optional(),
   "status": zod.enum(['در انتظار', 'تایید شده', 'تکمیل شده', 'لغو شده']),
@@ -665,6 +692,8 @@ export const CreateOrderResponse = zod.object({
   "visitId": zod.int().nullish().describe('شناسه ویزیت متصل'),
   "subtotal": zod.int().optional(),
   "discount": zod.int().optional(),
+  "vatRate": zod.number().optional().describe('VAT rate snapshot in percent (0-100) applied when the order was created'),
+  "vatAmount": zod.int().optional().describe('VAT amount in Rial included in total (0 when the org rate is 0/unset)'),
   "total": zod.int(),
   "paymentMethod": zod.enum(['CASH', 'CARD', 'CREDIT', 'CHEQUE']).optional(),
   "status": zod.enum(['در انتظار', 'تایید شده', 'تکمیل شده', 'لغو شده']),
@@ -714,6 +743,8 @@ export const GetOrderResponse = zod.object({
   "visitId": zod.int().nullish().describe('شناسه ویزیت متصل'),
   "subtotal": zod.int().optional(),
   "discount": zod.int().optional(),
+  "vatRate": zod.number().optional().describe('VAT rate snapshot in percent (0-100) applied when the order was created'),
+  "vatAmount": zod.int().optional().describe('VAT amount in Rial included in total (0 when the org rate is 0/unset)'),
   "total": zod.int(),
   "paymentMethod": zod.enum(['CASH', 'CARD', 'CREDIT', 'CHEQUE']).optional(),
   "status": zod.enum(['در انتظار', 'تایید شده', 'تکمیل شده', 'لغو شده']),
@@ -767,6 +798,8 @@ export const UpdateOrderResponse = zod.object({
   "visitId": zod.int().nullish().describe('شناسه ویزیت متصل'),
   "subtotal": zod.int().optional(),
   "discount": zod.int().optional(),
+  "vatRate": zod.number().optional().describe('VAT rate snapshot in percent (0-100) applied when the order was created'),
+  "vatAmount": zod.int().optional().describe('VAT amount in Rial included in total (0 when the org rate is 0/unset)'),
   "total": zod.int(),
   "paymentMethod": zod.enum(['CASH', 'CARD', 'CREDIT', 'CHEQUE']).optional(),
   "status": zod.enum(['در انتظار', 'تایید شده', 'تکمیل شده', 'لغو شده']),
@@ -807,6 +840,10 @@ export const getOrderInvoiceResponseOrganizationInvoicePrefixMax = 12;
 
 
 export const getOrderInvoiceResponseOrganizationInvoicePrefixRegExp = new RegExp('^[A-Za-z0-9][A-Za-z0-9\\-_/.]{0,11}$');
+export const getOrderInvoiceResponseOrganizationVatRateDefault = 0;
+export const getOrderInvoiceResponseOrganizationVatRateMin = 0;
+export const getOrderInvoiceResponseOrganizationVatRateMax = 100;
+
 
 
 export const GetOrderInvoiceResponse = zod.object({
@@ -822,6 +859,8 @@ export const GetOrderInvoiceResponse = zod.object({
   "visitId": zod.int().nullish().describe('شناسه ویزیت متصل'),
   "subtotal": zod.int().optional(),
   "discount": zod.int().optional(),
+  "vatRate": zod.number().optional().describe('VAT rate snapshot in percent (0-100) applied when the order was created'),
+  "vatAmount": zod.int().optional().describe('VAT amount in Rial included in total (0 when the org rate is 0/unset)'),
   "total": zod.int(),
   "paymentMethod": zod.enum(['CASH', 'CARD', 'CREDIT', 'CHEQUE']).optional(),
   "status": zod.enum(['در انتظار', 'تایید شده', 'تکمیل شده', 'لغو شده']),
@@ -858,6 +897,7 @@ export const GetOrderInvoiceResponse = zod.object({
   "signatureText": zod.string().nullish(),
   "invoicePrefix": zod.string().max(getOrderInvoiceResponseOrganizationInvoicePrefixMax).regex(getOrderInvoiceResponseOrganizationInvoicePrefixRegExp).nullish(),
   "invoiceNote": zod.string().nullish().describe('null = default disclaimer note; empty string = hide the note; other text = custom note'),
+  "vatRate": zod.number().min(getOrderInvoiceResponseOrganizationVatRateMin).max(getOrderInvoiceResponseOrganizationVatRateMax).default(getOrderInvoiceResponseOrganizationVatRateDefault).describe('VAT rate of this organization in percent (0-100); applied to new orders/invoices of this org'),
   "createdAt": zod.string().optional()
 })
 })
@@ -1460,6 +1500,8 @@ export const GetDashboardSummaryResponse = zod.object({
   "visitId": zod.int().nullish().describe('شناسه ویزیت متصل'),
   "subtotal": zod.int().optional(),
   "discount": zod.int().optional(),
+  "vatRate": zod.number().optional().describe('VAT rate snapshot in percent (0-100) applied when the order was created'),
+  "vatAmount": zod.int().optional().describe('VAT amount in Rial included in total (0 when the org rate is 0/unset)'),
   "total": zod.int(),
   "paymentMethod": zod.enum(['CASH', 'CARD', 'CREDIT', 'CHEQUE']).optional(),
   "status": zod.enum(['در انتظار', 'تایید شده', 'تکمیل شده', 'لغو شده']),
@@ -1819,6 +1861,7 @@ export const GetSalesReportResponse = zod.object({
   "totalOrders": zod.int(),
   "totalDiscounts": zod.int(),
   "totalReturns": zod.int(),
+  "totalVat": zod.int().describe('Total VAT embedded in the reported sales (net of the VAT share of returns); 0 when no org rate is set'),
   "netSales": zod.int(),
   "byPeriod": zod.array(zod.object({
   "period": zod.string(),

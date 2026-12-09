@@ -2,6 +2,7 @@ import { CurrencyInput } from "@/components/CurrencyInput";
 import { CustomerCreditWarning } from "@/components/CustomerCreditWarning";
 import { Money } from "@/components/Money";
 import { parseRial } from "@/lib/currency";
+import { calcOrderTotalsWithVat, vatRowLabel } from "@/lib/vat";
 import { categoryStyle } from "@/lib/category-style";
 import { readVisitId, linkedVisitId } from "@/lib/visit-order";
 import { useState, useMemo, useEffect } from "react";
@@ -12,6 +13,7 @@ import {
   useListCustomers,
   useCreateOrder,
   useCreateCustomer,
+  useGetActiveOrganization,
   getListOrdersQueryKey,
   getListProductsQueryKey,
   getListCustomersQueryKey,
@@ -94,6 +96,10 @@ export default function NewOrderPage() {
 
   const { data: productsRaw, isLoading: productsLoading, isError: productsError, refetch: retryProducts } = useListProducts();
   const { data: customersRaw, isLoading: customersLoading, isError: customersError, refetch: retryCustomers } = useListCustomers();
+  // نرخ مالیات سازمان فعال برای پیش‌نمایش مبلغ نهایی (Fix B)؛
+  // مبلغ قطعی در سرور حساب می‌شود و ممکن است با پیش‌نمایش یکی نباشد اگر نرخ بین‌راه عوض شود.
+  const { data: activeOrg } = useGetActiveOrganization();
+  const orgVatRate = typeof activeOrg?.vatRate === "number" ? activeOrg.vatRate : 0;
 
   const invalidProducts = productsError || (productsRaw !== undefined && (
     !Array.isArray(productsRaw) || productsRaw.some(p => !p || !Number.isSafeInteger(p.id) || p.id <= 0 || typeof p.name !== "string" || typeof p.price !== "number" || !Number.isFinite(p.price) || p.price < 0 || (p.stock != null && (typeof p.stock !== "number" || !Number.isFinite(p.stock) || p.stock < 0)) || [p.code, p.category, p.image, p.pack].some(value => value != null && typeof value !== "string"))
@@ -133,6 +139,8 @@ export default function NewOrderPage() {
     code?: string;
     total: number;
     customerName: string;
+    vatRate?: number;
+    vatAmount?: number;
   } | null>(null);
 
   const selectedCustomer = useMemo(
@@ -196,6 +204,8 @@ export default function NewOrderPage() {
           code: data.code,
           total: data.total || total,
           customerName: selectedCustomer?.name || "مشتری",
+          vatRate: typeof data.vatRate === "number" ? data.vatRate : undefined,
+          vatAmount: typeof data.vatAmount === "number" ? data.vatAmount : undefined,
         });
         setCart([]); setDiscount("0"); setOrderNotes("");
         setCustomerId(null);
@@ -288,7 +298,7 @@ export default function NewOrderPage() {
   const subtotal = cart.reduce((s, c) => s + (c.isBonus ? 0 : c.price * c.qty), 0);
   const discountAmount = parseRial(discount);
   const invalidDiscount = discountAmount === null || discountAmount > subtotal;
-  const total = Math.max(0, subtotal - (discountAmount ?? 0));
+  const { vatAmount, total } = calcOrderTotalsWithVat(subtotal, discountAmount ?? 0, orgVatRate);
   const totalItemsCount = cart.reduce((s, c) => s + c.qty, 0);
 
   function submitOrder() {
@@ -581,6 +591,12 @@ export default function NewOrderPage() {
             <span>تعداد کل کالاها:</span>
             <span>{n(totalItemsCount)} عدد</span>
           </div>
+          {vatAmount > 0 && (
+            <div className="flex justify-between text-muted-foreground">
+              <span>{vatRowLabel(orgVatRate)}:</span>
+              <span><Money value={vatAmount} /></span>
+            </div>
+          )}
           <div className="flex justify-between text-sm font-bold text-foreground pt-1 border-t border-border/40">
             <span>مبلغ کل سفارش:</span>
             <span className="text-primary text-base">
@@ -924,6 +940,14 @@ export default function NewOrderPage() {
                   {completedOrder.customerName}
                 </span>
               </div>
+              {(completedOrder.vatAmount ?? 0) > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">{vatRowLabel(completedOrder.vatRate)}:</span>
+                  <span className="font-semibold text-foreground">
+                    <Money value={completedOrder.vatAmount ?? 0} />
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between border-t border-border/40 pt-1.5">
                 <span className="text-muted-foreground">مبلغ کل سفارش:</span>
                 <span className="font-bold text-sm text-foreground">

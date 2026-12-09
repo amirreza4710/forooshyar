@@ -145,3 +145,27 @@ it("یادداشت سفارشی سازمان جای متن پیش‌فرض می�
   expect(screen.queryByText(/فاکتور مالی قطعی نیست/)).toBeNull();
   expect(screen.queryByText("یادداشت سفارشی فاکتور")).toBeNull();
 });
+
+it("ردیف مالیات بر ارزش افزوده با نرخ و مبلغ ثبت‌شده نمایش دارد و چاپ را نمی‌بندد (Fix B)", () => {
+  state.data = { id: 9, customerName: "فروشگاه", code: "O9", subtotal: 100000, discount: 0, vatRate: 10, vatAmount: 10000, total: 110000, status: "در انتظار", items: [{ productId: 1, productName: "کالا", qty: 1, price: 100000 }] };
+  render(<OrderDetail id={9} />);
+  expect(screen.getByText(/مالیات بر ارزش افزوده \(۱۰٪\): ۱۰٬۰۰۰ ریال/)).toBeTruthy();
+  expect(screen.getByText(/مبلغ کل: ۱۱۰٬۰۰۰ ریال/)).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect((screen.getByRole("button", { name: "پیش‌نمایش چاپ" }) as HTMLButtonElement).disabled).toBe(false);
+});
+
+it("سفارش بدون مالیات ردیف مالیات ندارد و جمع دقیقاً مثل قبل است (Fix B)", () => {
+  state.data = { id: 10, customerName: "فروشگاه", code: "O10", subtotal: 100000, discount: 20000, vatRate: 0, vatAmount: 0, total: 80000, status: "در انتظار", items: [{ productId: 1, productName: "کالا", qty: 1, price: 100000 }] };
+  render(<OrderDetail id={10} />);
+  expect(screen.queryByText(/مالیات بر ارزش افزوده/)).toBeNull();
+  expect(screen.getByText(/مبلغ کل: ۸۰٬۰۰۰ ریال/)).toBeTruthy();
+  expect((screen.getByRole("button", { name: "پیش‌نمایش چاپ" }) as HTMLButtonElement).disabled).toBe(false);
+});
+
+it("جمع نهایی ناسازگار با مالیات ثبت‌شده چاپ را می‌بندد (Fix B)", () => {
+  state.data = { id: 11, customerName: "فروشگاه", code: "O11", subtotal: 100000, discount: 0, vatRate: 10, vatAmount: 10000, total: 100000, status: "در انتظار", items: [{ productId: 1, productName: "کالا", qty: 1, price: 100000 }] };
+  render(<OrderDetail id={11} />);
+  expect(screen.getByRole("alert")).toBeTruthy();
+  expect((screen.getByRole("button", { name: "پیش‌نمایش چاپ" }) as HTMLButtonElement).disabled).toBe(true);
+});

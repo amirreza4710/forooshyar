@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, integer, jsonb, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, real, jsonb, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -22,6 +22,13 @@ export const ordersTable = pgTable("orders", {
   visitId: integer("visit_id").references(() => visitsTable.id),
   subtotal: integer("subtotal").notNull().default(0),
   discount: integer("discount").notNull().default(0),
+  /**
+   * مالیات بر ارزش افزوده ثبت‌شده در لحظه ایجاد سفارش (Fix B) — اسنپ‌شات
+   * نرخ سازمان همان لحظه. total = subtotal - discount + vatAmount.
+   * نرخ ۰ یعنی بدون مالیات و total دقیقاً مثل قبل می‌ماند.
+   */
+  vatRate: real("vat_rate").notNull().default(0),
+  vatAmount: integer("vat_amount").notNull().default(0),
   total: integer("total").notNull().default(0),
   paymentMethod: text("payment_method").notNull().default("CASH"),
   status: text("status").notNull().default("در انتظار"),
