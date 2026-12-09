@@ -115,6 +115,12 @@ export interface OrderRow {
   deletedAt: Date | null;
 }
 
+export interface InvoiceSequenceRow {
+  organizationId: number;
+  lastNumber: number;
+  updatedAt: Date;
+}
+
 export interface StoreState {
   settings: SettingsRow[];
   users: UserRow[];
@@ -122,6 +128,7 @@ export interface StoreState {
   auditLogs: AuditLogRow[];
   organizations: OrganizationRow[];
   userOrganizations: UserOrganizationRow[];
+  invoiceSequences: InvoiceSequenceRow[];
   products: ProductRow[];
   customers: CustomerRow[];
   orders: OrderRow[];
@@ -132,6 +139,7 @@ export interface StoreState {
     auditLogs: number;
     organizations: number;
     userOrganizations: number;
+    invoiceSequences: number;
     products: number;
     customers: number;
     orders: number;
@@ -207,6 +215,7 @@ function initialStoreState(): StoreState {
     ],
     refreshTokens: [],
     auditLogs: [],
+    invoiceSequences: [],
     products: [],
     customers: [],
     orders: [],
@@ -217,6 +226,7 @@ function initialStoreState(): StoreState {
       auditLogs: 0,
       organizations: 1,
       userOrganizations: 3,
+      invoiceSequences: 0,
       products: 0,
       customers: 0,
       orders: 0,
@@ -301,6 +311,7 @@ function resolveTableKey(table: any): keyof Omit<StoreState, "autoInc"> | null {
   if (name === "audit_logs" || table === "auditLogsTable") return "auditLogs";
   if (name === "organizations" || table === "organizationsTable") return "organizations";
   if (name === "user_organizations" || table === "userOrganizationsTable") return "userOrganizations";
+  if (name === "invoice_sequences" || table === "invoiceSequencesTable") return "invoiceSequences";
   if (name === "products" || table === "productsTable") return "products";
   if (name === "customers" || table === "customersTable") return "customers";
   if (name === "orders" || table === "ordersTable") return "orders";
@@ -468,6 +479,12 @@ export function createDbMock() {
           } else if (key === "auditLogs") {
             // Ordered by created_at DESC
             items.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+          } else if (key === "invoiceSequences") {
+            const predText = sqlToText(wherePredicate);
+            const orgMatch = predText.match(/organization_?id\s*=\s*(\d+)/i);
+            if (orgMatch) {
+              items = items.filter((s) => s.organizationId === parseInt(orgMatch[1], 10));
+            }
           } else if (key === "products" || key === "customers" || key === "orders") {
             const predText = sqlToText(wherePredicate);
             if (/deleted_?at\s+is\s+null/i.test(predText) || predText.includes("isNull")) {
@@ -584,6 +601,11 @@ export function createDbMock() {
 
             if (key === "settings") {
               matches = true;
+            } else if (key === "invoiceSequences") {
+              const orgMatch = predText.match(/organization_?id\s*=\s*(\d+)/i);
+              if (orgMatch) {
+                matches = matches && item.organizationId === parseInt(orgMatch[1], 10);
+              }
             } else {
               const idMatch = predText.match(/(?:^|[^_])\bid\s*=\s*(\d+)/);
               if (idMatch) {
@@ -611,7 +633,18 @@ export function createDbMock() {
             }
 
             if (matches) {
-              Object.assign(item, updateFields);
+              if (key === "invoiceSequences") {
+                // nextInvoiceSequence sets lastNumber to `sql` lastNumber + 1;
+                // evaluate it numerically instead of storing the SQL object.
+                const next: any = { ...updateFields };
+                const lv: any = next.lastNumber;
+                if (lv && typeof lv === "object" && Array.isArray(lv.queryChunks)) {
+                  next.lastNumber = (item.lastNumber ?? 0) + 1;
+                }
+                Object.assign(item, next);
+              } else {
+                Object.assign(item, updateFields);
+              }
               updated.push(item);
             }
           }
@@ -753,6 +786,13 @@ export function createDbMock() {
       createdAt: "created_at",
       tableName: "user_organizations",
       _: { name: "user_organizations" },
+    },
+    invoiceSequencesTable: {
+      organizationId: "organization_id",
+      lastNumber: "last_number",
+      updatedAt: "updated_at",
+      tableName: "invoice_sequences",
+      _: { name: "invoice_sequences" },
     },
     productsTable: {
       id: "id",

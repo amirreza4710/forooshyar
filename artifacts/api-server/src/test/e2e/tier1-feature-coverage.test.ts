@@ -378,7 +378,7 @@ describe("Tier 1 — Feature Coverage", () => {
         });
 
       expect(res.status).toBe(201);
-      expect(res.body.code).toBe("ORD-9001");
+      expect(res.body.code).toBe("ORD-1");
       expect(res.body.total).toBe(200000);
     });
 
