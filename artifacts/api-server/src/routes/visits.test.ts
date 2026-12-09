@@ -164,6 +164,39 @@ describe("Visits API Routes (A2-TASK-03 & M1 Security/Concurrency)", () => {
     expect(typeof res.body.conversionRate).toBe("number");
   });
 
+  it("GET /api/visits/stats/summary divides ordered visits by ALL visits, not completed ones (PR-3e)", async () => {
+    // ۲ ویزیت: یکی تکمیل‌شده با سفارش، یکی در حال انجام بدون سفارش.
+    // نرخ درست ۱÷۲=۵۰٪ است؛ مخرج «تکمیل‌شده» ۱÷۱=۱۰۰٪ می‌داد.
+    const first = await request(app)
+      .post("/api/visits")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ customerId });
+    expect(first.status).toBe(201);
+    createdVisitIds.push(first.body.id);
+    const second = await request(app)
+      .post("/api/visits")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ customerId });
+    expect(second.status).toBe(201);
+    createdVisitIds.push(second.body.id);
+
+    const patchRes = await request(app)
+      .patch(`/api/visits/${first.body.id}`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ status: "COMPLETED", result: "ORDERED" });
+    expect(patchRes.status).toBe(200);
+
+    const res = await request(app)
+      .get("/api/visits/stats/summary")
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.totalVisits).toBe(2);
+    expect(res.body.completedVisits).toBe(1);
+    expect(res.body.orderedVisits).toBe(1);
+    expect(res.body.conversionRate).toBe(50);
+  });
+
   // ─── 1. Authentication (401) ───
   describe("Authentication", () => {
     it("returns 401 when unauthenticated on all visit endpoints", async () => {

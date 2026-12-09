@@ -24,6 +24,9 @@ import {
   ChevronLeft,
 } from "lucide-react";
 import { exportCSV, todayStr } from "@/lib/csv";
+import { Money } from "@/components/Money";
+import { JalaliDateInput } from "@/components/JalaliDateInput";
+import { displayCode } from "@/lib/display-code";
 import type { Order, OrderUpdateStatus } from "@workspace/api-client-react";
 
 function n(v: number) {
@@ -254,7 +257,7 @@ export default function OrdersPage() {
         <div>
           <h1 className="text-base sm:text-lg font-bold">لیست سفارشات</h1>
           <p className="text-xs text-muted-foreground mt-0.5">
-            {n(sorted.length)} سفارش
+            {`${n(sorted.length)} سفارش`}
           </p>
         </div>
         <button
@@ -316,28 +319,26 @@ export default function OrdersPage() {
           <div className="flex items-center gap-2 p-2.5 rounded-lg border border-border bg-background text-xs text-muted-foreground">
             <Calendar size={13} className="shrink-0" />
             <span>از:</span>
-            <input
-              type="date"
+            <JalaliDateInput
+              aria-label="از تاریخ"
               value={dateFrom}
-              onChange={(e) => {
-                setDateFrom(e.target.value);
+              onChange={(iso) => {
+                setDateFrom(iso);
                 resetPage();
               }}
               className="bg-transparent focus:outline-none text-foreground cursor-pointer"
-              dir="ltr"
             />
           </div>
           <span className="text-muted-foreground text-xs">تا:</span>
           <div className="flex items-center gap-2 p-2.5 rounded-lg border border-border bg-background text-xs text-muted-foreground">
-            <input
-              type="date"
+            <JalaliDateInput
+              aria-label="تا تاریخ"
               value={dateTo}
-              onChange={(e) => {
-                setDateTo(e.target.value);
+              onChange={(iso) => {
+                setDateTo(iso);
                 resetPage();
               }}
               className="bg-transparent focus:outline-none text-foreground cursor-pointer"
-              dir="ltr"
             />
           </div>
           {hasActiveFilter && (
@@ -355,7 +356,7 @@ export default function OrdersPage() {
       {canBulkManage && selected.size > 0 && (
         <div className="flex flex-wrap items-center gap-3 mb-3 p-3 rounded-xl border border-primary/30 bg-primary/5">
           <span className="text-sm font-medium text-primary">
-            {n(selected.size)} سفارش انتخاب شد
+            {`${n(selected.size)} سفارش انتخاب شد`}
           </span>
           <div className="flex items-center gap-2 mr-auto">
             <select
@@ -456,7 +457,7 @@ export default function OrdersPage() {
                         </td>
                       )}
                       <td className="px-3 sm:px-4 py-3 font-mono text-xs text-muted-foreground whitespace-nowrap">
-                        <button className="text-primary underline" onClick={() => setDetailId(o.id)} aria-label={`جزئیات سفارش ${o.code ?? o.id}`}>{o.code ?? o.id}</button>
+                        <button className="text-primary underline" onClick={() => setDetailId(o.id)} aria-label={`جزئیات سفارش ${displayCode(o.code, o.id)}`}>{displayCode(o.code, o.id)}</button>
                       </td>
                       <td className="px-3 sm:px-4 py-3 font-medium text-sm whitespace-nowrap">
                         {o.customerName}
@@ -465,7 +466,7 @@ export default function OrdersPage() {
                         {o.repName}
                       </td>
                       <td className="px-3 sm:px-4 py-3 font-bold text-sm whitespace-nowrap tabular-nums">
-                        {n(o.total ?? 0)}
+                        <Money value={o.total ?? 0} />
                       </td>
                       <td className="px-3 sm:px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
                         {formatDate(o.createdAt ?? "")}
@@ -512,9 +513,9 @@ export default function OrdersPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border bg-muted/20">
             <div className="text-xs text-muted-foreground">
               <span className="font-bold tabular-nums text-foreground">
-                {n(sorted.reduce((s, o) => s + (o.total ?? 0), 0))}
+                <Money value={sorted.reduce((s, o) => s + (o.total ?? 0), 0)} />
               </span>
-              <span> ریال · {n(sorted.length)} سفارش</span>
+              <span>{` · ${n(sorted.length)} سفارش`}</span>
             </div>
             {/* Pagination */}
             {totalPages > 1 && (

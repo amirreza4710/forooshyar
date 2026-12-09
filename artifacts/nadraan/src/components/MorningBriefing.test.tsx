@@ -28,7 +28,7 @@ it("شاخص‌های سرور، پنج ردیف اول، مبلغ و پیگیر
   const overdue = screen.getByRole("region", { name: "وصولی‌های سررسیدشده" });
   expect(within(overdue).getByText("۹ مورد")).toBeTruthy();
   expect(within(overdue).getByText("۲۰٬۰۰۰٬۰۰۰ ریال")).toBeTruthy();
-  expect(within(overdue).getByText("۲٬۰۰۰٬۰۰۰ تومان")).toBeTruthy();
+  expect(within(overdue).queryByText(/تومان/)).toBeNull();
   expect(screen.getByText("۵۵٪")).toBeTruthy();
   expect(screen.getByText(/پیشرفت مورد انتظار: ۵۰٪/)).toBeTruthy();
   expect(screen.getByText("۳۸٪")).toBeTruthy();

@@ -1,6 +1,8 @@
 import { useGetMorningBriefing, type MorningBriefing as MorningBriefingData } from "@workspace/api-client-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
+import { Money } from "@/components/Money";
+import { displayCode, publicCode } from "@/lib/display-code";
 
 function hasDisplayableData(data?: MorningBriefingData): data is MorningBriefingData {
   const overdue = data?.overdueCollections;
@@ -18,9 +20,6 @@ function hasDisplayableData(data?: MorningBriefingData): data is MorningBriefing
       && (item.dueDate === null || (typeof item.dueDate === "string" && Number.isFinite(Date.parse(item.dueDate)))));
 }
 const n = (value: number) => value.toLocaleString("fa-IR");
-function Money({ value }: { value: number }) {
-  return <span className="inline-flex flex-col"><span>{n(value)} ریال</span><span className="text-xs font-normal text-muted-foreground">{(value / 10).toLocaleString("fa-IR", { maximumFractionDigits: 1 })} تومان</span></span>;
-}
 const card = "rounded-xl border bg-card p-3 sm:p-4 space-y-2 min-w-0";
 
 export function MorningBriefing() {
@@ -54,10 +53,10 @@ export function MorningBriefing() {
       <section aria-label="پیگیری وصولی‌های سررسیدشده" className={card}>
         <div className="flex items-center justify-between gap-2"><h3 className="font-semibold text-sm">اولویت‌های پیگیری وصولی</h3><Link href="/collections" className="text-sm text-primary underline">همه وصولی‌ها</Link></div>
         {data.overdueCollections.items.length === 0 ? <p className="text-sm text-muted-foreground">{data.overdueCollections.count === 0 ? "وصولی سررسیدشده‌ای وجود ندارد." : "جزئیات وصولی‌های سررسیدشده دریافت نشده است."}</p> : <ul className="divide-y">{data.overdueCollections.items.slice(0, 5).map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
-          <div className="min-w-0"><p className="font-medium break-words">{item.customerName}</p><p className="text-xs text-muted-foreground"><bdi>{item.code}</bdi> · {({ CASH: "نقدی", CARD: "کارت", CHEQUE: "چک" } as Record<string, string>)[item.method] ?? item.method}</p></div>
+          <div className="min-w-0"><p className="font-medium break-words">{item.customerName}</p><p className="text-xs text-muted-foreground">{publicCode(item.code) ? <><bdi>{item.code}</bdi> · </> : null}{({ CASH: "نقدی", CARD: "کارت", CHEQUE: "چک" } as Record<string, string>)[item.method] ?? item.method}</p></div>
           <Money value={item.amount} />
           <span className="text-xs text-muted-foreground">سررسید: {item.dueDate ? <time dateTime={item.dueDate}>{new Date(item.dueDate).toLocaleDateString("fa-IR")}</time> : "ثبت نشده"}</span>
-          <Link aria-label={`پیگیری وصولی ${item.code}`} href={`/collections?customerId=${item.customerId}`} className="inline-flex min-h-12 items-center rounded-lg border px-3 text-primary hover:bg-muted">پیگیری</Link>
+          <Link aria-label={`پیگیری وصولی ${displayCode(item.code, item.id)}`} href={`/collections?customerId=${item.customerId}`} className="inline-flex min-h-12 items-center rounded-lg border px-3 text-primary hover:bg-muted">پیگیری</Link>
         </li>)}</ul>}
       </section>
     </>}
