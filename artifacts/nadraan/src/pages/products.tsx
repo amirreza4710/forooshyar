@@ -1,5 +1,7 @@
 import { CurrencyInput } from "@/components/CurrencyInput";
+import { Money } from "@/components/Money";
 import { parseRial } from "@/lib/currency";
+import { categoryStyle } from "@/lib/category-style";
 import { useState, useMemo, useRef } from "react";
 import {
   useListProducts, useCreateProduct, useUpdateProduct, useDeleteProduct,
@@ -55,12 +57,15 @@ function StockBadge({ stock }: { stock: number }) {
   return <span className="text-xs font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">{n(stock)}</span>;
 }
 
-// نمایش تصویر محصول: عکس واقعی (data-URL/URL) یا ایموجی قدیمی، هر دو
-function ProductThumb({ image, name, size = "text-xl" }: { image?: string; name: string; size?: string }) {
+// نمایش تصویر محصول: عکس واقعی (data-URL/URL) یا ایموجی قدیمی روی کاشی
+// رنگی دسته — تا کارت‌ها یک‌شکل نباشند (PR-3k).
+function ProductThumb({ image, name, category, size = "text-xl" }: { image?: string; name: string; category?: string; size?: string }) {
   if (isRealImage(image)) {
     return <img src={image} alt={name} className="w-8 h-8 rounded-md object-cover shrink-0 border border-border" />;
   }
-  return <span className={`${size} shrink-0`} role="img" aria-label={name}>{image || "📦"}</span>;
+  const style = categoryStyle(category);
+  const glyph = image && image !== "📦" ? image : style.emoji;
+  return <span className={`w-8 h-8 rounded-md shrink-0 flex items-center justify-center ${style.tile}`} role="img" aria-label={name}><span className={size}>{glyph}</span></span>;
 }
 
 export default function ProductsPage() {
@@ -178,7 +183,7 @@ export default function ProductsPage() {
       <div className="flex items-center justify-between mb-4">
         <div>
           <h1 className="text-base sm:text-lg font-bold">کاتالوگ محصولات</h1>
-          <p className="text-xs text-muted-foreground mt-0.5">{n(sorted.length)} محصول</p>
+          <p className="text-xs text-muted-foreground mt-0.5">{`${n(sorted.length)} محصول`}</p>
         </div>
         {canManage && (
           <button onClick={openCreate} className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-primary text-white text-sm font-medium hover:opacity-90 transition shadow-sm min-h-[40px]">
@@ -219,7 +224,7 @@ export default function ProductsPage() {
                 <Th label="بسته‌بندی" />
                 <Th label="قیمت (ریال)" col="price" />
                 <Th label="موجودی" col="stock" />
-                {canManage && <th className="px-3 sm:px-4 py-3 w-16" />}
+                {canManage && <th className="px-3 sm:px-4 py-3 w-[116px] min-w-[116px] text-right text-xs font-semibold text-muted-foreground whitespace-nowrap">عملیات</th>}
               </tr>
             </thead>
             <tbody>
@@ -237,20 +242,20 @@ export default function ProductsPage() {
                 <tr key={p.id} className="border-b border-border/50 hover:bg-muted/20 transition-colors group">
                   <td className="px-3 sm:px-4 py-3">
                     <div className="flex items-center gap-2.5">
-                      <ProductThumb image={p.image ?? undefined} name={p.name} />
+                      <ProductThumb image={p.image ?? undefined} name={p.name} category={p.category} />
                       <span className="font-medium text-sm leading-snug line-clamp-2 max-w-[140px]">{p.name}</span>
                     </div>
                   </td>
                   <td className="px-3 sm:px-4 py-3 font-mono text-xs text-muted-foreground whitespace-nowrap">{p.code}</td>
                   <td className="px-3 sm:px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{p.category}</td>
                   <td className="px-3 sm:px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">{p.pack}</td>
-                  <td className="px-3 sm:px-4 py-3 font-bold text-sm whitespace-nowrap tabular-nums">{n(p.price)}</td>
+                  <td className="px-3 sm:px-4 py-3 font-bold text-sm whitespace-nowrap tabular-nums"><Money value={p.price} /></td>
                   <td className="px-3 sm:px-4 py-3 whitespace-nowrap"><StockBadge stock={p.stock ?? 0} /></td>
                   {canManage && (
-                    <td className="px-3 sm:px-4 py-3">
-                      <div className="flex items-center gap-1 justify-end opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                        <button onClick={() => openEdit(p)} className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors" aria-label="ویرایش"><Pencil size={15} /></button>
-                        <button onClick={() => setDeleteId(p.id)} className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors" aria-label="حذف"><Trash2 size={15} /></button>
+                    <td className="px-3 sm:px-4 py-3 whitespace-nowrap">
+                      <div className="flex items-center gap-1 justify-end">
+                        <button onClick={() => openEdit(p)} className="min-w-[40px] min-h-[40px] shrink-0 flex items-center justify-center rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors" aria-label="ویرایش"><Pencil size={15} /></button>
+                        <button onClick={() => setDeleteId(p.id)} className="min-w-[40px] min-h-[40px] shrink-0 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors" aria-label="حذف"><Trash2 size={15} /></button>
                       </div>
                     </td>
                   )}
@@ -261,8 +266,8 @@ export default function ProductsPage() {
         </div>
         {!isLoading && sorted.length > 0 && (
           <div className="flex items-center justify-between px-4 py-2.5 border-t border-border bg-muted/20 text-xs text-muted-foreground">
-            <span>{n(sorted.length)} محصول</span>
-            <span>موجودی ناموجود: {n(sorted.filter(p => (p.stock ?? 0) === 0).length)} قلم</span>
+            <span>{`${n(sorted.length)} محصول`}</span>
+            <span>{`موجودی ناموجود: ${n(sorted.filter(p => (p.stock ?? 0) === 0).length)} قلم`}</span>
           </div>
         )}
       </div>
@@ -281,7 +286,7 @@ export default function ProductsPage() {
                   ) : isRealImage(form.image) ? (
                     <img src={form.image} alt="پیش‌نمایش" className="w-full h-full object-cover" />
                   ) : (
-                    <span className="text-2xl" role="img">{form.image || "📦"}</span>
+                    <span className="text-2xl" role="img">{form.image && form.image !== "📦" ? form.image : categoryStyle(form.category).emoji}</span>
                   )}
                 </div>
                 <div className="flex flex-col gap-1.5 flex-1">

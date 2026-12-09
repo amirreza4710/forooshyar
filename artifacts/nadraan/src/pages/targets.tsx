@@ -5,7 +5,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth-context";
 import { canManageTargets } from "@/lib/permissions";
 import { CurrencyInput } from "@/components/CurrencyInput";
+import { Money } from "@/components/Money";
+import { JalaliDateInput } from "@/components/JalaliDateInput";
 import { parseRial } from "@/lib/currency";
+import { formatJalaliDate } from "@/lib/jalali";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -33,8 +36,8 @@ function TargetForm({ target, close, refresh }: { target: Target | null; close: 
     <label className="block">نوع هدف<select className="w-full border rounded bg-background p-2" value={form.targetType} onChange={e => set("targetType", e.target.value)}>{Object.entries(types).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
     {form.targetType !== "QUANTITY" && <label className="block">مبلغ هدف<CurrencyInput aria-label="مبلغ هدف" value={form.amount} onChange={v => set("amount", v)} /></label>}
     {form.targetType !== "AMOUNT" && <label className="block">تعداد هدف<Input inputMode="numeric" value={form.quantity} onChange={e => set("quantity", e.target.value)} /></label>}
-    <label className="block">شروع دوره<Input type="date" value={form.startDate} onChange={e => set("startDate", e.target.value)} required /></label>
-    <label className="block">پایان دوره<Input type="date" min={form.startDate} value={form.endDate} onChange={e => set("endDate", e.target.value)} required /></label>
+    <label className="block">شروع دوره<JalaliDateInput aria-label="شروع دوره" value={form.startDate} onChange={v => set("startDate", v)} className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring md:text-sm" /></label>
+    <label className="block">پایان دوره<JalaliDateInput aria-label="پایان دوره" value={form.endDate} onChange={v => set("endDate", v)} className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring md:text-sm" /></label>
     {error && <p role="alert" className="text-destructive">{error}</p>}<Button disabled={create.isPending || update.isPending}>ذخیره هدف</Button>
   </form>;
 }
@@ -45,9 +48,8 @@ export default function TargetsPage() {
   const refresh = () => { void qc.invalidateQueries({ queryKey: getListTargetsQueryKey() }); void qc.invalidateQueries({ queryKey: getGetTargetsSummaryQueryKey() }); };
   const rows = (Array.isArray(targets.data) ? targets.data : []).filter(t => (!status || t.status === status) && `${t.title} ${t.repName} ${t.code}`.includes(search));
   return <div dir="rtl" className="p-4 sm:p-6 pb-24 lg:pb-8 max-w-7xl mx-auto space-y-5"><div className="flex justify-between gap-3"><h1 className="text-2xl font-bold">اهداف فروش</h1>{canManage && <Button onClick={() => { setEditing(null); setOpen(true); }}>ایجاد هدف</Button>}</div>
-    <p className="text-sm text-muted-foreground">تحقق و وضعیت عیناً از سرور دریافت می‌شوند؛ فیلتر این صفحه بر وضعیت پاسخ اعمال می‌شود. نقص گزارش‌شده فیلتر و محاسبه سرور هنوز نیازمند بازبینی است.</p>
     <Input aria-label="جستجوی اهداف" placeholder="عنوان، کد یا ویزیتور" value={search} onChange={e => setSearch(e.target.value)} /><label>وضعیت<select className="border rounded bg-background p-2 mx-2" value={status} onChange={e => setStatus(e.target.value)}><option value="">همه</option>{Object.entries(statuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-    {targets.isLoading ? <p role="status">در حال دریافت اهداف...</p> : targets.isError || !Array.isArray(targets.data) ? <p role="alert">دریافت اهداف ناموفق بود. <Button variant="link" onClick={() => targets.refetch()}>تلاش مجدد</Button></p> : rows.length === 0 ? <p>هدفی یافت نشد.</p> : <div className="grid md:grid-cols-2 gap-3">{rows.map(t => <article key={t.id} className="rounded-xl border bg-card p-4 space-y-2"><h2 className="font-bold">{t.title} — {t.code}</h2><p>{t.repName} — {types[t.targetType]}</p><p>{t.startDate.slice(0,10)} تا {t.endDate.slice(0,10)}</p>{t.targetType !== "QUANTITY" && <p>تحقق ریالی: {t.achievedAmount.toLocaleString("fa-IR")} از {t.targetAmount.toLocaleString("fa-IR")} ریال ({t.achievementRate.toLocaleString("fa-IR")}٪)</p>}{t.targetType !== "AMOUNT" && <p>تحقق مقداری: {t.achievedQuantity.toLocaleString("fa-IR")} از {t.targetQuantity.toLocaleString("fa-IR")} ({t.quantityAchievementRate.toLocaleString("fa-IR")}٪)</p>}<p>{statuses[t.status]}</p>{canManage && <Button variant="outline" onClick={() => { setEditing(t); setOpen(true); }}>ویرایش هدف</Button>}</article>)}</div>}
+    {targets.isLoading ? <p role="status">در حال دریافت اهداف...</p> : targets.isError || !Array.isArray(targets.data) ? <p role="alert">دریافت اهداف ناموفق بود. <Button variant="link" onClick={() => targets.refetch()}>تلاش مجدد</Button></p> : rows.length === 0 ? <p>هدفی یافت نشد.</p> : <div className="grid md:grid-cols-2 gap-3">{rows.map(t => <article key={t.id} className="rounded-xl border bg-card p-4 space-y-2"><h2 className="font-bold">{t.title} — {t.code}</h2><p>{t.repName} — {types[t.targetType]}</p><p>{`${formatJalaliDate(t.startDate)} تا ${formatJalaliDate(t.endDate)}`}</p>{t.targetType !== "QUANTITY" && <p>{`تحقق ریالی: `}<Money value={t.achievedAmount} />{` از `}<Money value={t.targetAmount} />{` (${t.achievementRate.toLocaleString("fa-IR")}٪)`}</p>}{t.targetType !== "AMOUNT" && <p>{`تحقق مقداری: ${t.achievedQuantity.toLocaleString("fa-IR")} از ${t.targetQuantity.toLocaleString("fa-IR")} (${t.quantityAchievementRate.toLocaleString("fa-IR")}٪)`}</p>}<p>{statuses[t.status]}</p>{canManage && <Button variant="outline" onClick={() => { setEditing(t); setOpen(true); }}>ویرایش هدف</Button>}</article>)}</div>}
     <Dialog open={open} onOpenChange={setOpen}><DialogContent dir="rtl" className="max-h-[90dvh] overflow-y-auto"><DialogHeader><DialogTitle>{editing ? "ویرایش هدف" : "ایجاد هدف"}</DialogTitle><DialogDescription>دوره و مقادیر هدف فروش را مشخص کنید.</DialogDescription></DialogHeader>{open && <TargetForm target={editing} close={() => setOpen(false)} refresh={refresh} />}</DialogContent></Dialog>
   </div>;
 }

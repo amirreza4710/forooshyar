@@ -115,9 +115,11 @@ router.get("/visits/stats/summary", requireAuth, requireOrg, async (req, res): P
   const completedVisits = visits.filter((v) => v.status === "COMPLETED").length;
   const orderedVisits = visits.filter((v) => v.result === "ORDERED").length;
 
-  // قانون بدون خطای تقسیم بر صفر طبق ADR-010
+  // نرخ تبدیل = ویزیت‌های منجر به سفارش ÷ کل ویزیت‌ها (PR-3e).
+  // مخرج «تکمیل‌شده» اشتباه بود: با ۶ ویزیت و ۳ سفارش، ۳÷۳=۱۰۰٪ نشان می‌داد
+  // در حالی که نرخ واقعی ۳÷۶=۵۰٪ است؛ گزارش ویزیت‌ها هم همین مخرج را دارد.
   const conversionRate =
-    completedVisits === 0 ? 0 : Math.round((orderedVisits / completedVisits) * 10000) / 100;
+    totalVisits === 0 ? 0 : Math.round((orderedVisits / totalVisits) * 10000) / 100;
 
   res.json({
     totalVisits,
