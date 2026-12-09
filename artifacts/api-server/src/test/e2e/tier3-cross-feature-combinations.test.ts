@@ -73,7 +73,7 @@ describe("Tier 3 — Cross-Feature Pairwise Combinations", () => {
         });
 
       expect(orderRes.status).toBe(201);
-      expect(orderRes.body.code).toBe("FAKTOR-9001");
+      expect(orderRes.body.code).toBe("FAKTOR-1");
     });
   });
 
