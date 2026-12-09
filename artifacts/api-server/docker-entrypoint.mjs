@@ -10,10 +10,14 @@
 //   2. runs the bundled pilot seed (idempotent — every insert uses
 //      onConflictDoNothing on a unique code, so re-runs are no-ops).
 //
-// Neither step is allowed to kill the container: if the database is briefly
-// unreachable the migration is retried a few times, a failure is logged as a
-// warning, and the server still starts so /api/healthz can answer. Seed runs
-// only when SEED_ON_STARTUP is not "false".
+// Fail-fast: if the migration still fails after its retries, the process
+// exits non-zero WITHOUT starting the server — a server against an
+// unmigrated database answers /api/healthz 200 while every login 500s with
+// `relation "users" does not exist`, which is worse than a visible crash
+// loop (the platform restarts the container and the ERROR is in the logs).
+// The same applies to a failed seed: it is logged as an ERROR and the
+// process exits instead of claiming success. Seed runs only when
+// SEED_ON_STARTUP is not "false".
 //
 // Paths default to the layout the api Dockerfile builds
 // (/app/artifacts/api-server/migrate/...) but can be overridden for local
@@ -60,14 +64,14 @@ async function migrate() {
       return true;
     }
     log(
-      `WARNING: drizzle-kit push failed (exit code ${code}` +
+      `ERROR: drizzle-kit push failed (exit code ${code}` +
         (error ? `, ${error.message}` : "") +
         ").",
     );
     if (attempt < attempts) await sleep(5000);
   }
   log(
-    "WARNING: schema migration did not succeed — starting the server anyway; check DATABASE_URL and the lines above.",
+    "ERROR: schema migration did not succeed after all attempts — NOT starting the server against an unmigrated database. Check DATABASE_URL and the lines above.",
   );
   return false;
 }
@@ -75,7 +79,7 @@ async function migrate() {
 async function seed() {
   if (process.env.SEED_ON_STARTUP === "false") {
     log("Seed skipped (SEED_ON_STARTUP=false).");
-    return;
+    return true;
   }
   const seedScript =
     process.env.SEED_SCRIPT || path.join(here, "migrate", "seed.cjs");
@@ -83,21 +87,32 @@ async function seed() {
   const { code, error } = await run(process.execPath, [seedScript], 180_000);
   if (code === 0) {
     log("Pilot seed finished.");
-  } else {
-    log(
-      `WARNING: seed exited with code ${code}` +
-        (error ? ` (${error.message})` : "") +
-        " — starting the server anyway.",
-    );
+    return true;
   }
+  log(
+    `ERROR: seed exited with code ${code}` +
+      (error ? ` (${error.message})` : "") +
+      " — NOT starting the server without pilot data.",
+  );
+  return false;
 }
 
 async function main() {
   if (!process.env.DATABASE_URL) {
     log("WARNING: DATABASE_URL is not set — skipping migration and seed.");
   } else {
-    await migrate();
-    await seed();
+    if (!(await migrate())) {
+      console.error(
+        "[entrypoint] ERROR: database migration failed — exiting so the platform restarts the container; the API will not start against an unmigrated database.",
+      );
+      process.exit(1);
+    }
+    if (!(await seed())) {
+      console.error(
+        "[entrypoint] ERROR: pilot seed failed — exiting so the platform restarts the container.",
+      );
+      process.exit(1);
+    }
   }
 
   log("Starting the API server...");

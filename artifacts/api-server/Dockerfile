@@ -71,13 +71,21 @@ COPY --from=builder /app/artifacts/nadraan/dist/public /app/artifacts/nadraan/di
 # entrypoint can run `drizzle-kit push` at startup. npm is used here only to
 # install this tooling (same as the `npm install -g pnpm` in the deps stage);
 # the app itself is installed with pnpm.
+# drizzle-zod + zod MUST be here too: every schema file imports
+# `createInsertSchema` from drizzle-zod and `z` from "zod/v4", and
+# drizzle-zod 0.8.3 peers on zod ^4.6.6 — without them `drizzle-kit push`
+# dies with "Cannot find module 'drizzle-zod'" and no table is ever created
+# (seen on Gerdoo: login then 500s with `relation "users" does not exist`).
+# Versions pinned to the lockfile resolution (drizzle-zod 0.8.3, zod 4.6.7).
 COPY --from=builder /app/lib/db/src ./migrate/src
 COPY --from=builder /app/lib/db/drizzle.config.ts ./migrate/drizzle.config.ts
-RUN npm install --prefix /app/artifacts/api-server/migrate drizzle-kit@0.31.10 drizzle-orm@0.45.2 pg@8.22.0 --no-audit --no-fund --no-save
+RUN npm install --prefix /app/artifacts/api-server/migrate drizzle-kit@0.31.10 drizzle-orm@0.45.2 pg@8.22.0 drizzle-zod@0.8.3 zod@4.6.7 --no-audit --no-fund --no-save
 
 # Pilot seed bundle (built in the builder stage) + entrypoint. The entrypoint
-# applies the schema, runs the idempotent seed, then starts the server — and
-# never blocks the server on a migration/seed failure (it logs and continues).
+# applies the schema, runs the idempotent seed, then starts the server.
+# On migration/seed failure it exits non-zero instead of starting a broken
+# server (fail-fast: a crash loop with a clear ERROR beats a healthy-looking
+# /api/healthz with every login 500ing on missing tables).
 COPY --from=builder /app/migrate/seed.cjs ./migrate/seed.cjs
 COPY --from=builder /app/artifacts/api-server/docker-entrypoint.mjs ./docker-entrypoint.mjs
 EXPOSE 3000
