@@ -178,14 +178,16 @@ describe("POST /api/orders", () => {
     return res.body as { id: number; code: string };
   }
 
-  it("کد سفارش رو از id خود ردیف می‌سازه", async () => {
+  it("کد سفارش از سریال همان سازمان می‌آید (پیشوند + شماره ترتیبی)", async () => {
     const order = await createOrder();
 
-    expect(order.code).toBe(`ORD-${9000 + order.id}`);
+    // پیشوند پیش‌فرض سازمان تستی ORD- است؛ شماره از سریال سازمان می‌آید، نه از id ردیف
+    expect(order.code).toMatch(/^ORD-\d+$/);
   });
 
-  // Regression: the code used to be `9000 + count + 1`, so hard-deleting an order
+  // Regression: the code used to be `9000 + id`, so hard-deleting an order
   // made the next one reuse a code that already existed in the table.
+  // حالا شماره از شمارنده سازمان می‌آید و با حذف ردیف برنمی‌گردد.
   it("بعد از حذف قطعی یک سفارش، کدش دوباره استفاده نمیشه", async () => {
     const first = await createOrder();
     await db.delete(ordersTable).where(eq(ordersTable.id, first.id));
@@ -194,15 +196,16 @@ describe("POST /api/orders", () => {
     const second = await createOrder();
 
     expect(second.code).not.toBe(first.code);
-    expect(second.code).toBe(`ORD-${9000 + second.id}`);
+    expect(second.code).toMatch(/^ORD-\d+$/);
   });
 
-  it("یکتایی کد سفارش در سطح دیتابیس اعمال میشه", async () => {
+  it("یکتایی کد سفارش در سطح سازمان اعمال میشه", async () => {
     const order = await createOrder();
 
     await expect(
       db.insert(ordersTable).values({
         code: order.code,
+        organizationId: user.organizationId,
         customerId: customer.id,
         customerName: customer.name,
         repName: "کاربر تستی",

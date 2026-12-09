@@ -1,6 +1,16 @@
 @page thermal-receipt { size: 80mm 297mm; margin: 3mm; }
 @page invoice-a4 { size: A4; margin: 12mm; }
 
+/* ─── قالب چاپ فاکتور (PR-2) ─── */
+.invoice-header { display: flex; align-items: flex-start; gap: 8px; }
+.invoice-logo { max-height: 48px; max-width: 120px; object-fit: contain; }
+.invoice-table { width: 100%; border-collapse: collapse; font-size: 10pt; }
+.invoice-table th, .invoice-table td { border: 1px solid #bbb; padding: 3px 5px; text-align: right; vertical-align: top; }
+.invoice-table th { font-weight: 700; }
+.invoice-signatures { display: flex; gap: 12px; }
+.invoice-signature-box { flex: 1; min-height: 56px; border: 1px solid #bbb; padding: 6px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
+.invoice-signature-box span { font-size: 9pt; }
+
 .receipt-preview-paper {
   box-sizing: border-box;
   margin-inline: auto;
@@ -60,6 +70,11 @@
     backdrop-filter: none !important;
   }
   #order-print.thermal-receipt h2 { font-size: 12pt; }
+  #order-print .invoice-table { font-size: 9pt; }
+  #order-print .invoice-table th, #order-print .invoice-table td { padding: 2px 3px; border-color: black !important; }
+  #order-print .invoice-logo { max-height: 32px; max-width: 80px; }
+  #order-print .invoice-signatures { flex-direction: column; gap: 6px; }
+  #order-print .invoice-signature-box { min-height: 44px; }
   #order-print h3 { break-after: avoid; }
   #order-print .print-hide { display: none !important; }
 }

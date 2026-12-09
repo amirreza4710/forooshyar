@@ -153,6 +153,14 @@ export const SwitchOrganizationResponse = zod.object({
 /**
  * @summary Create an organization (creator becomes its approved manager)
  */
+export const createOrganizationBodyInvoicePrefixMax = 12;
+
+
+export const createOrganizationBodyInvoicePrefixRegExp = new RegExp('^[A-Za-z0-9][A-Za-z0-9\\-_/.]{0,11}$');
+export const createOrganizationBodyInvoiceNoteMax = 500;
+
+
+
 export const CreateOrganizationBody = zod.object({
   "name": zod.string(),
   "logoUrl": zod.string().nullish(),
@@ -161,8 +169,15 @@ export const CreateOrganizationBody = zod.object({
   "economicId": zod.string().nullish(),
   "footerText": zod.string().nullish(),
   "signatureText": zod.string().nullish(),
-  "invoicePrefix": zod.string().nullish()
+  "invoicePrefix": zod.string().max(createOrganizationBodyInvoicePrefixMax).regex(createOrganizationBodyInvoicePrefixRegExp).nullish(),
+  "invoiceNote": zod.string().max(createOrganizationBodyInvoiceNoteMax).nullish()
 })
+
+export const createOrganizationResponseInvoicePrefixMax = 12;
+
+
+export const createOrganizationResponseInvoicePrefixRegExp = new RegExp('^[A-Za-z0-9][A-Za-z0-9\\-_/.]{0,11}$');
+
 
 export const CreateOrganizationResponse = zod.object({
   "id": zod.int(),
@@ -173,7 +188,90 @@ export const CreateOrganizationResponse = zod.object({
   "economicId": zod.string().nullish(),
   "footerText": zod.string().nullish(),
   "signatureText": zod.string().nullish(),
+  "invoicePrefix": zod.string().max(createOrganizationResponseInvoicePrefixMax).regex(createOrganizationResponseInvoicePrefixRegExp).nullish(),
+  "invoiceNote": zod.string().nullish().describe('null = default disclaimer note; empty string = hide the note; other text = custom note'),
+  "createdAt": zod.string().optional()
+})
+
+
+/**
+ * @summary Get the active organization's branding plus the caller's membership role
+ */
+export const GetActiveOrganizationResponse = zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "logoUrl": zod.string().nullish(),
+  "address": zod.string().nullish(),
+  "phone": zod.string().nullish(),
+  "economicId": zod.string().nullish(),
+  "footerText": zod.string().nullish(),
+  "signatureText": zod.string().nullish(),
   "invoicePrefix": zod.string().nullish(),
+  "invoiceNote": zod.string().nullish(),
+  "createdAt": zod.string().optional(),
+  "myRole": zod.enum(['manager', 'rep']),
+  "isManager": zod.boolean()
+})
+
+
+/**
+ * @summary Update the active organization's letterhead/branding (org managers only)
+ */
+export const UpdateOrganizationBrandingParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const updateOrganizationBrandingBodyNameMax = 120;
+
+export const updateOrganizationBrandingBodyLogoUrlMax = 500;
+
+export const updateOrganizationBrandingBodyAddressMax = 500;
+
+export const updateOrganizationBrandingBodyPhoneMax = 30;
+
+export const updateOrganizationBrandingBodyEconomicIdMax = 20;
+
+export const updateOrganizationBrandingBodyFooterTextMax = 500;
+
+export const updateOrganizationBrandingBodySignatureTextMax = 200;
+
+export const updateOrganizationBrandingBodyInvoicePrefixMax = 12;
+
+
+export const updateOrganizationBrandingBodyInvoicePrefixRegExp = new RegExp('^[A-Za-z0-9][A-Za-z0-9\\-_/.]{0,11}$');
+export const updateOrganizationBrandingBodyInvoiceNoteMax = 500;
+
+
+
+export const UpdateOrganizationBrandingBody = zod.object({
+  "name": zod.string().min(1).max(updateOrganizationBrandingBodyNameMax).optional(),
+  "logoUrl": zod.string().max(updateOrganizationBrandingBodyLogoUrlMax).nullish(),
+  "address": zod.string().max(updateOrganizationBrandingBodyAddressMax).nullish(),
+  "phone": zod.string().max(updateOrganizationBrandingBodyPhoneMax).nullish(),
+  "economicId": zod.string().max(updateOrganizationBrandingBodyEconomicIdMax).nullish(),
+  "footerText": zod.string().max(updateOrganizationBrandingBodyFooterTextMax).nullish(),
+  "signatureText": zod.string().max(updateOrganizationBrandingBodySignatureTextMax).nullish(),
+  "invoicePrefix": zod.string().max(updateOrganizationBrandingBodyInvoicePrefixMax).regex(updateOrganizationBrandingBodyInvoicePrefixRegExp).nullish(),
+  "invoiceNote": zod.string().max(updateOrganizationBrandingBodyInvoiceNoteMax).nullish().describe('null = default disclaimer note; empty string = hide the note; other text = custom note')
+})
+
+export const updateOrganizationBrandingResponseInvoicePrefixMax = 12;
+
+
+export const updateOrganizationBrandingResponseInvoicePrefixRegExp = new RegExp('^[A-Za-z0-9][A-Za-z0-9\\-_/.]{0,11}$');
+
+
+export const UpdateOrganizationBrandingResponse = zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "logoUrl": zod.string().nullish(),
+  "address": zod.string().nullish(),
+  "phone": zod.string().nullish(),
+  "economicId": zod.string().nullish(),
+  "footerText": zod.string().nullish(),
+  "signatureText": zod.string().nullish(),
+  "invoicePrefix": zod.string().max(updateOrganizationBrandingResponseInvoicePrefixMax).regex(updateOrganizationBrandingResponseInvoicePrefixRegExp).nullish(),
+  "invoiceNote": zod.string().nullish().describe('null = default disclaimer note; empty string = hide the note; other text = custom note'),
   "createdAt": zod.string().optional()
 })
 
@@ -693,6 +791,75 @@ export const UpdateOrderResponse = zod.object({
   "unitsPerPack": zod.int().nullish().describe('تعداد در کارتن یا ضریب بسته بندی')
 })).optional().describe('اقلام مرجوعی ثبت‌شده در فرآیند توزیع'),
   "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Get the printable invoice for an order (order + active org branding)
+ */
+export const GetOrderInvoiceParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const getOrderInvoiceResponseOrderItemsItemIsBonusDefault = false;
+export const getOrderInvoiceResponseOrderReturnedItemsItemRestockDefault = true;
+export const getOrderInvoiceResponseOrganizationInvoicePrefixMax = 12;
+
+
+export const getOrderInvoiceResponseOrganizationInvoicePrefixRegExp = new RegExp('^[A-Za-z0-9][A-Za-z0-9\\-_/.]{0,11}$');
+
+
+export const GetOrderInvoiceResponse = zod.object({
+  "order": zod.object({
+  "id": zod.int(),
+  "code": zod.string().optional(),
+  "customerId": zod.int(),
+  "customerName": zod.string(),
+  "customerPhone": zod.string().nullish().describe('شماره تماس مشتری جهت چاپ فاکتور تحویل'),
+  "customerAddress": zod.string().nullish().describe('نشانی مشتری جهت چاپ فاکتور تحویل'),
+  "userId": zod.int().nullish(),
+  "repName": zod.string(),
+  "visitId": zod.int().nullish().describe('شناسه ویزیت متصل'),
+  "subtotal": zod.int().optional(),
+  "discount": zod.int().optional(),
+  "total": zod.int(),
+  "paymentMethod": zod.enum(['CASH', 'CARD', 'CREDIT', 'CHEQUE']).optional(),
+  "status": zod.enum(['در انتظار', 'تایید شده', 'تکمیل شده', 'لغو شده']),
+  "notes": zod.string().nullish(),
+  "items": zod.array(zod.object({
+  "productId": zod.int(),
+  "productName": zod.string(),
+  "qty": zod.int(),
+  "price": zod.int(),
+  "isBonus": zod.boolean().default(getOrderInvoiceResponseOrderItemsItemIsBonusDefault),
+  "pack": zod.string().nullish().describe('واحد بسته بندی کالا (مانند کارتن، جعبه، بسته یا عدد)'),
+  "unitsPerPack": zod.int().nullish().describe('تعداد در کارتن یا ضریب بسته بندی')
+})).optional(),
+  "returnedAmount": zod.int().optional().describe('مبلغ کل اقلام مرجوعی کسر شده از فاکتور اولیه'),
+  "returnedItems": zod.array(zod.object({
+  "productId": zod.int(),
+  "productName": zod.string(),
+  "qty": zod.int(),
+  "price": zod.int(),
+  "restock": zod.boolean().default(getOrderInvoiceResponseOrderReturnedItemsItemRestockDefault),
+  "pack": zod.string().nullish().describe('واحد بسته بندی کالا (مانند کارتن، جعبه، بسته یا عدد)'),
+  "unitsPerPack": zod.int().nullish().describe('تعداد در کارتن یا ضریب بسته بندی')
+})).optional().describe('اقلام مرجوعی ثبت‌شده در فرآیند توزیع'),
+  "createdAt": zod.string()
+}),
+  "organization": zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "logoUrl": zod.string().nullish(),
+  "address": zod.string().nullish(),
+  "phone": zod.string().nullish(),
+  "economicId": zod.string().nullish(),
+  "footerText": zod.string().nullish(),
+  "signatureText": zod.string().nullish(),
+  "invoicePrefix": zod.string().max(getOrderInvoiceResponseOrganizationInvoicePrefixMax).regex(getOrderInvoiceResponseOrganizationInvoicePrefixRegExp).nullish(),
+  "invoiceNote": zod.string().nullish().describe('null = default disclaimer note; empty string = hide the note; other text = custom note'),
+  "createdAt": zod.string().optional()
+})
 })
 
 

@@ -76,9 +76,199 @@ export interface Organization {
   footerText?: string | null;
   /** @nullable */
   signatureText?: string | null;
+  /**
+     * @maxLength 12
+     * @nullable
+     * @pattern ^[A-Za-z0-9][A-Za-z0-9\-_/.]{0,11}$
+     */
+  invoicePrefix?: string | null;
+  /**
+     * null = default disclaimer note; empty string = hide the note; other text = custom note
+     * @nullable
+     */
+  invoiceNote?: string | null;
+  createdAt?: string;
+}
+
+export type ActiveOrganizationMyRole = typeof ActiveOrganizationMyRole[keyof typeof ActiveOrganizationMyRole];
+
+
+export const ActiveOrganizationMyRole = {
+  manager: 'manager',
+  rep: 'rep',
+} as const;
+
+export interface ActiveOrganization {
+  id: number;
+  name: string;
+  /** @nullable */
+  logoUrl?: string | null;
+  /** @nullable */
+  address?: string | null;
+  /** @nullable */
+  phone?: string | null;
+  /** @nullable */
+  economicId?: string | null;
+  /** @nullable */
+  footerText?: string | null;
+  /** @nullable */
+  signatureText?: string | null;
   /** @nullable */
   invoicePrefix?: string | null;
+  /** @nullable */
+  invoiceNote?: string | null;
   createdAt?: string;
+  myRole: ActiveOrganizationMyRole;
+  isManager: boolean;
+}
+
+export interface UpdateBrandingInput {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  name?: string;
+  /**
+     * @maxLength 500
+     * @nullable
+     */
+  logoUrl?: string | null;
+  /**
+     * @maxLength 500
+     * @nullable
+     */
+  address?: string | null;
+  /**
+     * @maxLength 30
+     * @nullable
+     */
+  phone?: string | null;
+  /**
+     * @maxLength 20
+     * @nullable
+     */
+  economicId?: string | null;
+  /**
+     * @maxLength 500
+     * @nullable
+     */
+  footerText?: string | null;
+  /**
+     * @maxLength 200
+     * @nullable
+     */
+  signatureText?: string | null;
+  /**
+     * @maxLength 12
+     * @nullable
+     * @pattern ^[A-Za-z0-9][A-Za-z0-9\-_/.]{0,11}$
+     */
+  invoicePrefix?: string | null;
+  /**
+     * null = default disclaimer note; empty string = hide the note; other text = custom note
+     * @maxLength 500
+     * @nullable
+     */
+  invoiceNote?: string | null;
+}
+
+export type OrderPaymentMethod = typeof OrderPaymentMethod[keyof typeof OrderPaymentMethod];
+
+
+export const OrderPaymentMethod = {
+  CASH: 'CASH',
+  CARD: 'CARD',
+  CREDIT: 'CREDIT',
+  CHEQUE: 'CHEQUE',
+} as const;
+
+export type OrderStatus = typeof OrderStatus[keyof typeof OrderStatus];
+
+
+export const OrderStatus = {
+  در_انتظار: 'در انتظار',
+  تایید_شده: 'تایید شده',
+  تکمیل_شده: 'تکمیل شده',
+  لغو_شده: 'لغو شده',
+} as const;
+
+export interface OrderItem {
+  productId: number;
+  productName: string;
+  qty: number;
+  price: number;
+  isBonus?: boolean;
+  /**
+     * واحد بسته بندی کالا (مانند کارتن، جعبه، بسته یا عدد)
+     * @nullable
+     */
+  pack?: string | null;
+  /**
+     * تعداد در کارتن یا ضریب بسته بندی
+     * @nullable
+     */
+  unitsPerPack?: number | null;
+}
+
+export interface ReturnedItem {
+  productId: number;
+  productName: string;
+  qty: number;
+  price: number;
+  restock?: boolean;
+  /**
+     * واحد بسته بندی کالا (مانند کارتن، جعبه، بسته یا عدد)
+     * @nullable
+     */
+  pack?: string | null;
+  /**
+     * تعداد در کارتن یا ضریب بسته بندی
+     * @nullable
+     */
+  unitsPerPack?: number | null;
+}
+
+export interface Order {
+  id: number;
+  code?: string;
+  customerId: number;
+  customerName: string;
+  /**
+     * شماره تماس مشتری جهت چاپ فاکتور تحویل
+     * @nullable
+     */
+  customerPhone?: string | null;
+  /**
+     * نشانی مشتری جهت چاپ فاکتور تحویل
+     * @nullable
+     */
+  customerAddress?: string | null;
+  /** @nullable */
+  userId?: number | null;
+  repName: string;
+  /**
+     * شناسه ویزیت متصل
+     * @nullable
+     */
+  visitId?: number | null;
+  subtotal?: number;
+  discount?: number;
+  total: number;
+  paymentMethod?: OrderPaymentMethod;
+  status: OrderStatus;
+  /** @nullable */
+  notes?: string | null;
+  items?: OrderItem[];
+  /** مبلغ کل اقلام مرجوعی کسر شده از فاکتور اولیه */
+  returnedAmount?: number;
+  /** اقلام مرجوعی ثبت‌شده در فرآیند توزیع */
+  returnedItems?: ReturnedItem[];
+  createdAt: string;
+}
+
+export interface InvoicePrint {
+  order: Order;
+  organization: Organization;
 }
 
 export type UserOrganizationRole = typeof UserOrganizationRole[keyof typeof UserOrganizationRole];
@@ -122,8 +312,17 @@ export interface CreateOrganizationInput {
   footerText?: string | null;
   /** @nullable */
   signatureText?: string | null;
-  /** @nullable */
+  /**
+     * @maxLength 12
+     * @nullable
+     * @pattern ^[A-Za-z0-9][A-Za-z0-9\-_/.]{0,11}$
+     */
   invoicePrefix?: string | null;
+  /**
+     * @maxLength 500
+     * @nullable
+     */
+  invoiceNote?: string | null;
 }
 
 export type AddMemberInputRole = typeof AddMemberInputRole[keyof typeof AddMemberInputRole];
@@ -268,100 +467,6 @@ export interface ProductUpdate {
   minStock?: number;
   /** @nullable */
   image?: string | null;
-}
-
-export interface OrderItem {
-  productId: number;
-  productName: string;
-  qty: number;
-  price: number;
-  isBonus?: boolean;
-  /**
-     * واحد بسته بندی کالا (مانند کارتن، جعبه، بسته یا عدد)
-     * @nullable
-     */
-  pack?: string | null;
-  /**
-     * تعداد در کارتن یا ضریب بسته بندی
-     * @nullable
-     */
-  unitsPerPack?: number | null;
-}
-
-export type OrderPaymentMethod = typeof OrderPaymentMethod[keyof typeof OrderPaymentMethod];
-
-
-export const OrderPaymentMethod = {
-  CASH: 'CASH',
-  CARD: 'CARD',
-  CREDIT: 'CREDIT',
-  CHEQUE: 'CHEQUE',
-} as const;
-
-export type OrderStatus = typeof OrderStatus[keyof typeof OrderStatus];
-
-
-export const OrderStatus = {
-  در_انتظار: 'در انتظار',
-  تایید_شده: 'تایید شده',
-  تکمیل_شده: 'تکمیل شده',
-  لغو_شده: 'لغو شده',
-} as const;
-
-export interface ReturnedItem {
-  productId: number;
-  productName: string;
-  qty: number;
-  price: number;
-  restock?: boolean;
-  /**
-     * واحد بسته بندی کالا (مانند کارتن، جعبه، بسته یا عدد)
-     * @nullable
-     */
-  pack?: string | null;
-  /**
-     * تعداد در کارتن یا ضریب بسته بندی
-     * @nullable
-     */
-  unitsPerPack?: number | null;
-}
-
-export interface Order {
-  id: number;
-  code?: string;
-  customerId: number;
-  customerName: string;
-  /**
-     * شماره تماس مشتری جهت چاپ فاکتور تحویل
-     * @nullable
-     */
-  customerPhone?: string | null;
-  /**
-     * نشانی مشتری جهت چاپ فاکتور تحویل
-     * @nullable
-     */
-  customerAddress?: string | null;
-  /** @nullable */
-  userId?: number | null;
-  repName: string;
-  /**
-     * شناسه ویزیت متصل
-     * @nullable
-     */
-  visitId?: number | null;
-  subtotal?: number;
-  discount?: number;
-  total: number;
-  paymentMethod?: OrderPaymentMethod;
-  status: OrderStatus;
-  /** @nullable */
-  notes?: string | null;
-  items?: OrderItem[];
-  /** مبلغ کل اقلام مرجوعی کسر شده از فاکتور اولیه */
-  returnedAmount?: number;
-  /** اقلام مرجوعی ثبت‌شده در فرآیند توزیع */
-  returnedItems?: ReturnedItem[];
-  createdAt: string;
 }
 
 export type OrderInputPaymentMethod = typeof OrderInputPaymentMethod[keyof typeof OrderInputPaymentMethod];

@@ -25,6 +25,12 @@ export const organizationsTable = pgTable("organizations", {
   footerText: text("footer_text"),
   signatureText: text("signature_text"),
   invoicePrefix: text("invoice_prefix"),
+  /**
+   * متن یادداشت پایین فاکتور (PR-2): ‏null‏ = متن پیش‌فرض
+   * «این سند سفارش ثبت‌شده است و فاکتور مالی قطعی نیست.»؛ رشته خالی = پنهان‌کردن
+   * یادداشت؛ هر متن دیگر = نمایش همان متن به‌جای پیش‌فرض.
+   */
+  invoiceNote: text("invoice_note"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
   nameIdx: index("organizations_name_idx").on(table.name),
@@ -62,3 +68,20 @@ export const userOrganizationsTable = pgTable("user_organizations", {
 export const insertUserOrganizationSchema = createInsertSchema(userOrganizationsTable).omit({ id: true, createdAt: true });
 export type InsertUserOrganization = z.infer<typeof insertUserOrganizationSchema>;
 export type UserOrganization = typeof userOrganizationsTable.$inferSelect;
+
+/**
+ * شمارنده سریال فاکتور هر سازمان (PR-2) — شماره‌گذاری فاکتور به‌ازای هر
+ * سازمان مستقل است. افزایش آن با update-اول (قفل سطری ردیف شمارنده) انجام
+ * می‌شود تا ساخت هم‌زمان دو سفارش شماره تکراری نسازد؛ ردیف در اولین فاکتور
+ * سازمان ساخته می‌شود. شماره‌های قدیمی دست نمی‌خورند: شمارنده از ۱ شروع
+ * می‌شود و کدهای قبلی (ORD-9xxx) سر جای خود می‌مانند.
+ */
+export const invoiceSequencesTable = pgTable("invoice_sequences", {
+  organizationId: integer("organization_id").primaryKey().references(() => organizationsTable.id, { onDelete: "cascade" }),
+  lastNumber: integer("last_number").notNull().default(0),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const insertInvoiceSequenceSchema = createInsertSchema(invoiceSequencesTable);
+export type InsertInvoiceSequence = z.infer<typeof insertInvoiceSequenceSchema>;
+export type InvoiceSequence = typeof invoiceSequencesTable.$inferSelect;

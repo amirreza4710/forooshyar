@@ -8,6 +8,7 @@ import {
   auditLogsTable,
   settingsTable,
   ordersTable,
+  invoiceSequencesTable,
 } from "@workspace/db";
 import bcrypt from "bcryptjs";
 import { signToken } from "../lib/auth";
@@ -100,6 +101,11 @@ vi.mock("@workspace/db", () => {
       items: "items",
       createdAt: "created_at",
       deletedAt: "deleted_at",
+    },
+    invoiceSequencesTable: {
+      organizationId: "organization_id",
+      lastNumber: "last_number",
+      updatedAt: "updated_at",
     },
     productsTable: {
       id: "id",
@@ -241,7 +247,7 @@ describe("Empirical Challenger Stress Suite — Milestone 1 (D1, D2, D3)", () =>
       const insertedOrder = { id: 25, total: 20000 };
       const finalOrder = {
         id: 25,
-        code: "CUSTOM-ORD-9025",
+        code: "CUSTOM-ORD-7",
         customerName: "فروشگاه نمونه",
         total: 20000,
         items: [],
@@ -252,10 +258,12 @@ describe("Empirical Challenger Stress Suite — Milestone 1 (D1, D2, D3)", () =>
       const txUpdateMock = vi.fn((table) => ({
         set: vi.fn((setArg) => {
           if (table === ordersTable) capturedPrefixSet = setArg;
+          // شمارنده سریال سازمان (PR-2): شماره ترتیبی بعدی ۷ است
+          const rows = table === invoiceSequencesTable ? [{ lastNumber: 7 }] : [finalOrder];
           return {
             where: vi.fn().mockReturnValue(
-              Object.assign(Promise.resolve([finalOrder]), {
-                returning: vi.fn().mockResolvedValue([finalOrder]),
+              Object.assign(Promise.resolve(rows), {
+                returning: vi.fn().mockResolvedValue(rows),
               })
             ),
           };
@@ -287,8 +295,8 @@ describe("Empirical Challenger Stress Suite — Milestone 1 (D1, D2, D3)", () =>
         });
 
       expect(res.status).toBe(201);
-      expect(res.body.code).toBe("CUSTOM-ORD-9025");
-      expect(capturedPrefixSet).toEqual({ code: "CUSTOM-ORD-9025" });
+      expect(res.body.code).toBe("CUSTOM-ORD-7");
+      expect(capturedPrefixSet).toEqual({ code: "CUSTOM-ORD-7" });
       expect(txUpdateMock).toHaveBeenCalledWith(ordersTable);
     });
 
@@ -316,8 +324,18 @@ describe("Empirical Challenger Stress Suite — Milestone 1 (D1, D2, D3)", () =>
         .mockResolvedValueOnce({ rows: [{ name: "فروشگاه نمونه" }] });
 
       let capturedSetArgs: any = null;
-      const txUpdateMock = vi.fn().mockReturnValue({
+      const txUpdateMock = vi.fn((table) => ({
         set: vi.fn((args) => {
+          // شمارنده سریال سازمان (PR-2): شماره ترتیبی بعدی ۳ است
+          if (table === invoiceSequencesTable) {
+            return {
+              where: vi.fn().mockReturnValue(
+                Object.assign(Promise.resolve([{ lastNumber: 3 }]), {
+                  returning: vi.fn().mockResolvedValue([{ lastNumber: 3 }]),
+                }),
+              ),
+            };
+          }
           capturedSetArgs = args;
           return {
             where: vi.fn().mockReturnValue(
@@ -348,7 +366,7 @@ describe("Empirical Challenger Stress Suite — Milestone 1 (D1, D2, D3)", () =>
             ),
           };
         }),
-      });
+      }));
 
       const txInsertMock = vi.fn().mockReturnValue({
         values: vi.fn().mockReturnValue(
@@ -375,7 +393,7 @@ describe("Empirical Challenger Stress Suite — Milestone 1 (D1, D2, D3)", () =>
         });
 
       expect(res.status).toBe(201);
-      expect(capturedSetArgs.code).toBe("ORD-9026");
+      expect(capturedSetArgs.code).toBe("ORD-3");
     });
   });
 

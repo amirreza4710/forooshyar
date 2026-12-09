@@ -1,6 +1,7 @@
 import { db, organizationsTable, userOrganizationsTable, usersTable } from "@workspace/db";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { getRoleLevel } from "./ledger";
+import { assertValidInvoicePrefix } from "./invoice-numbering";
 
 /**
  * منطق عضویت سازمانی (multi-tenancy).
@@ -216,12 +217,14 @@ export async function createOrganizationWithOwner(
     footerText?: string | null;
     signatureText?: string | null;
     invoicePrefix?: string | null;
+    invoiceNote?: string | null;
   },
 ): Promise<typeof organizationsTable.$inferSelect> {
   const name = opts.name.trim();
   if (!name) {
     throw Object.assign(new Error("نام سازمان نمی‌تواند خالی باشد"), { status: 400 });
   }
+  if (opts.invoicePrefix) assertValidInvoicePrefix(opts.invoicePrefix.trim());
   const count = await countApprovedMemberships(executor, opts.ownerUserId);
   if (count >= MAX_ORGS_PER_USER) {
     throw planLimitError();
@@ -237,6 +240,7 @@ export async function createOrganizationWithOwner(
       footerText: opts.footerText ?? null,
       signatureText: opts.signatureText ?? null,
       invoicePrefix: opts.invoicePrefix ?? null,
+      invoiceNote: opts.invoiceNote ?? null,
     })
     .returning();
   await executor.insert(userOrganizationsTable).values({

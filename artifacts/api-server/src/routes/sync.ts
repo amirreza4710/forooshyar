@@ -10,6 +10,11 @@ import { getOrCreateSettings } from "./settings";
 import { adjustOrderStock } from "../lib/inventory";
 import { assertCustomerEligibleForOrder, syncCustomerBalance } from "../lib/ledger";
 import { invalidateDashboardCache } from "./dashboard";
+import {
+  getOrgBrandingForPrefix,
+  nextInvoiceNumber,
+  resolveInvoicePrefix,
+} from "../lib/invoice-numbering";
 
 const router = Router();
 
@@ -152,7 +157,9 @@ router.post("/sync/batch", requireAuth, requireOrg, async (req: Request, res: Re
       }
 
       const settings = await getOrCreateSettings(tx);
-      const orderPrefix = settings?.orderCodePrefix || "ORD-";
+      // پیشوند فاکتور از برندینگ سازمان فعال، وگرنه تنظیمات سراسری (PR-2)
+      const orgBranding = await getOrgBrandingForPrefix(tx, orgId);
+      const orderPrefix = resolveInvoicePrefix(orgBranding, settings);
 
       // ── ۲. پردازش دسته‌ای سفارش‌ها ──
       for (let orderIndex = 0; orderIndex < orders.length; orderIndex++) {
@@ -384,7 +391,8 @@ router.post("/sync/batch", requireAuth, requireOrg, async (req: Request, res: Re
           })
           .returning();
 
-        const formattedOrderCode = `${orderPrefix}${String(createdOrder.id).padStart(4, "0")}`;
+        // شماره فاکتور از سریال همان سازمان (PR-2) — مثل ثبت آنلاین
+        const formattedOrderCode = await nextInvoiceNumber(tx, orgId, orderPrefix);
         await tx
           .update(ordersTable)
           .set({ code: formattedOrderCode })

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import crypto from "crypto";
-import { db, ordersTable, visitsTable, customersTable, deliveriesTable, productsTable } from "@workspace/db";
+import { db, ordersTable, visitsTable, customersTable, deliveriesTable, productsTable, organizationsTable } from "@workspace/db";
 import { eq, sql, and, desc, isNull, ne, inArray } from "drizzle-orm";
 import { requireAuth } from "../lib/auth";
 import { requireOrg, orgEq, type OrgRequest } from "../lib/org-scope";
@@ -25,6 +25,12 @@ import {
 } from "../lib/ledger";
 import { adjustOrderStock } from "../lib/inventory";
 import { invalidateDashboardCache } from "./dashboard";
+import {
+  getOrgBrandingForPrefix,
+  nextInvoiceNumber,
+  resolveInvoicePrefix,
+} from "../lib/invoice-numbering";
+import { serializeOrganization } from "./organizations";
 
 const router = Router();
 
@@ -105,6 +111,56 @@ function serializeOrder(
     }),
     createdAt: o.createdAt.toISOString(),
   };
+}
+
+/** جدیدترین حواله غیرناموفق سفارش (برای فاکتور: مرجوعی‌ها) */
+async function getOrderDelivery(
+  orderId: number,
+  orgId: number,
+): Promise<{ returnedAmount?: number | null; returnedItems?: unknown } | null> {
+  try {
+    const [deliv] = await db
+      .select({
+        returnedAmount: deliveriesTable.returnedAmount,
+        returnedItems: deliveriesTable.returnedItems,
+      })
+      .from(deliveriesTable)
+      .where(
+        and(
+          eq(deliveriesTable.orderId, orderId),
+          isNull(deliveriesTable.deletedAt),
+          ne(deliveriesTable.status, "FAILED"),
+          orgEq(deliveriesTable, orgId),
+        ),
+      )
+      .orderBy(desc(deliveriesTable.createdAt))
+      .limit(1);
+    return deliv || null;
+  } catch {
+    // برای سازگاری با تست‌های mock بدون جدول deliveries
+    return null;
+  }
+}
+
+/** تلفن و نشانی مشتری جهت چاپ فاکتور */
+async function getOrderCustomer(
+  customerId: number,
+  orgId: number,
+): Promise<{ phone?: string | null; address?: string | null } | null> {
+  try {
+    const [cust] = await db
+      .select({
+        phone: customersTable.phone,
+        address: customersTable.address,
+      })
+      .from(customersTable)
+      .where(and(eq(customersTable.id, customerId), orgEq(customersTable, orgId)))
+      .limit(1);
+    return cust || null;
+  } catch {
+    // برای سازگاری با تست‌های mock
+    return null;
+  }
 }
 
 router.get("/orders", requireAuth, requireOrg, async (req, res): Promise<void> => {
@@ -292,11 +348,14 @@ router.post("/orders", requireAuth, requireOrg, async (req, res): Promise<void> 
       .returning();
 
     const settings = await getOrCreateSettings(tx);
-    const prefix = settings?.orderCodePrefix || "ORD-";
+    // شماره فاکتور از سریال همان سازمان (PR-2) — نه از id سراسری ردیف
+    const orgBranding = await getOrgBrandingForPrefix(tx, orgId);
+    const prefix = resolveInvoicePrefix(orgBranding, settings);
+    const code = await nextInvoiceNumber(tx, orgId, prefix);
 
     const [final] = await tx
       .update(ordersTable)
-      .set({ code: `${prefix}${9000 + inserted.id}` })
+      .set({ code })
       .where(and(eq(ordersTable.id, inserted.id), orgEq(ordersTable, orgId)))
       .returning();
 
@@ -369,44 +428,10 @@ router.get("/orders/:id", requireAuth, requireOrg, async (req, res): Promise<voi
   }
 
   // دریافت اطلاعات حواله و اقلام مرجوعی برای شفاف‌سازی فاکتور (جدیدترین حواله غیرناموفق)
-  let delivery: { returnedAmount?: number | null; returnedItems?: unknown } | null = null;
-  try {
-    const [deliv] = await db
-      .select({
-        returnedAmount: deliveriesTable.returnedAmount,
-        returnedItems: deliveriesTable.returnedItems,
-      })
-      .from(deliveriesTable)
-      .where(
-        and(
-          eq(deliveriesTable.orderId, order.id),
-          isNull(deliveriesTable.deletedAt),
-          ne(deliveriesTable.status, "FAILED"),
-          orgEq(deliveriesTable, orgId),
-        ),
-      )
-      .orderBy(desc(deliveriesTable.createdAt))
-      .limit(1);
-    delivery = deliv || null;
-  } catch {
-    // برای سازگاری با تست‌های mock بدون جدول deliveries
-  }
+  const delivery = await getOrderDelivery(order.id, orgId);
 
   // بازیابی اطلاعات تلفن و آدرس مشتری جهت چاپ فاکتور
-  let customer: { phone?: string | null; address?: string | null } | null = null;
-  try {
-    const [cust] = await db
-      .select({
-        phone: customersTable.phone,
-        address: customersTable.address,
-      })
-      .from(customersTable)
-      .where(and(eq(customersTable.id, order.customerId), orgEq(customersTable, orgId)))
-      .limit(1);
-    customer = cust || null;
-  } catch {
-    // برای سازگاری با تست‌های mock
-  }
+  const customer = await getOrderCustomer(order.customerId, orgId);
 
   const orderProductIds = new Set<number>();
   if (Array.isArray(order.items)) {
@@ -422,6 +447,62 @@ router.get("/orders/:id", requireAuth, requireOrg, async (req, res): Promise<voi
   const productPackMap = await getProductPackMap(Array.from(orderProductIds), orgId);
 
   res.json(serializeOrder(order, delivery, customer, productPackMap));
+});
+
+/**
+ * داده چاپ فاکتور (PR-2): سفارش + برندینگ سازمان فعال (سربرگ/پاصفحه).
+ * همان قانون دسترسی GET /orders/:id: نماینده فقط سفارش خودش را می‌بیند؛
+ * سازمان دیگر 404 می‌گیرد (نه 403) تا وجود سفارش لو نرود.
+ */
+router.get("/orders/:id/invoice", requireAuth, requireOrg, async (req, res): Promise<void> => {
+  const params = GetOrderParams.safeParse({ id: req.params.id });
+  if (!params.success) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
+  const [order] = await db
+    .select()
+    .from(ordersTable)
+    .where(
+      and(eq(ordersTable.id, params.data.id), isNull(ordersTable.deletedAt), orgEq(ordersTable, orgId)),
+    );
+  if (!order) {
+    res.status(404).json({ error: "Order not found" });
+    return;
+  }
+  if (!canViewAllOrders(user.role) && order.userId !== user.id) {
+    res.status(403).json({ error: "دسترسی به سفارش سایر ویزیتورها مجاز نیست" });
+    return;
+  }
+  const delivery = await getOrderDelivery(order.id, orgId);
+  const customer = await getOrderCustomer(order.customerId, orgId);
+  const orderProductIds = new Set<number>();
+  if (Array.isArray(order.items)) {
+    for (const item of order.items as OrderItemShape[]) {
+      if (item.productId) orderProductIds.add(item.productId);
+    }
+  }
+  if (Array.isArray(delivery?.returnedItems)) {
+    for (const item of delivery.returnedItems as Array<{ productId: number }>) {
+      if (item.productId) orderProductIds.add(item.productId);
+    }
+  }
+  const productPackMap = await getProductPackMap(Array.from(orderProductIds), orgId);
+
+  const [org] = await db
+    .select()
+    .from(organizationsTable)
+    .where(eq(organizationsTable.id, orgId));
+  if (!org) {
+    res.status(404).json({ error: "Organization not found" });
+    return;
+  }
+  res.json({
+    order: serializeOrder(order, delivery, customer, productPackMap),
+    organization: serializeOrganization(org),
+  });
 });
 
 router.patch("/orders/:id", requireAuth, requireOrg, async (req, res): Promise<void> => {

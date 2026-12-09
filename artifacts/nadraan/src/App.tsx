@@ -20,6 +20,8 @@ import ProductsPage from "@/pages/products";
 import CustomersPage from "@/pages/customers";
 import UsersPage from "@/pages/users";
 import ProfilePage from "@/pages/profile";
+import BrandingPage from "@/pages/branding";
+import InvoicePage from "@/pages/invoice";
 import AppLayout from "@/components/layout/AppLayout";
 import NotFound from "@/pages/not-found";
 
@@ -51,6 +53,34 @@ function ProtectedRoute({
   );
 }
 
+/**
+ * مسیر چاپ فاکتور: بدون نوار کناری (قالب چاپ تمیز) ولی همچنان پشت احراز هویت
+ * و همان سطح دسترسی مسیر /orders. (PR-2)
+ */
+function ProtectedPrintRoute({
+  component: Component,
+  path,
+}: {
+  component: React.ComponentType;
+  path?: string;
+}) {
+  const { token, user } = useAuth();
+  const [, navigate] = useLocation();
+
+  useEffect(() => {
+    if (!token) {
+      navigate("/login");
+    } else if (path && user && !canAccessRoute(user.role, path)) {
+      navigate(canAccessRoute(user.role, "/") ? "/" : "/profile");
+    }
+  }, [token, user, path, navigate]);
+
+  if (!token) return null;
+  if (path && user && !canAccessRoute(user.role, path)) return null;
+
+  return <Component />;
+}
+
 function Router() {
   return (
     <Switch>
@@ -70,6 +100,14 @@ function Router() {
       <Route
         path="/orders"
         component={() => <ProtectedRoute component={OrdersPage} path="/orders" />}
+      />
+      <Route
+        path="/orders/:id/invoice"
+        component={() => <ProtectedPrintRoute component={InvoicePage} path="/orders" />}
+      />
+      <Route
+        path="/branding"
+        component={() => <ProtectedRoute component={BrandingPage} path="/branding" />}
       />
       <Route path="/collections" component={() => <ProtectedRoute component={CollectionsPage} path="/collections" />} />
       <Route path="/deliveries" component={() => <ProtectedRoute component={DeliveriesPage} path="/deliveries" />} />
