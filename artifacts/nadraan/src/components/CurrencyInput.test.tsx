@@ -33,11 +33,12 @@ it.each(["e", "E", "+", "-"])("کلید %s اجازه ورود ندارد", key 
   render(<CurrencyInput value="" onChange={() => {}} />);
   expect(fireEvent.keyDown(screen.getByRole("textbox"), { key })).toBe(false);
 });
-it("ارقام فارسی و عربی و جداکننده معتبر را می‌پذیرد و معادل تومان دارد", () => {
+it("ارقام فارسی و عربی و جداکننده معتبر را می‌پذیرد و فقط واحد ریال دارد", () => {
   const change = vi.fn();
   const { rerender } = render(<CurrencyInput value="" onChange={change} />);
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "١۰,۰۰۰,۰۰۰" } });
   expect(change).toHaveBeenLastCalledWith("10,000,000");
   rerender(<CurrencyInput value="10,000,000" onChange={change} />);
-  expect(screen.getByText("۱۰٬۰۰۰٬۰۰۰ ریال (۱٬۰۰۰٬۰۰۰ تومان)")).toBeTruthy();
+  expect(screen.getByText("۱۰٬۰۰۰٬۰۰۰ ریال")).toBeTruthy();
+  expect(screen.queryByText(/تومان/)).toBeNull();
 });

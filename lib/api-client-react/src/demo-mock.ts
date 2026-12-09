@@ -276,7 +276,7 @@ export function createDemoMockResponse(
       totalVisits: 2,
       completedVisits: 1,
       orderedVisits: 1,
-      conversionRate: 100,
+      conversionRate: 50,
     });
   }
 

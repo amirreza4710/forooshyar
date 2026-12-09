@@ -6,6 +6,7 @@ import {
   visitsTable,
   collectionsTable,
   ordersTable,
+  targetsTable,
   organizationsTable,
   userOrganizationsTable,
   eq,
@@ -22,6 +23,11 @@ const SECOND_DEMO_ORG_NAME = "پخش مواد غذایی نمونه دوم";
 
 async function seed() {
   const hash = await bcrypt.hash("1234", 10);
+  const now = new Date();
+  // تاریخ ثبت متنوع (PR-3j): به‌جای now() یکسان برای همه ردیف‌ها، هر ردیف
+  // تاریخ ثبت خودش را در گذشته می‌گیرد تا داده نمایشی واقعی‌تر باشد.
+  const daysAgo = (days: number, hours = 0) =>
+    new Date(now.getTime() - days * 86_400_000 - hours * 3_600_000);
 
   // ۰. سازمان‌ها — اول ساخته می‌شوند تا بک‌فیل و سید به آن‌ها وصل شوند.
   // onConflictDoNothing روی نام یکتا: اجرای دوباره سید، سازمان تکراری نمی‌سازد.
@@ -62,13 +68,14 @@ async function seed() {
   }
 
   // ۱. ۶ ویزیتور میدانی پایلوت (مشهد و تهران) — سازمان پیش‌فرض
+  // شماره‌ها واقعی‌به‌نظر و غیرمتوالی‌اند (PR-3j)؛ تاریخ ثبت هر کاربر متفاوت است.
   const pilotReps = [
-    { username: "امیررضا", password: hash, name: "امیررضا احمدی‌نژاد", role: "مدیر فروش / نماینده", phone: "09151001001", assignedZone: "مشهد - وکیل‌آباد", organizationId: defaultOrgId },
-    { username: "امیرمحمد", password: hash, name: "امیرمحمد یعقوبی", role: "نماینده فروش", phone: "09151001002", assignedZone: "مشهد - احمدآباد", organizationId: defaultOrgId },
-    { username: "حسام", password: hash, name: "حسام حاتمی", role: "نماینده فروش", phone: "09151001003", assignedZone: "مشهد - قاسم‌آباد", organizationId: defaultOrgId },
-    { username: "سارا", password: hash, name: "سارا مرادی", role: "نماینده فروش", phone: "09121002001", assignedZone: "تهران - ولیعصر", organizationId: defaultOrgId },
-    { username: "کیانوش", password: hash, name: "کیانوش رضایی", role: "نماینده فروش", phone: "09121002002", assignedZone: "تهران - بازار بزرگ", organizationId: defaultOrgId },
-    { username: "مهدی", password: hash, name: "مهدی کریمی", role: "نماینده فروش", phone: "09121002003", assignedZone: "تهران - تهرانپارس", organizationId: defaultOrgId },
+    { username: "امیررضا", password: hash, name: "امیررضا احمدی‌نژاد", role: "مدیر فروش / نماینده", phone: "09151148207", assignedZone: "مشهد - وکیل‌آباد", organizationId: defaultOrgId, createdAt: daysAgo(55, 3) },
+    { username: "امیرمحمد", password: hash, name: "امیرمحمد یعقوبی", role: "نماینده فروش", phone: "09151093764", assignedZone: "مشهد - احمدآباد", organizationId: defaultOrgId, createdAt: daysAgo(47, 8) },
+    { username: "حسام", password: hash, name: "حسام حاتمی", role: "نماینده فروش", phone: "09151205831", assignedZone: "مشهد - قاسم‌آباد", organizationId: defaultOrgId, createdAt: daysAgo(38, 2) },
+    { username: "سارا", password: hash, name: "سارا مرادی", role: "نماینده فروش", phone: "09121976435", assignedZone: "تهران - ولیعصر", organizationId: defaultOrgId, createdAt: daysAgo(29, 6) },
+    { username: "کیانوش", password: hash, name: "کیانوش رضایی", role: "نماینده فروش", phone: "09121038592", assignedZone: "تهران - بازار بزرگ", organizationId: defaultOrgId, createdAt: daysAgo(21, 4) },
+    { username: "مهدی", password: hash, name: "مهدی کریمی", role: "نماینده فروش", phone: "09122471906", assignedZone: "تهران - تهرانپارس", organizationId: defaultOrgId, createdAt: daysAgo(12, 9) },
   ];
 
   await db.insert(usersTable).values(pilotReps).onConflictDoNothing();
@@ -97,15 +104,16 @@ async function seed() {
   }
 
   // ۲. مشتریان با مختصات GPS فعال در مشهد و تهران + سقف اعتبار و مانده حساب
+  // شماره‌ها واقعی‌به‌نظر و غیرمتوالی‌اند؛ تاریخ ثبت هر مشتری متفاوت است (PR-3j).
   const pilotCustomers = [
-    { code: "C-101", name: "سوپرمارکت شباهنگ", phone: "09121111111", address: "تهران، خیابان ولیعصر، نبش توانیر", zone: "تهران - ولیعصر", latitude: "35.7448", longitude: "51.4096", creditLimit: 150000000, balance: 42000000, organizationId: defaultOrgId },
-    { code: "C-102", name: "هایپر مارکت پدیده", phone: "09122222222", address: "تهران، تهرانپارس، فلکه سوم", zone: "تهران - تهرانپارس", latitude: "35.7412", longitude: "51.5318", creditLimit: 250000000, balance: 95000000, organizationId: defaultOrgId },
-    { code: "C-103", name: "فروشگاه رحیمی و پسران", phone: "09123333333", address: "تهران، بازار بزرگ، سرای امید", zone: "تهران - بازار بزرگ", latitude: "35.6762", longitude: "51.4214", creditLimit: 300000000, balance: 180000000, organizationId: defaultOrgId },
-    { code: "C-104", name: "سوپرمارکت توس", phone: "09151114401", address: "مشهد، بلوار وکیل‌آباد، بین هفت‌تیر و هنرستان", zone: "مشهد - وکیل‌آباد", latitude: "36.3264", longitude: "59.5122", creditLimit: 120000000, balance: 35000000, organizationId: defaultOrgId },
-    { code: "C-105", name: "پخش مواد غذایی خراسان", phone: "09151114402", address: "مشهد، بلوار احمدآباد، نبش بعثت", zone: "مشهد - احمدآباد", latitude: "36.2889", longitude: "59.5741", creditLimit: 200000000, balance: 110000000, organizationId: defaultOrgId },
-    { code: "C-106", name: "هایپر استار قاسم‌آباد", phone: "09151114403", address: "مشهد، قاسم‌آباد، بلوار شاهد", zone: "مشهد - قاسم‌آباد", latitude: "36.3512", longitude: "59.4831", creditLimit: 180000000, balance: 64000000, organizationId: defaultOrgId },
-    { code: "C-107", name: "فروشگاه زنجیره‌ای سپهر", phone: "09151114404", address: "مشهد، بلوار سجاد، نبش بهارستان", zone: "مشهد - وکیل‌آباد", latitude: "36.3185", longitude: "59.5419", creditLimit: 220000000, balance: 0, organizationId: defaultOrgId },
-    { code: "C-108", name: "سوپرمارکت بهار", phone: "09124445501", address: "تهران، یوسف‌آباد، خیابان اسدآبادی", zone: "تهران - ولیعصر", latitude: "35.7341", longitude: "51.4045", creditLimit: 90000000, balance: 28000000, organizationId: defaultOrgId },
+    { code: "C-101", name: "سوپرمارکت شباهنگ", phone: "09121847392", address: "تهران، خیابان ولیعصر، نبش توانیر", zone: "تهران - ولیعصر", latitude: "35.7448", longitude: "51.4096", creditLimit: 150000000, balance: 42000000, organizationId: defaultOrgId, createdAt: daysAgo(3, 5) },
+    { code: "C-102", name: "هایپر مارکت پدیده", phone: "09122368514", address: "تهران، تهرانپارس، فلکه سوم", zone: "تهران - تهرانپارس", latitude: "35.7412", longitude: "51.5318", creditLimit: 250000000, balance: 95000000, organizationId: defaultOrgId, createdAt: daysAgo(8, 1) },
+    { code: "C-103", name: "فروشگاه رحیمی و پسران", phone: "09123957128", address: "تهران، بازار بزرگ، سرای امید", zone: "تهران - بازار بزرگ", latitude: "35.6762", longitude: "51.4214", creditLimit: 300000000, balance: 180000000, organizationId: defaultOrgId, createdAt: daysAgo(13, 9) },
+    { code: "C-104", name: "سوپرمارکت توس", phone: "09151192847", address: "مشهد، بلوار وکیل‌آباد، بین هفت‌تیر و هنرستان", zone: "مشهد - وکیل‌آباد", latitude: "36.3264", longitude: "59.5122", creditLimit: 120000000, balance: 35000000, organizationId: defaultOrgId, createdAt: daysAgo(18, 4) },
+    { code: "C-105", name: "پخش مواد غذایی خراسان", phone: "09151376082", address: "مشهد، بلوار احمدآباد، نبش بعثت", zone: "مشهد - احمدآباد", latitude: "36.2889", longitude: "59.5741", creditLimit: 200000000, balance: 110000000, organizationId: defaultOrgId, createdAt: daysAgo(23, 7) },
+    { code: "C-106", name: "هایپر استار قاسم‌آباد", phone: "09151048296", address: "مشهد، قاسم‌آباد، بلوار شاهد", zone: "مشهد - قاسم‌آباد", latitude: "36.3512", longitude: "59.4831", creditLimit: 180000000, balance: 64000000, organizationId: defaultOrgId, createdAt: daysAgo(28, 2) },
+    { code: "C-107", name: "فروشگاه زنجیره‌ای سپهر", phone: "09151264713", address: "مشهد، بلوار سجاد، نبش بهارستان", zone: "مشهد - وکیل‌آباد", latitude: "36.3185", longitude: "59.5419", creditLimit: 220000000, balance: 0, organizationId: defaultOrgId, createdAt: daysAgo(33, 11) },
+    { code: "C-108", name: "سوپرمارکت بهار", phone: "09124583906", address: "تهران، یوسف‌آباد، خیابان اسدآبادی", zone: "تهران - ولیعصر", latitude: "35.7341", longitude: "51.4045", creditLimit: 90000000, balance: 28000000, organizationId: defaultOrgId, createdAt: daysAgo(38, 6) },
   ];
 
   await db.insert(customersTable).values(pilotCustomers).onConflictDoNothing();
@@ -132,24 +140,110 @@ async function seed() {
     { code: "NG-042", name: "تخم مرغ شانسی بزرگ", category: "شانسی (تنوعی)", pack: "بسته 12 عددی", unitsPerPack: 12, price: 55000, costPrice: 41000, stock: 15, minStock: 10, image: "🎁", organizationId: defaultOrgId },
   ];
 
+  // نام‌های واقعی FMCG ایرانی به‌جای «مدل N» (PR-3j): هر دسته ۲۴ نام یکتا
+  // دارد و محصول تولیدیِ هر دسته، نام متفاوتی از استخر همان دسته می‌گیرد.
+  const fmcgNamePools: Record<string, string[]> = {
+    "نوشیدنی": [
+      "نوشابه زمزم لیمو ۳۰۰ میلی‌لیتر", "نوشابه کوکاکولا کلاسیک ۳۰۰ میلی‌لیتر", "نوشابه پپسی ۳۰۰ میلی‌لیتر",
+      "دوغ آبعلی گازدار ۱٫۵ لیتری", "دوغ کاله نعنایی ۱ لیتری", "آبمیوه سن‌ایچ پرتقال ۱ لیتری",
+      "آبمیوه تکدانه انبه ۲۰۰ میلی‌لیتر", "شربت سکنجبین بهارنارنج ۷۵۰ میلی‌لیتر", "عرق نعنا گلاب ۱ لیتری",
+      "نوشیدنی انرژی‌زا بلک برن ۲۵۰ میلی‌لیتر", "آب معدنی دماوند ۱٫۵ لیتری", "آب معدنی آکوافینا ۵۰۰ میلی‌لیتر",
+      "ماءالشعیر ایستک لیمویی ۳۳۰ میلی‌لیتر", "ماءالشعیر دلستر کلاسیک ۳۳۰ میلی‌لیتر", "شربت آلبالو سنتی ۷۵۰ میلی‌لیتر",
+      "آبمیوه آناناس سن‌ایچ ۱ لیتری", "دوغ سنتی گاومیش ۱ لیتری", "نوشابه فانتا پرتقالی ۳۰۰ میلی‌لیتر",
+      "اسموتی موز و شیر ۲۵۰ میلی‌لیتر", "چای سرد لیپتون لیمویی ۵۰۰ میلی‌لیتر", "قهوه سرد نسکافه ۲۵۰ میلی‌لیتر",
+      "آب طعم‌دار لیمو نعناع ۵۰۰ میلی‌لیتر", "شربت خاکشیر ۷۵۰ میلی‌لیتر", "عرق بیدمشک ۱ لیتری",
+    ],
+    "تنقلات": [
+      "چیپس مزمز سرکه نمکی ۱۰۰ گرمی", "چیپس مزمز کچاپ ۱۰۰ گرمی", "چیپس لئوناردو پنیر چدار ۹۰ گرمی",
+      "پفک نمکی چی‌توز ۸۰ گرمی", "پفک توپی چیتوز ۶۰ گرمی", "اسنک پنیری چیتوز ۷۰ گرمی",
+      "تخمه آفتابگردان گل‌محمدی ۲۰۰ گرمی", "تخمه کدو بوداده ۱۵۰ گرمی", "بادام زمینی بوداده نمکی ۱۵۰ گرمی",
+      "پسته اکبری شور ۲۰۰ گرمی", "نخودچی بوداده ۱۵۰ گرمی", "لواشک آلوچه ۱۰۰ گرمی",
+      "لواشک زردآلو ۱۰۰ گرمی", "ترشک آلو جنگلی ۱۲۰ گرمی", "ذرت بوداده کاراملی ۹۰ گرمی",
+      "ذرت بوداده پنیری ۹۰ گرمی", "چیپس خلالی ساده ۱۰۰ گرمی", "اسنک ذرت تنوری ۸۰ گرمی",
+      "بادام هندی بوداده ۱۵۰ گرمی", "فندق بوداده ۱۵۰ گرمی", "کشمش پلویی ۲۰۰ گرمی",
+      "انجیر خشک ۲۰۰ گرمی", "برگه زردآلو ۲۰۰ گرمی", "آلو بخارا ۲۰۰ گرمی",
+    ],
+    "لبنیات": [
+      "شیر پاستوریزه کاله ۱ لیتری", "شیر کاکائو کاله ۲۰۰ میلی‌لیتر", "شیر موز پاک ۲۰۰ میلی‌لیتر",
+      "ماست سون کم‌چرب ۹۰۰ گرمی", "ماست چکیده موسیر ۴۰۰ گرمی", "ماست یونانی کاله ۴۰۰ گرمی",
+      "پنیر لیقوان پگاه ۴۰۰ گرمی", "پنیر خامه‌ای ویلی ۲۰۰ گرمی", "کره حیوانی پگاه ۱۰۰ گرمی",
+      "خامه صبحانه کاله ۲۰۰ میلی‌لیتر", "دوغ محلی گاومیش ۱ لیتری", "شیر بادام کاله ۱ لیتری",
+      "شیر سویا سون ۱ لیتری", "پنیر پیتزا موزارلا ۴۰۰ گرمی", "کشک ساییده ۴۰۰ گرمی",
+      "ماست همزده نعنایی ۹۰۰ گرمی", "شیر پرچرب دامداران ۱ لیتری", "دوغ آبعلی بدون گاز ۱٫۵ لیتری",
+      "ماست میوه‌ای توت‌فرنگی ۴۰۰ گرمی", "پنیر فتا پگاه ۴۰۰ گرمی", "کره گیاهی مهگل ۲۵۰ گرمی",
+      "خامه شکلاتی ۲۰۰ میلی‌لیتر", "شیر عسلی ۳۹۰ گرمی", "ماست پروبیوتیک ۹۰۰ گرمی",
+    ],
+    "قهوه و دمنوش": [
+      "نسکافه کلاسیک ۳ در ۱ (۲۰ ساشه)", "نسکافه گلد ۱۰۰ گرمی", "کاپوچینو تورابیکا (۱۰ ساشه)",
+      "قهوه ترک محمد افندی ۲۵۰ گرمی", "قهوه اسپرسو ایلی ۲۵۰ گرمی", "قهوه فوری علی کافه (۲۴ ساشه)",
+      "هات‌چاکلت نسکوییک ۲۰۰ گرمی", "چای احمد ارل‌گری ۱۰۰ گرمی", "چای لاهیجان بهاره ۵۰۰ گرمی",
+      "چای سبز گلستان ۱۰۰ گرمی", "دمنوش بابونه نیوشا (۲۰ عددی)", "دمنوش گل‌گاوزبان (۲۰ عددی)",
+      "دمنوش نعنا فلفلی (۲۰ عددی)", "دمنوش به‌لیمو (۲۰ عددی)", "قهوه دمی کلمبیا ۲۵۰ گرمی",
+      "قهوه فرانسه لاوازا ۲۵۰ گرمی", "شیرقهوه آماده ۲۵۰ میلی‌لیتر", "موکا فوری (۱۰ ساشه)",
+      "چای کیسه‌ای لیپتون (۲۵ عددی)", "دمنوش زیرفون (۲۰ عددی)", "دمنوش آویشن (۲۰ عددی)",
+      "چای ترش هیبیسکوس ۱۰۰ گرمی", "قهوه سرد لاته ۲۵۰ میلی‌لیتر", "پودر کاکائو تلخ ۱۰۰ گرمی",
+    ],
+    "شوینده": [
+      "مایع ظرفشویی پریل لیمویی ۷۵۰ میلی‌لیتر", "مایع ظرفشویی ریکا ۱ لیتری", "مایع دستشویی سیف ۵۰۰ میلی‌لیتر",
+      "شامپو بدن صحت ۴۰۰ میلی‌لیتر", "شامپو گلرنگ ۴۰۰ میلی‌لیتر", "مایع لباسشویی پرسیل ۱٫۵ لیتری",
+      "پودر لباسشویی تست ۵۰۰ گرمی", "نرم‌کننده لباس لنور ۱ لیتری", "شیشه‌شوی سیف ۵۰۰ میلی‌لیتر",
+      "سفیدکننده دامستوس ۷۵۰ میلی‌لیتر", "مایع ضدعفونی‌کننده سطوح ۱ لیتری", "صابون مایع داو ۲۵۰ میلی‌لیتر",
+      "خمیردندان کرست ۱۰۰ میلی‌لیتر", "خمیردندان سنسوداین ۱۰۰ میلی‌لیتر", "دهان‌شویه لیسترین ۲۵۰ میلی‌لیتر",
+      "دستمال مرطوب نیوآ (۶۰ عددی)", "اسپری چندمنظوره مستر ماسل ۵۰۰ میلی‌لیتر", "قرص ماشین ظرفشویی فینیش (۲۰ عددی)",
+      "پودر ماشین ظرفشویی ۱ کیلویی", "مایع ظرفشویی تاژ ۷۵۰ میلی‌لیتر", "شامپو بچه فیروز ۲۰۰ میلی‌لیتر",
+      "ژل اصلاح ژیلت ۲۰۰ میلی‌لیتر", "اسپری خوشبوکننده هوا ۳۰۰ میلی‌لیتر", "برس و اسکاچ آشپزخانه",
+    ],
+    "کنسرو و سس": [
+      "سس کچاپ هاینز ۵۷۰ گرمی", "سس مایونز مهرام ۴۸۰ گرمی", "سس خردل فرانسوی ۳۰۰ گرمی",
+      "سس فلفل تند تاباسکو ۶۰ میلی‌لیتر", "سس سویا کیکومان ۲۵۰ میلی‌لیتر", "رب گوجه‌فرنگی چین‌چین ۸۰۰ گرمی",
+      "کنسرو تن ماهی شیلتون ۱۸۰ گرمی", "کنسرو لوبیا چیتی یک‌ویک ۴۰۰ گرمی", "کنسرو نخودفرنگی ۴۰۰ گرمی",
+      "کنسرو ذرت شیرین ۴۰۰ گرمی", "ترشی مخلوط مهرام ۶۵۰ گرمی", "خیارشور یک‌ویک ۶۵۰ گرمی",
+      "زیتون شور بی‌هسته ۴۰۰ گرمی", "سس باربیکیو ۳۰۰ گرمی", "سس هزارجزیره ۴۵۰ گرمی",
+      "سس سیر و کره ۳۰۰ گرمی", "مربای آلبالو ۴۰۰ گرمی", "مربای بهارنارنج ۴۰۰ گرمی",
+      "عسل طبیعی کوهی ۵۰۰ گرمی", "سس پستو ۱۸۰ گرمی", "کنسرو قارچ ۴۰۰ گرمی",
+      "کنسرو گوجه‌فرنگی ۴۰۰ گرمی", "سس سالسا ۳۰۰ گرمی", "ترشی سیر ۶۵۰ گرمی",
+    ],
+    "بیسکویت و کیک": [
+      "بیسکویت ساقه طلایی (۴ عددی)", "بیسکویت مادر ۳۵۰ گرمی", "بیسکویت لیدی فینگر ۲۰۰ گرمی",
+      "ویفر کاکائویی های‌بی ۱۲۰ گرمی", "ویفر وانیلی ۱۲۰ گرمی", "کیک یزدی شیرین‌عسل (۶ عددی)",
+      "کیک شکلاتی تی‌تاپ ۶۰ گرمی", "کلوچه فومن شکری ۴۰۰ گرمی", "کلوچه خرمایی ۴۰۰ گرمی",
+      "نان خامه‌ای (۴ عددی)", "بیسکویت دایجستیو ۲۵۰ گرمی", "بیسکویت اورئو ۱۳۷ گرمی",
+      "کراکر نمکی ۲۰۰ گرمی", "بیسکویت سبوس‌دار ۲۵۰ گرمی", "کیک اسفنجی وانیلی ۳۰۰ گرمی",
+      "رولت خامه‌ای ۲۰۰ گرمی", "بیسکویت کرم‌دار توت‌فرنگی ۱۲۰ گرمی", "ویفر فندقی ۱۲۰ گرمی",
+      "کیک موزی ۳۰۰ گرمی", "بیسکویت زنجبیلی ۲۰۰ گرمی", "شیرینی دانمارکی (۴ عددی)",
+      "نان تست سبوس‌دار ۵۰۰ گرمی", "کیک لیمویی ۳۰۰ گرمی", "بیسکویت شکلاتی چیپسی ۱۵۰ گرمی",
+    ],
+    "آدامس و آبنبات": [
+      "آدامس تریدنت نعنایی (۱۴ عددی)", "آدامس اکشن اکالیپتوس (۱۰ عددی)", "آدامس ریلکس (۱۰ عددی)",
+      "آبنبات نعنایی هالز (۱۰ عددی)", "آبنبات لیمویی ۱۰۰ گرمی", "آبنبات ترش آلوچه ۱۰۰ گرمی",
+      "نبات زعفرانی ۲۰۰ گرمی", "پولکی زعفرانی ۱۵۰ گرمی", "سوهان عسلی قم ۲۵۰ گرمی",
+      "گز آردی اصفهان ۲۵۰ گرمی", "سوهان عسلی ۲۰۰ گرمی", "آبنبات چوبی میوه‌ای (۱۰ عددی)",
+      "تافی کره‌ای ۱۵۰ گرمی", "تافی شکلاتی ۱۵۰ گرمی", "آدامس بادکنکی (۵ عددی)",
+      "آبنبات عسل و لیمو ۱۰۰ گرمی", "قرص نعناع قوی (۱۲ عددی)", "آبنبات زعفرانی ۱۰۰ گرمی",
+      "نبات شاخه‌ای ۲۰۰ گرمی", "آبنبات اکالیپتوس ۱۰۰ گرمی", "آدامس بدون قند دارچینی (۱۴ عددی)",
+      "تافی کاراملی ۱۵۰ گرمی", "آبنبات انار ۱۰۰ گرمی", "پولکی هل‌دار ۱۵۰ گرمی",
+    ],
+  };
+
   const fmcgCategories = [
-    { category: "نوشیدنی", prefix: "آبمیوه و نوشیدنی", unitsPerPack: 24, basePrice: 28000, image: "🧃" },
-    { category: "تنقلات", prefix: "چیپس و اسنک", unitsPerPack: 20, basePrice: 32000, image: "🥨" },
-    { category: "لبنیات", prefix: "شیر و ماست طعم‌دار", unitsPerPack: 12, basePrice: 42000, image: "🥛" },
-    { category: "قهوه و دمنوش", prefix: "نسکافه و کاپوچینو", unitsPerPack: 30, basePrice: 48000, image: "☕" },
-    { category: "شوینده", prefix: "مایع ظرفشویی و شوینده", unitsPerPack: 12, basePrice: 65000, image: "🧴" },
-    { category: "کنسرو و سس", prefix: "سس و چاشنی", unitsPerPack: 24, basePrice: 52000, image: "🥫" },
-    { category: "بیسکویت و کیک", prefix: "بیسکویت و ویفر", unitsPerPack: 24, basePrice: 26000, image: "🍪" },
-    { category: "آدامس و آبنبات", prefix: "آدامس بدون قند", unitsPerPack: 30, basePrice: 34000, image: "🍬" },
+    { category: "نوشیدنی", unitsPerPack: 24, basePrice: 28000, image: "🧃" },
+    { category: "تنقلات", unitsPerPack: 20, basePrice: 32000, image: "🥨" },
+    { category: "لبنیات", unitsPerPack: 12, basePrice: 42000, image: "🥛" },
+    { category: "قهوه و دمنوش", unitsPerPack: 30, basePrice: 48000, image: "☕" },
+    { category: "شوینده", unitsPerPack: 12, basePrice: 65000, image: "🧴" },
+    { category: "کنسرو و سس", unitsPerPack: 24, basePrice: 52000, image: "🥫" },
+    { category: "بیسکویت و کیک", unitsPerPack: 24, basePrice: 26000, image: "🍪" },
+    { category: "آدامس و آبنبات", unitsPerPack: 30, basePrice: 34000, image: "🍬" },
   ];
 
   const generatedProducts = Array.from({ length: 200 - baseProducts.length }, (_, idx) => {
     const seq = idx + 1;
     const cat = fmcgCategories[idx % fmcgCategories.length]!;
+    const withinCat = Math.floor(idx / fmcgCategories.length);
     const price = cat.basePrice + (seq % 10) * 2500;
     return {
       code: `FMCG-${String(seq).padStart(3, "0")}`,
-      name: `${cat.prefix} مدل ${seq}`,
+      name: fmcgNamePools[cat.category]![withinCat] ?? `${cat.category} ${withinCat + 1}`,
       category: cat.category,
       pack: `بسته ${cat.unitsPerPack} عددی`,
       unitsPerPack: cat.unitsPerPack,
@@ -159,23 +253,31 @@ async function seed() {
       minStock: 15,
       image: cat.image,
       organizationId: defaultOrgId,
+      createdAt: daysAgo((seq % 28) + 1, (seq * 7) % 12),
     };
   });
 
+  const allProducts = [
+    ...baseProducts.map((p, i) => ({ ...p, createdAt: daysAgo(25 - i, (i * 3) % 9) })),
+    ...generatedProducts,
+  ];
+
   await db
     .insert(productsTable)
-    .values([...baseProducts, ...generatedProducts])
+    .values(allProducts)
     .onConflictDoNothing();
 
   // ۴. ویزیت‌های GPS فعال و سوابق دفتر کل اعتبار مشتریان (وصولی‌ها و چک‌های سررسیدشده)
   if (seededUsers.length > 0 && seededCustomers.length > 0) {
-    const now = new Date();
     const threeDaysAgo = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000);
     const twoDaysAgo = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000);
     const nextWeek = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
 
     const visitValues = seededCustomers.slice(0, 6).map((cust, idx) => {
       const rep = seededUsers[idx % seededUsers.length]!;
+      // ورود در روزهای گذشته با ساعت‌های متفاوت (PR-3j) — نه یک now یکسان.
+      const checkIn = new Date(now.getTime() - (idx * 31 + 5) * 3_600_000 - idx * 17 * 60_000);
+      const checkOut = idx % 2 === 0 ? new Date(checkIn.getTime() + (40 + idx * 7) * 60_000) : null;
       return {
         code: `VIS-PILOT-${String(idx + 1).padStart(3, "0")}`,
         organizationId: defaultOrgId,
@@ -183,13 +285,14 @@ async function seed() {
         customerName: cust.name,
         userId: rep.id,
         repName: rep.name,
-        checkIn: now,
-        checkOut: idx % 2 === 0 ? now : null,
+        checkIn,
+        checkOut,
         latitude: cust.latitude,
         longitude: cust.longitude,
         status: idx % 2 === 0 ? "COMPLETED" : "IN_PROGRESS",
         result: idx % 2 === 0 ? "ORDERED" : null,
         notes: "ویزیت دوره‌ای پایلوت مسیر فعال",
+        createdAt: checkIn,
       };
     });
 
@@ -268,9 +371,10 @@ async function seed() {
       password: hash,
       name: "نماینده سازمان دوم",
       role: "مدیر فروش / نماینده",
-      phone: "09150000001",
+      phone: "09150382914",
       assignedZone: "مشهد - نمونه",
       organizationId: secondOrgId,
+      createdAt: daysAgo(9, 4),
     })
     .onConflictDoNothing();
 
@@ -294,8 +398,8 @@ async function seed() {
     await db
       .insert(customersTable)
       .values([
-        { code: "C-201", name: "سوپرمارکت نمونه یک", phone: "09150000011", address: "مشهد، بلوار نمونه", zone: "مشهد - نمونه", latitude: "36.3000", longitude: "59.6000", creditLimit: 50000000, balance: 0, organizationId: secondOrgId },
-        { code: "C-202", name: "فروشگاه نمونه دو", phone: "09150000012", address: "مشهد، بلوار نمونه ۲", zone: "مشهد - نمونه", latitude: "36.3100", longitude: "59.6100", creditLimit: 80000000, balance: 10000000, organizationId: secondOrgId },
+        { code: "C-201", name: "سوپرمارکت نمونه یک", phone: "09150471628", address: "مشهد، بلوار نمونه", zone: "مشهد - نمونه", latitude: "36.3000", longitude: "59.6000", creditLimit: 50000000, balance: 0, organizationId: secondOrgId, createdAt: daysAgo(6, 3) },
+        { code: "C-202", name: "فروشگاه نمونه دو", phone: "09150719345", address: "مشهد، بلوار نمونه ۲", zone: "مشهد - نمونه", latitude: "36.3100", longitude: "59.6100", creditLimit: 80000000, balance: 10000000, organizationId: secondOrgId, createdAt: daysAgo(4, 8) },
       ])
       .onConflictDoNothing();
 
@@ -321,7 +425,6 @@ async function seed() {
     if (secondCustomers.length > 0 && secondProducts.length > 0) {
       const cust = secondCustomers[0]!;
       const prod = secondProducts[0]!;
-      const now = new Date();
 
       await db
         .insert(visitsTable)
@@ -376,6 +479,69 @@ async function seed() {
           notes: "تسویه نقدی نمایشی سازمان دوم",
         })
         .onConflictDoNothing();
+    }
+  }
+
+  // ۶. اهداف نمایشی ماه جاری برای سازمان پیش‌فرض (PR-3d) — بدون آن‌ها
+  // صفحه اهداف خالی است. دوره نسبت به روز اجرا ساخته می‌شود تا همیشه
+  // در جریان باشد. تکراری‌بودن با (title, userId) کنترل می‌شود و کد
+  // دترمینستیک TAR-XXXX مثل مسیر API ساخته می‌شود.
+  if (seededUsers.length > 0) {
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+    const byUsername = new Map(seededUsers.map((u) => [u.username, u]));
+    const demoTargets = [
+      { title: "هدف فروش ماه جاری", username: "حسام", targetType: "AMOUNT", targetAmount: 150_000_000, targetQuantity: 0 },
+      { title: "هدف فروش ماه جاری", username: "امیرمحمد", targetType: "AMOUNT", targetAmount: 200_000_000, targetQuantity: 0 },
+      { title: "هدف فروش تعدادی ماه جاری", username: "سارا", targetType: "QUANTITY", targetAmount: 0, targetQuantity: 120 },
+    ];
+    for (const t of demoTargets) {
+      const rep = byUsername.get(t.username);
+      if (!rep) continue;
+      const existing = await db
+        .select({ id: targetsTable.id, code: targetsTable.code })
+        .from(targetsTable)
+        .where(
+          and(
+            eq(targetsTable.title, t.title),
+            eq(targetsTable.userId, rep.id),
+            eq(targetsTable.organizationId, defaultOrgId),
+          ),
+        );
+      if (existing.length > 0) {
+        // ترمیم کد موقت به‌جامانده از اجرای ناتمام قبلی.
+        const stale = existing.find((row) => row.code.startsWith("TAR-SEED-"));
+        if (stale) {
+          await db
+            .update(targetsTable)
+            .set({ code: `TAR-${String(stale.id).padStart(4, "0")}` })
+            .where(eq(targetsTable.id, stale.id));
+        }
+        continue;
+      }
+      const [created] = await db
+        .insert(targetsTable)
+        .values({
+          code: `TAR-SEED-${rep.id}-${Date.now()}`,
+          organizationId: defaultOrgId,
+          userId: rep.id,
+          repName: rep.name,
+          title: t.title,
+          targetType: t.targetType,
+          targetAmount: t.targetAmount,
+          targetQuantity: t.targetQuantity,
+          achievedAmount: 0,
+          achievedQuantity: 0,
+          startDate: monthStart,
+          endDate: monthEnd,
+          status: "IN_PROGRESS",
+          createdAt: daysAgo(2, 5),
+        })
+        .returning();
+      await db
+        .update(targetsTable)
+        .set({ code: `TAR-${String(created!.id).padStart(4, "0")}` })
+        .where(eq(targetsTable.id, created!.id));
     }
   }
 

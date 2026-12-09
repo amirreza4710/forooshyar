@@ -1,6 +1,8 @@
 import { CurrencyInput } from "@/components/CurrencyInput";
 import { CustomerCreditWarning } from "@/components/CustomerCreditWarning";
+import { Money } from "@/components/Money";
 import { parseRial } from "@/lib/currency";
+import { categoryStyle } from "@/lib/category-style";
 import { readVisitId, linkedVisitId } from "@/lib/visit-order";
 import { useState, useMemo, useEffect } from "react";
 import { useLocation, useSearch } from "wouter";
@@ -56,11 +58,13 @@ const isRealImage = (v?: string) =>
 function ProductThumb({
   image,
   name,
+  category,
   className = "w-full h-24 sm:h-28",
   iconSize = "text-3xl sm:text-4xl",
 }: {
   image?: string;
   name: string;
+  category?: string;
   className?: string;
   iconSize?: string;
 }) {
@@ -71,10 +75,13 @@ function ProductThumb({
       </div>
     );
   }
+  // کاشی رنگی دسته تا کارت‌ها یک‌شکل نباشند (PR-3k).
+  const style = categoryStyle(category);
+  const glyph = image && image !== "📦" ? image : style.emoji;
   return (
-    <div className={`overflow-hidden bg-muted/30 rounded-lg flex items-center justify-center ${className}`}>
+    <div className={`overflow-hidden rounded-lg flex items-center justify-center ${style.tile} ${className}`}>
       <span className={`${iconSize} select-none`} role="img" aria-label={name}>
-        {image || "📦"}
+        {glyph}
       </span>
     </div>
   );
@@ -334,7 +341,7 @@ export default function NewOrderPage() {
   const CartPanel = (
     <div className="flex flex-col h-full bg-card">
       {visitRequested && <div className="p-3 text-sm border-b">{visit.isLoading ? "در حال بررسی ویزیت..." : connectedVisit ? `متصل به ویزیت ${visit.data?.code}` : <p role="alert">ویزیت نامعتبر، بسته، دارای سفارش یا متعلق به مشتری دیگری است. {visit.isError && <button onClick={() => visit.refetch()}>تلاش مجدد</button>}</p>}</div>}
-      {selectedCustomer && <div className="p-3 text-xs space-y-1 border-b"><p>سقف اعتبار: {selectedCustomer.creditLimit === undefined ? "دریافت نشده" : `${n(selectedCustomer.creditLimit)} ریال`}</p><p>مانده بدهی: {selectedCustomer.balance === undefined ? "دریافت نشده" : `${n(selectedCustomer.balance)} ریال`}</p><p>پذیرش نهایی اعتبار توسط سرور انجام می‌شود.</p></div>}
+      {selectedCustomer && <div className="p-3 text-xs space-y-1 border-b"><p>سقف اعتبار: {selectedCustomer.creditLimit === undefined ? "دریافت نشده" : <Money value={selectedCustomer.creditLimit} />}</p><p>مانده بدهی: {selectedCustomer.balance === undefined ? "دریافت نشده" : <Money value={selectedCustomer.balance} />}</p><p>پذیرش نهایی اعتبار توسط سرور انجام می‌شود.</p></div>}
       {invalidCustomers && <p role="alert" className="p-3 text-destructive">دریافت مشتریان ناموفق بود. <button onClick={() => retryCustomers()}>تلاش مجدد</button></p>}
       {/* Customer Selection Section */}
       <div className="p-3.5 border-b border-border bg-muted/20">
@@ -418,7 +425,11 @@ export default function NewOrderPage() {
 
             {customerDropdownOpen && (
               <div className="absolute top-full right-0 left-0 mt-1 z-30 bg-card border border-card-border rounded-xl shadow-xl max-h-56 overflow-y-auto p-1.5 space-y-1">
-                {filteredCustomers.length === 0 ? (
+                {customersLoading ? (
+                  <div className="p-3 text-center text-xs text-muted-foreground" role="status">
+                    در حال بارگذاری مشتریان...
+                  </div>
+                ) : filteredCustomers.length === 0 ? (
                   <div className="p-3 text-center text-xs text-muted-foreground">
                     مشتری یافت نشد.
                     <button
@@ -515,7 +526,7 @@ export default function NewOrderPage() {
                       {item.productName}
                     </div>
                     <div className="text-xs text-muted-foreground mt-0.5">
-                      {n(item.price)} ریال
+                      <Money value={item.price} />
                     </div>
                   </div>
                   <button
@@ -549,10 +560,7 @@ export default function NewOrderPage() {
                     </button>
                   </div>
                   <div className="text-xs font-bold text-foreground">
-                    {n(item.isBonus ? 0 : item.price * item.qty)}{" "}
-                    <span className="font-normal text-[10px] text-muted-foreground">
-                      ریال
-                    </span>
+                    <Money value={item.isBonus ? 0 : item.price * item.qty} />
                   </div>
                 </div>
               </li>
@@ -576,8 +584,7 @@ export default function NewOrderPage() {
           <div className="flex justify-between text-sm font-bold text-foreground pt-1 border-t border-border/40">
             <span>مبلغ کل سفارش:</span>
             <span className="text-primary text-base">
-              {n(total)}{" "}
-              <span className="text-xs font-normal text-muted-foreground">ریال</span>
+              <Money value={total} />
             </span>
           </div>
         </div>
@@ -585,7 +592,9 @@ export default function NewOrderPage() {
         <button
           onClick={submitOrder}
           disabled={invalidDiscount || invalidProducts || invalidCustomers || productsLoading || customersLoading || createOrder.isPending || cart.length === 0 || !customerId || (visitRequested && !connectedVisit)}
-          className="w-full py-3 rounded-xl bg-primary text-white font-semibold text-sm hover:opacity-90 active:scale-[0.99] transition disabled:opacity-50 shadow-sm flex items-center justify-center gap-2"
+          className={`w-full py-3 rounded-xl font-semibold text-sm active:scale-[0.99] transition flex items-center justify-center gap-2 ${invalidDiscount || invalidProducts || invalidCustomers || productsLoading || customersLoading || createOrder.isPending || cart.length === 0 || !customerId || (visitRequested && !connectedVisit)
+            ? "bg-muted text-muted-foreground cursor-not-allowed shadow-none"
+            : "bg-primary text-white hover:opacity-90 shadow-sm"}`}
         >
           {createOrder.isPending ? (
             <span>در حال ثبت سفارش...</span>
@@ -665,9 +674,13 @@ export default function NewOrderPage() {
           </div>
         )}
 
-        {/* Product Grid */}
+        {/* Product Grid — حالت خالی فقط پس از پایان بارگذاری نشان داده می‌شود (PR-3f) */}
         <div className="flex-1 overflow-y-auto p-3 sm:p-4 bg-muted/10">
-          {filteredProducts.length === 0 ? (
+          {productsLoading ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3" role="status" aria-label="در حال بارگذاری کاتالوگ">
+              {Array.from({ length: 10 }).map((_, i) => <div key={i} className="animate-pulse bg-muted/50 rounded-2xl h-48" />)}
+            </div>
+          ) : filteredProducts.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 text-muted-foreground gap-3">
               <Package size={44} className="opacity-20" />
               <span className="text-sm">محصولی یافت نشد</span>
@@ -699,7 +712,7 @@ export default function NewOrderPage() {
 
                     <div>
                       {/* Product Image / Thumb */}
-                      <ProductThumb image={p.image ?? undefined} name={p.name} />
+                      <ProductThumb image={p.image ?? undefined} name={p.name} category={p.category} />
 
                       {/* Product Name */}
                       <h3
@@ -719,10 +732,7 @@ export default function NewOrderPage() {
                     <div className="mt-3 pt-2 border-t border-border/50">
                       <div className="flex items-baseline justify-between mb-2">
                         <span className="text-xs font-bold text-primary">
-                          {n(p.price)}
-                          <span className="text-[10px] font-normal text-muted-foreground mr-0.5">
-                            {" "}ریال
-                          </span>
+                          <Money value={p.price} />
                         </span>
                         {outOfStock ? (
                           <span className="text-[10px] font-medium text-destructive bg-destructive/10 px-1.5 py-0.5 rounded">
@@ -917,7 +927,7 @@ export default function NewOrderPage() {
               <div className="flex justify-between border-t border-border/40 pt-1.5">
                 <span className="text-muted-foreground">مبلغ کل سفارش:</span>
                 <span className="font-bold text-sm text-foreground">
-                  {n(completedOrder.total)} ریال
+                  <Money value={completedOrder.total} />
                 </span>
               </div>
             </div>

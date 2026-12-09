@@ -188,6 +188,11 @@
   body { @apply font-sans antialiased bg-background text-foreground; }
 }
 
+/* PR-3 (a): گارد رگرسیون خط‌خوردگی مبلغ‌ها — هیچ مبلغی نباید خط‌خورده رندر شود.
+   مبلغ‌ها فقط از کامپوننت Money می‌گذرند و این قانون هر text-decoration
+   ارث‌برده یا سرگردان روی آن‌ها را خنثی می‌کند. */
+[data-money], [data-money] * { text-decoration-line: none !important; }
+
 @layer utilities {
   /* Hide scrollbar but keep scrollable */
   .scrollbar-none { scrollbar-width: none; -ms-overflow-style: none; }
