@@ -2,6 +2,7 @@ import { Router, type Request } from "express";
 import { db, targetsTable, usersTable, ordersTable } from "@workspace/db";
 import { eq, and, isNull, desc, gte, lte, ne } from "drizzle-orm";
 import { requireAuth, requireRole, type JwtPayload } from "../lib/auth";
+import { requireOrg, orgEq, type OrgRequest } from "../lib/org-scope";
 import {
   CreateTargetBody,
   UpdateTargetBody,
@@ -16,7 +17,7 @@ const router = Router();
 
 const ADMIN_ROLES = TARGET_MANAGER_ROLES;
 
-async function calculateMetricsForTarget(t: typeof targetsTable.$inferSelect) {
+async function calculateMetricsForTarget(t: typeof targetsTable.$inferSelect, orgId?: number) {
   const orders = await db
     .select()
     .from(ordersTable)
@@ -27,6 +28,7 @@ async function calculateMetricsForTarget(t: typeof targetsTable.$inferSelect) {
         lte(ordersTable.createdAt, t.endDate),
         isNull(ordersTable.deletedAt),
         ne(ordersTable.status, "لغو شده"),
+        ...(orgId !== undefined ? [orgEq(ordersTable, orgId)] : []),
       ),
     );
 
@@ -118,12 +120,13 @@ function serializeTarget(
 }
 
 // ─── GET /targets (List visitor sales targets) ───
-router.get("/targets", requireAuth, async (req, res): Promise<void> => {
+router.get("/targets", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const queryParsed = ListTargetsQueryParams.safeParse(req.query);
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
   const isManager = canManageTargets(user.role);
 
-  const conditions = [isNull(targetsTable.deletedAt)];
+  const conditions = [isNull(targetsTable.deletedAt), orgEq(targetsTable, orgId)];
 
   if (!isManager) {
     // ویزیتورها فقط تارگت‌های خودشان را می‌بینند
@@ -144,7 +147,7 @@ router.get("/targets", requireAuth, async (req, res): Promise<void> => {
 
   let serializedList = await Promise.all(
     targets.map(async (t) => {
-      const metrics = await calculateMetricsForTarget(t);
+      const metrics = await calculateMetricsForTarget(t, orgId);
       return serializeTarget(t, metrics);
     }),
   );
@@ -157,11 +160,12 @@ router.get("/targets", requireAuth, async (req, res): Promise<void> => {
 });
 
 // ─── GET /targets/stats/summary (Overall targets achievement metrics) ───
-router.get("/targets/stats/summary", requireAuth, async (req, res): Promise<void> => {
+router.get("/targets/stats/summary", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
   const isManager = canManageTargets(user.role);
 
-  const conditions = [isNull(targetsTable.deletedAt)];
+  const conditions = [isNull(targetsTable.deletedAt), orgEq(targetsTable, orgId)];
   if (!isManager) {
     conditions.push(eq(targetsTable.userId, user.id));
   }
@@ -177,7 +181,7 @@ router.get("/targets/stats/summary", requireAuth, async (req, res): Promise<void
   let achievedTargets = 0;
 
   for (const t of targets) {
-    const metrics = await calculateMetricsForTarget(t);
+    const metrics = await calculateMetricsForTarget(t, orgId);
     totalTargetAmount += t.targetAmount || 0;
     totalAchievedAmount += metrics.achievedAmount || 0;
 
@@ -207,6 +211,7 @@ router.get("/targets/stats/summary", requireAuth, async (req, res): Promise<void
 router.post(
   "/targets",
   requireAuth,
+  requireOrg,
   requireRole(...ADMIN_ROLES),
   async (req, res): Promise<void> => {
     const parsed = CreateTargetBody.safeParse(req.body);
@@ -216,14 +221,15 @@ router.post(
     }
 
     const admin = (req as Request & { user: JwtPayload }).user;
+    const orgId = (req as OrgRequest).orgId;
     const { userId, title, targetType, targetAmount, targetQuantity, startDate, endDate, notes } =
       parsed.data;
 
-    // اعتبارسنجی کاربر/ویزیتور
+    // اعتبارسنجی کاربر/ویزیتور — ویزیتور باید عضو همین سازمان باشد
     const [salesRep] = await db
       .select()
       .from(usersTable)
-      .where(and(eq(usersTable.id, userId), isNull(usersTable.deletedAt)));
+      .where(and(eq(usersTable.id, userId), isNull(usersTable.deletedAt), orgEq(usersTable, orgId)));
 
     if (!salesRep) {
       res.status(404).json({ error: "کاربر / ویزیتور مورد نظر یافت نشد" });
@@ -243,6 +249,7 @@ router.post(
       .insert(targetsTable)
       .values({
         code: tempCode,
+        organizationId: orgId,
         userId,
         repName: salesRep.name,
         title,
@@ -263,7 +270,7 @@ router.post(
     const [target] = await db
       .update(targetsTable)
       .set({ code: formattedCode })
-      .where(eq(targetsTable.id, created.id))
+      .where(and(eq(targetsTable.id, created.id), orgEq(targetsTable, orgId)))
       .returning();
 
     await logAudit(db, {
@@ -275,13 +282,13 @@ router.post(
       details: `تارگت ${target.title} برای ویزیتور ${salesRep.name} با مبلغ ${target.targetAmount} ریال`,
     });
 
-    const metrics = await calculateMetricsForTarget(target);
+    const metrics = await calculateMetricsForTarget(target, orgId);
     res.status(201).json(serializeTarget(target, metrics));
   },
 );
 
 // ─── GET /targets/:id (Target detail) ───
-router.get("/targets/:id", requireAuth, async (req, res): Promise<void> => {
+router.get("/targets/:id", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const paramParsed = GetTargetParams.safeParse(req.params);
   if (!paramParsed.success) {
     res.status(400).json({ error: paramParsed.error.message });
@@ -289,12 +296,13 @@ router.get("/targets/:id", requireAuth, async (req, res): Promise<void> => {
   }
 
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
   const isManager = canManageTargets(user.role);
 
   const [target] = await db
     .select()
     .from(targetsTable)
-    .where(and(eq(targetsTable.id, paramParsed.data.id), isNull(targetsTable.deletedAt)));
+    .where(and(eq(targetsTable.id, paramParsed.data.id), isNull(targetsTable.deletedAt), orgEq(targetsTable, orgId)));
 
   if (!target) {
     res.status(404).json({ error: "تارگت مورد نظر یافت نشد" });
@@ -306,7 +314,7 @@ router.get("/targets/:id", requireAuth, async (req, res): Promise<void> => {
     return;
   }
 
-  const metrics = await calculateMetricsForTarget(target);
+  const metrics = await calculateMetricsForTarget(target, orgId);
   res.json(serializeTarget(target, metrics));
 });
 
@@ -314,6 +322,7 @@ router.get("/targets/:id", requireAuth, async (req, res): Promise<void> => {
 router.patch(
   "/targets/:id",
   requireAuth,
+  requireOrg,
   requireRole(...ADMIN_ROLES),
   async (req, res): Promise<void> => {
     const paramParsed = UpdateTargetParams.safeParse(req.params);
@@ -329,12 +338,13 @@ router.patch(
     }
 
     const admin = (req as Request & { user: JwtPayload }).user;
+    const orgId = (req as OrgRequest).orgId;
     const targetId = paramParsed.data.id;
 
     const [existing] = await db
       .select()
       .from(targetsTable)
-      .where(and(eq(targetsTable.id, targetId), isNull(targetsTable.deletedAt)));
+      .where(and(eq(targetsTable.id, targetId), isNull(targetsTable.deletedAt), orgEq(targetsTable, orgId)));
 
     if (!existing) {
       res.status(404).json({ error: "تارگت مورد نظر یافت نشد" });
@@ -363,7 +373,7 @@ router.patch(
     const [updated] = await db
       .update(targetsTable)
       .set(updates)
-      .where(eq(targetsTable.id, targetId))
+      .where(and(eq(targetsTable.id, targetId), orgEq(targetsTable, orgId)))
       .returning();
 
     await logAudit(db, {
@@ -375,7 +385,7 @@ router.patch(
       details: `ویرایش تارگت ${updated.title}`,
     });
 
-    const metrics = await calculateMetricsForTarget(updated);
+    const metrics = await calculateMetricsForTarget(updated, orgId);
     res.json(serializeTarget(updated, metrics));
   },
 );
@@ -384,6 +394,7 @@ router.patch(
 router.delete(
   "/targets/:id",
   requireAuth,
+  requireOrg,
   requireRole(...ADMIN_ROLES),
   async (req, res): Promise<void> => {
     const paramParsed = UpdateTargetParams.safeParse(req.params);
@@ -393,12 +404,13 @@ router.delete(
     }
 
     const admin = (req as Request & { user: JwtPayload }).user;
+    const orgId = (req as OrgRequest).orgId;
     const targetId = paramParsed.data.id;
 
     const [existing] = await db
       .select()
       .from(targetsTable)
-      .where(and(eq(targetsTable.id, targetId), isNull(targetsTable.deletedAt)));
+      .where(and(eq(targetsTable.id, targetId), isNull(targetsTable.deletedAt), orgEq(targetsTable, orgId)));
 
     if (!existing) {
       res.status(404).json({ error: "تارگت مورد نظر یافت نشد" });
@@ -408,7 +420,7 @@ router.delete(
     await db
       .update(targetsTable)
       .set({ deletedAt: new Date() })
-      .where(eq(targetsTable.id, targetId));
+      .where(and(eq(targetsTable.id, targetId), orgEq(targetsTable, orgId)));
 
     await logAudit(db, {
       userId: admin.id,

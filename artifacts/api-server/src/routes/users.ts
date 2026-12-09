@@ -1,8 +1,10 @@
 import { Router, type Request } from "express";
 import bcrypt from "bcryptjs";
-import { db, usersTable, refreshTokensTable } from "@workspace/db";
-import { eq, and, isNull } from "drizzle-orm";
+import { db, usersTable, refreshTokensTable, userOrganizationsTable } from "@workspace/db";
+import { eq, and, isNull, inArray } from "drizzle-orm";
 import { requireAuth, requireRole, type JwtPayload } from "../lib/auth";
+import { requireOrg, type OrgRequest } from "../lib/org-scope";
+import { addApprovedMembership, defaultMembershipRole, userInOrg } from "../lib/organizations";
 import { CreateUserBody, UpdateUserBody, UpdateUserParams, DeleteUserParams, PasswordSchema } from "@workspace/api-zod";
 import { logAudit } from "../lib/audit";
 import { ADMIN_ROLES, getRoleLevel, normalizeRole } from "../lib/ledger";
@@ -28,16 +30,33 @@ function serializeUser(u: typeof usersTable.$inferSelect) {
     phone: u.phone ?? undefined,
     role: u.role,
     assignedZone: u.assignedZone ?? null,
+    organizationId: u.organizationId ?? null,
     createdAt: u.createdAt.toISOString(),
   };
 }
 
-router.get("/users", requireAuth, async (req, res): Promise<void> => {
-  const users = await db.select().from(usersTable).where(isNull(usersTable.deletedAt));
+// اعضای سازمان فعال: کاربرانی که عضویت تاییدشده در این سازمان دارند
+// (نه فقط organizationId اصلی — کاربر می‌تواند عضو چند سازمان باشد).
+async function listOrgMemberUsers(orgId: number) {
+  const memberships = await db
+    .select({ userId: userOrganizationsTable.userId })
+    .from(userOrganizationsTable)
+    .where(eq(userOrganizationsTable.organizationId, orgId));
+  const ids = memberships.map((m) => m.userId);
+  if (ids.length === 0) return [];
+  return db
+    .select()
+    .from(usersTable)
+    .where(and(inArray(usersTable.id, ids), isNull(usersTable.deletedAt)));
+}
+
+router.get("/users", requireAuth, requireOrg, async (req, res): Promise<void> => {
+  const orgId = (req as OrgRequest).orgId;
+  const users = await listOrgMemberUsers(orgId);
   res.json(users.map(serializeUser));
 });
 
-router.post("/users", requireAuth, requireRole(...ADMIN_ROLES), async (req, res): Promise<void> => {
+router.post("/users", requireAuth, requireOrg, requireRole(...ADMIN_ROLES), async (req, res): Promise<void> => {
   const parsed = CreateUserBody.safeParse(req.body);
   if (parsed.success) {
     const pwParsed = PasswordSchema.safeParse(parsed.data.password);
@@ -59,6 +78,7 @@ router.post("/users", requireAuth, requireRole(...ADMIN_ROLES), async (req, res)
   }
 
   const admin = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
   const actorLevel = getRoleLevel(admin.role);
   const targetLevel = getRoleLevel(role);
   if (targetLevel === 99) {
@@ -91,8 +111,17 @@ router.post("/users", requireAuth, requireRole(...ADMIN_ROLES), async (req, res)
           phone: phone?.trim() || null,
           role,
           assignedZone: assignedZone?.trim() || null,
+          organizationId: orgId,
         })
         .returning();
+      // کاربر تازه در همان سازمان فعال، عضو تاییدشده می‌شود
+      // (مدیر سازمان او را ساخته = تایید مدیر سازمان).
+      await addApprovedMembership(tx, {
+        userId: created!.id,
+        organizationId: orgId,
+        role: defaultMembershipRole(role),
+        approvedBy: admin.id,
+      });
       await logAudit(tx, {
         userId: admin.id,
         actorName: admin.name,
@@ -115,7 +144,7 @@ router.post("/users", requireAuth, requireRole(...ADMIN_ROLES), async (req, res)
   res.status(201).json(serializeUser(user));
 });
 
-router.patch("/users/:id", requireAuth, requireRole(...ADMIN_ROLES), async (req, res): Promise<void> => {
+router.patch("/users/:id", requireAuth, requireOrg, requireRole(...ADMIN_ROLES), async (req, res): Promise<void> => {
   const params = UpdateUserParams.safeParse({ id: req.params.id });
   if (!params.success || !isValidPgIntId(params.data.id)) { res.status(400).json({ error: "Invalid id" }); return; }
   const body = UpdateUserBody.safeParse(req.body);
@@ -129,6 +158,7 @@ router.patch("/users/:id", requireAuth, requireRole(...ADMIN_ROLES), async (req,
   if (!body.success) { res.status(400).json({ error: body.error.message }); return; }
 
   const admin = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
   const updates: Record<string, unknown> = {};
   if (body.data.name !== undefined) {
     const trimmedName = body.data.name.trim();
@@ -169,6 +199,8 @@ router.patch("/users/:id", requireAuth, requireRole(...ADMIN_ROLES), async (req,
       .from(usersTable)
       .where(and(eq(usersTable.id, params.data.id), isNull(usersTable.deletedAt)));
     if (!existingTarget) return null;
+    // هدف باید عضو همین سازمان باشد (نه فقط سازمان اصلی او)
+    if (!(await userInOrg(tx, existingTarget.id, orgId))) return null;
 
     const actorLevel = getRoleLevel(admin.role);
     if (actorLevel !== 1 && actorLevel >= getRoleLevel(existingTarget.role)) {
@@ -187,6 +219,9 @@ router.patch("/users/:id", requireAuth, requireRole(...ADMIN_ROLES), async (req,
       }
     }
 
+    // توجه: فیلتر سازمان اینجا همان userInOrg بالای تراکنش است؛
+    // organizationId جدول users فقط سازمان اصلی کاربر است و عضو چندسازمانی
+    // ممکن است سازمان اصلی‌اش جای دیگری باشد.
     const [updated] = await tx.update(usersTable).set(updates)
       .where(and(eq(usersTable.id, params.data.id), isNull(usersTable.deletedAt)))
       .returning();
@@ -223,11 +258,12 @@ router.patch("/users/:id", requireAuth, requireRole(...ADMIN_ROLES), async (req,
   res.json(serializeUser(user));
 });
 
-router.delete("/users/:id", requireAuth, requireRole(...ADMIN_ROLES), async (req, res): Promise<void> => {
+router.delete("/users/:id", requireAuth, requireOrg, requireRole(...ADMIN_ROLES), async (req, res): Promise<void> => {
   const params = DeleteUserParams.safeParse({ id: req.params.id });
   if (!params.success || !isValidPgIntId(params.data.id)) { res.status(400).json({ error: "Invalid id" }); return; }
 
   const admin = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
   if (params.data.id === admin.id) {
     res.status(400).json({ error: "امکان حذف حساب کاربری خودتان وجود ندارد" });
     return;
@@ -240,6 +276,8 @@ router.delete("/users/:id", requireAuth, requireRole(...ADMIN_ROLES), async (req
       .from(usersTable)
       .where(and(eq(usersTable.id, params.data.id), isNull(usersTable.deletedAt)));
     if (!existingTarget) return null;
+    // هدف باید عضو همین سازمان باشد (نه فقط سازمان اصلی او)
+    if (!(await userInOrg(tx, existingTarget.id, orgId))) return null;
 
     const actorLevel = getRoleLevel(admin.role);
     if (actorLevel !== 1 && actorLevel >= getRoleLevel(existingTarget.role)) {

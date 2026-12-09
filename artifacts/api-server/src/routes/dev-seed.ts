@@ -1,7 +1,8 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
-import { db, usersTable } from "@workspace/db";
+import { db, usersTable, organizationsTable, userOrganizationsTable } from "@workspace/db";
+import { DEFAULT_ORG_NAME } from "../lib/organizations";
 
 const router = Router();
 const role = "مدیر عامل";
@@ -46,6 +47,42 @@ router.post("/dev/seed-admin", async (req, res): Promise<void> => {
         .insert(usersTable)
         .values({ username, password: passwordHash, name: username, role })
         .returning();
+
+  // مدیر سیدشده بدون عضویت تاییدشده نمی‌تواند به روت‌های مستأجر برسد
+  // (توکنش orgId ندارد)؛ پس او را مدیر تاییدشده سازمان پیش‌فرض می‌کنیم.
+  try {
+    const [org] = await db
+      .select()
+      .from(organizationsTable)
+      .where(eq(organizationsTable.name, DEFAULT_ORG_NAME));
+    const defaultOrg = org
+      ? org
+      : (
+          await db
+            .insert(organizationsTable)
+            .values({ name: DEFAULT_ORG_NAME })
+            .returning()
+        )[0]!;
+    await db
+      .update(usersTable)
+      .set({ organizationId: defaultOrg.id })
+      .where(eq(usersTable.id, user.id));
+    const [membership] = await db
+      .select()
+      .from(userOrganizationsTable)
+      .where(eq(userOrganizationsTable.userId, user.id));
+    if (!membership) {
+      await db.insert(userOrganizationsTable).values({
+        userId: user.id,
+        organizationId: defaultOrg.id,
+        role: "manager",
+        approvedBy: user.id,
+        approvedAt: new Date(),
+      });
+    }
+  } catch {
+    // محیط mock بدون جدول سازمان‌ها: سید کاربر مهم‌تر از عضویت است
+  }
 
   res.status(existing ? 200 : 201).json({ success: true, userId: user.id });
 });

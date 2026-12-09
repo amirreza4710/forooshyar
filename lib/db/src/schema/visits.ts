@@ -3,9 +3,13 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
 import { customersTable } from "./customers";
+import { organizationsTable } from "./organizations";
 
 export const visitsTable = pgTable("visits", {
   id: serial("id").primaryKey(),
+  // سازمان مالک رکورد (multi-tenancy) — همه کوئری‌های مستأجر باید
+  // روی همین ستون فیلتر شوند. nullable برای backfill امن در push.
+  organizationId: integer("organization_id").references(() => organizationsTable.id),
   // شناسه یکتای کاربرپسند (مثلاً VIS-0001)
   code: text("code").notNull().unique(),
   customerId: integer("customer_id").notNull().references(() => customersTable.id),
@@ -30,6 +34,7 @@ export const visitsTable = pgTable("visits", {
   userIdIdx: index("visits_user_id_idx").on(table.userId),
   statusIdx: index("visits_status_idx").on(table.status),
   deletedAtIdx: index("visits_deleted_at_idx").on(table.deletedAt),
+  organizationIdIdx: index("visits_organization_id_idx").on(table.organizationId),
 }));
 
 export const insertVisitSchema = createInsertSchema(visitsTable).omit({ code: true, id: true, createdAt: true, deletedAt: true });

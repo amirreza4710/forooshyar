@@ -249,6 +249,7 @@ describe("POST /api/orders", () => {
       .insert(visitsTable)
       .values({
         code: `VIS-TEST-${Date.now()}`,
+        organizationId: user.organizationId,
         customerId: customer.id,
         customerName: customer.name,
         userId: user.id,
@@ -570,6 +571,7 @@ describe("POST /api/orders", () => {
       .insert(deliveriesTable)
       .values({
         code: `DLV-TEST-${Date.now()}`,
+        organizationId: user.organizationId,
         orderId: orderRes.body.id,
         orderCode: orderRes.body.code,
         customerId: customer.id,
@@ -611,6 +613,7 @@ describe("POST /api/orders", () => {
       .insert(productsTable)
       .values({
         code: `PRD-PACK-${Date.now()}`,
+        organizationId: user.organizationId,
         name: "روغن سرخ کردنی کارتن ۲۴ عددی",
         category: "روغنیات",
         pack: "کارتن",

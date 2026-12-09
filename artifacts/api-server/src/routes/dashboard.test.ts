@@ -35,6 +35,15 @@ vi.mock("../lib/auth", () => ({
   requireAuth: (req: any, res: any, next: any) => next(),
 }));
 
+// Mock the org-scope middleware (PR-1): passthrough requireOrg, orgEq no-op
+vi.mock("../lib/org-scope", () => ({
+  requireOrg: (req: any, res: any, next: any) => {
+    req.orgId = 1;
+    next();
+  },
+  orgEq: () => undefined,
+}));
+
 describe("Dashboard routes", () => {
   let app: express.Express;
 

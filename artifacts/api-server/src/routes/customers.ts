@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { db, customersTable, usersTable } from "@workspace/db";
 import { eq, and, isNull } from "drizzle-orm";
 import { requireAuth, requireRole } from "../lib/auth";
+import { requireOrg, orgEq, type OrgRequest } from "../lib/org-scope";
 import { CreateCustomerBody, UpdateCustomerBody, UpdateCustomerParams, DeleteCustomerParams } from "@workspace/api-zod";
 import { broadcast } from "../lib/notifications";
 import type { Request } from "express";
@@ -20,10 +21,11 @@ import {
 
 const router = Router();
 
-router.get("/customers", requireAuth, async (req, res): Promise<void> => {
+router.get("/customers", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
   const customers = await db.select().from(customersTable)
-    .where(isNull(customersTable.deletedAt))
+    .where(and(isNull(customersTable.deletedAt), orgEq(customersTable, orgId)))
     .orderBy(customersTable.createdAt);
 
   // فیلتر منطقه (Zone Filtering) برای ویزیتور دارای منطقه اختصاصی
@@ -47,10 +49,11 @@ router.get("/customers", requireAuth, async (req, res): Promise<void> => {
   res.json(filtered.map(c => ({ ...c, createdAt: c.createdAt.toISOString() })));
 });
 
-router.post("/customers", requireAuth, async (req, res): Promise<void> => {
+router.post("/customers", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const parsed = CreateCustomerBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
 
   if (parsed.data.creditLimit !== undefined && !canManageCustomerCredit(user.role)) {
     res.status(403).json({ error: "تنظیم سقف اعتبار فقط توسط مدیران یا واحد مالی مجاز است" });
@@ -63,7 +66,7 @@ router.post("/customers", requireAuth, async (req, res): Promise<void> => {
     const prefix = settings?.customerCodePrefix || "C-";
 
     const [row] = await tx.insert(customersTable)
-      .values({ ...parsed.data, code: `pending-${crypto.randomUUID()}` })
+      .values({ ...parsed.data, organizationId: orgId, code: `pending-${crypto.randomUUID()}` })
       .returning();
     const [final] = await tx.update(customersTable)
       .set({ code: `${prefix}${String(row.id).padStart(3, "0")}` })
@@ -93,12 +96,13 @@ router.post("/customers", requireAuth, async (req, res): Promise<void> => {
   res.status(201).json({ ...cust, createdAt: cust.createdAt.toISOString() });
 });
 
-router.patch("/customers/:id", requireAuth, async (req, res): Promise<void> => {
+router.patch("/customers/:id", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const params = UpdateCustomerParams.safeParse({ id: req.params.id });
   if (!params.success) { res.status(400).json({ error: "Invalid id" }); return; }
   const body = UpdateCustomerBody.safeParse(req.body);
   if (!body.success) { res.status(400).json({ error: body.error.message }); return; }
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
 
   if (isDriverRole(user.role) || isWarehouseRole(user.role)) {
     res.status(403).json({ error: "راننده و انباردار مجاز به ویرایش اطلاعات مشتری نیستند" });
@@ -117,7 +121,7 @@ router.patch("/customers/:id", requireAuth, async (req, res): Promise<void> => {
     const [existing] = await tx
       .select()
       .from(customersTable)
-      .where(and(eq(customersTable.id, params.data.id), isNull(customersTable.deletedAt)));
+      .where(and(eq(customersTable.id, params.data.id), isNull(customersTable.deletedAt), orgEq(customersTable, orgId)));
     if (!existing) return null;
 
     if (isSalesRepRole(user.role)) {
@@ -142,7 +146,7 @@ router.patch("/customers/:id", requireAuth, async (req, res): Promise<void> => {
     }
 
     const [updated] = await tx.update(customersTable).set(body.data)
-      .where(and(eq(customersTable.id, params.data.id), isNull(customersTable.deletedAt)))
+      .where(and(eq(customersTable.id, params.data.id), isNull(customersTable.deletedAt), orgEq(customersTable, orgId)))
       .returning();
     if (!updated) return null;
 
@@ -173,17 +177,19 @@ router.patch("/customers/:id", requireAuth, async (req, res): Promise<void> => {
 router.delete(
   "/customers/:id",
   requireAuth,
+  requireOrg,
   requireRole(...SUPERVISOR_AND_ADMIN_ROLES),
   async (req, res): Promise<void> => {
   const params = DeleteCustomerParams.safeParse({ id: req.params.id });
   if (!params.success) { res.status(400).json({ error: "Invalid id" }); return; }
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
 
   // soft-delete: به‌جای حذف قطعی، فقط علامت می‌زنیم — چون مشتری‌های سفارش‌دار
   // با حذف قطعی به‌خاطر کلید خارجی از orders کرش می‌کنن، و سابقه‌ی مالی هم از بین میره
   const cust = await db.transaction(async (tx) => {
     const [deleted] = await tx.update(customersTable).set({ deletedAt: new Date() })
-      .where(and(eq(customersTable.id, params.data.id), isNull(customersTable.deletedAt)))
+      .where(and(eq(customersTable.id, params.data.id), isNull(customersTable.deletedAt), orgEq(customersTable, orgId)))
       .returning();
     if (!deleted) return null;
 

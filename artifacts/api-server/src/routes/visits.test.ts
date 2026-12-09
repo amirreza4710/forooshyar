@@ -35,6 +35,7 @@ describe("Visits API Routes (A2-TASK-03 & M1 Security/Concurrency)", () => {
       .insert(ordersTable)
       .values({
         code: `TEST-ORD-${Date.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}`,
+        organizationId: repUser.organizationId,
         customerId: opts.customerId,
         customerName: "مشتری تستی",
         userId: opts.userId,

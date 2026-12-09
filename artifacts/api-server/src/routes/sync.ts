@@ -4,6 +4,7 @@ import { eq, and, inArray, isNull, sql } from "drizzle-orm";
 import { db, visitsTable, ordersTable, customersTable, productsTable } from "@workspace/db";
 import { SyncBatchBody } from "@workspace/api-zod";
 import { requireAuth, type JwtPayload } from "../lib/auth";
+import { requireOrg, orgEq, type OrgRequest } from "../lib/org-scope";
 import { logAudit } from "../lib/audit";
 import { getOrCreateSettings } from "./settings";
 import { adjustOrderStock } from "../lib/inventory";
@@ -12,7 +13,7 @@ import { invalidateDashboardCache } from "./dashboard";
 
 const router = Router();
 
-router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Promise<void> => {
+router.post("/sync/batch", requireAuth, requireOrg, async (req: Request, res: Response): Promise<void> => {
   const parsed = SyncBatchBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "داده‌های بسته همگام‌سازی نامعتبر است", details: parsed.error.issues });
@@ -21,6 +22,7 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
 
   const { clientBatchId, visits = [], orders = [] } = parsed.data;
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
 
   try {
     const result = await db.transaction(async (tx) => {
@@ -62,6 +64,7 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
           .where(
             and(
               eq(visitsTable.userId, user.id),
+              orgEq(visitsTable, orgId),
               sql`${visitsTable.notes} LIKE ${"%" + clientTag + "%"}`,
               isNull(visitsTable.deletedAt),
             ),
@@ -84,7 +87,7 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
         const [customer] = await tx
           .select()
           .from(customersTable)
-          .where(and(eq(customersTable.id, v.customerId), isNull(customersTable.deletedAt)))
+          .where(and(eq(customersTable.id, v.customerId), isNull(customersTable.deletedAt), orgEq(customersTable, orgId)))
           .for("update");
 
         if (!customer) {
@@ -106,6 +109,7 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
           .insert(visitsTable)
           .values({
             code: tempCode,
+            organizationId: orgId,
             customerId: customer.id,
             customerName: customer.name,
             userId: user.id,
@@ -124,7 +128,7 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
         await tx
           .update(visitsTable)
           .set({ code: formattedVisitCode })
-          .where(eq(visitsTable.id, createdVisit.id));
+          .where(and(eq(visitsTable.id, createdVisit.id), orgEq(visitsTable, orgId)));
 
         clientToVisitIdMap.set(v.clientVisitId, { id: createdVisit.id, customerId: customer.id });
 
@@ -160,6 +164,7 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
           .where(
             and(
               eq(ordersTable.userId, user.id),
+              orgEq(ordersTable, orgId),
               sql`${ordersTable.notes} LIKE ${"%" + clientOrderTag + "%"}`,
               isNull(ordersTable.deletedAt),
             ),
@@ -183,7 +188,7 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
         const [customer] = await tx
           .select()
           .from(customersTable)
-          .where(and(eq(customersTable.id, o.customerId), isNull(customersTable.deletedAt)))
+          .where(and(eq(customersTable.id, o.customerId), isNull(customersTable.deletedAt), orgEq(customersTable, orgId)))
           .for("update");
 
         if (!customer) {
@@ -224,7 +229,7 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
                 unitsPerPack: productsTable.unitsPerPack,
               })
               .from(productsTable)
-              .where(and(inArray(productsTable.id, productIds), isNull(productsTable.deletedAt)));
+              .where(and(inArray(productsTable.id, productIds), isNull(productsTable.deletedAt), orgEq(productsTable, orgId)));
             for (const p of prods) {
               productPackMap.set(p.id, p);
             }
@@ -298,13 +303,13 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
         const savepoint = `sync_order_${orderIndex}`;
         await tx.execute(sql.raw(`SAVEPOINT ${savepoint}`));
         try {
-          await adjustOrderStock(tx, normalizedItems, "deduct");
+          await adjustOrderStock(tx, normalizedItems, "deduct", orgId);
 
         // اعتبارسنجی چک برگشتی و سقف اعتبار بر اساس دفتر معین (هم‌راستا با POST /orders)
         // خطای این بررسی فقط همان سفارش را به conflicts[] می‌فرستد (با پرچم
         // بازبینی مدیر) و بچ با ۲۰۰ ادامه می‌یابد — هم‌رفتار با کمبود موجودی.
         try {
-          await assertCustomerEligibleForOrder(tx, customer.id, total);
+          await assertCustomerEligibleForOrder(tx, customer.id, total, orgId);
         } catch (eligibilityErr: any) {
           await tx.execute(sql.raw(`ROLLBACK TO SAVEPOINT ${savepoint}`));
           conflicts.push({
@@ -338,6 +343,7 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
               .where(
                 and(
                   eq(visitsTable.userId, user.id),
+                  orgEq(visitsTable, orgId),
                   sql`${visitsTable.notes} LIKE ${"%[CLIENT_ID:" + o.clientVisitId + "]%"}`,
                   isNull(visitsTable.deletedAt),
                 ),
@@ -362,6 +368,7 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
           .insert(ordersTable)
           .values({
             code: tempOrderCode,
+            organizationId: orgId,
             customerId: customer.id,
             customerName: customer.name,
             userId: user.id,
@@ -381,18 +388,18 @@ router.post("/sync/batch", requireAuth, async (req: Request, res: Response): Pro
         await tx
           .update(ordersTable)
           .set({ code: formattedOrderCode })
-          .where(eq(ordersTable.id, createdOrder.id));
+          .where(and(eq(ordersTable.id, createdOrder.id), orgEq(ordersTable, orgId)));
 
         // اگر به ویزیت متصل بود، orderId در ویزیت ثبت شود
         if (linkedVisitId) {
           await tx
             .update(visitsTable)
             .set({ orderId: createdOrder.id, result: "ORDERED" })
-            .where(eq(visitsTable.id, linkedVisitId));
+            .where(and(eq(visitsTable.id, linkedVisitId), orgEq(visitsTable, orgId)));
         }
 
         // همگام‌سازی قطعی مانده حساب مشتری از دفتر معین
-        await syncCustomerBalance(tx, customer.id);
+        await syncCustomerBalance(tx, customer.id, orgId);
 
         await logAudit(tx, {
           userId: user.id,

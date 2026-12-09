@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { db, ordersTable, visitsTable, customersTable, deliveriesTable, productsTable } from "@workspace/db";
 import { eq, sql, and, desc, isNull, ne, inArray } from "drizzle-orm";
 import { requireAuth } from "../lib/auth";
+import { requireOrg, orgEq, type OrgRequest } from "../lib/org-scope";
 import {
   CreateOrderBody,
   UpdateOrderBody,
@@ -37,7 +38,7 @@ interface OrderItemShape {
   unitsPerPack?: number | null;
 }
 
-async function getProductPackMap(productIds: number[]) {
+async function getProductPackMap(productIds: number[], orgId?: number) {
   const map = new Map<number, { pack?: string | null; unitsPerPack?: number | null }>();
   if (productIds.length === 0) return map;
   try {
@@ -48,7 +49,10 @@ async function getProductPackMap(productIds: number[]) {
         unitsPerPack: productsTable.unitsPerPack,
       })
       .from(productsTable)
-      .where(inArray(productsTable.id, productIds));
+      .where(and(
+        inArray(productsTable.id, productIds),
+        ...(orgId !== undefined ? [orgEq(productsTable, orgId)] : []),
+      ));
     for (const p of prods) {
       map.set(p.id, p);
     }
@@ -103,9 +107,10 @@ function serializeOrder(
   };
 }
 
-router.get("/orders", requireAuth, async (req, res): Promise<void> => {
+router.get("/orders", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
-  const conditions = [isNull(ordersTable.deletedAt)];
+  const orgId = (req as OrgRequest).orgId;
+  const conditions = [isNull(ordersTable.deletedAt), orgEq(ordersTable, orgId)];
 
   // ایزولاسیون داده ویزیتور: نماینده فروش فقط سفارش‌های خود را می‌بیند
   if (!canViewAllOrders(user.role)) {
@@ -128,7 +133,7 @@ router.get("/orders", requireAuth, async (req, res): Promise<void> => {
         returnedItems: deliveriesTable.returnedItems,
       })
       .from(deliveriesTable)
-      .where(and(isNull(deliveriesTable.deletedAt), ne(deliveriesTable.status, "FAILED")))
+      .where(and(isNull(deliveriesTable.deletedAt), ne(deliveriesTable.status, "FAILED"), orgEq(deliveriesTable, orgId)))
       .orderBy(desc(deliveriesTable.createdAt));
 
     for (const d of deliveries) {
@@ -152,7 +157,7 @@ router.get("/orders", requireAuth, async (req, res): Promise<void> => {
           address: customersTable.address,
         })
         .from(customersTable)
-        .where(inArray(customersTable.id, customerIds));
+        .where(and(inArray(customersTable.id, customerIds), orgEq(customersTable, orgId)));
 
       for (const c of customers) {
         customerMap.set(c.id, c);
@@ -176,12 +181,12 @@ router.get("/orders", requireAuth, async (req, res): Promise<void> => {
       }
     }
   }
-  const productPackMap = await getProductPackMap(Array.from(allProductIds));
+  const productPackMap = await getProductPackMap(Array.from(allProductIds), orgId);
 
   res.json(orders.map((o) => serializeOrder(o, deliveryMap.get(o.id), customerMap.get(o.customerId), productPackMap)));
 });
 
-router.post("/orders", requireAuth, async (req, res): Promise<void> => {
+router.post("/orders", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const parsed = CreateOrderBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
@@ -189,6 +194,7 @@ router.post("/orders", requireAuth, async (req, res): Promise<void> => {
   }
 
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
   const { customerId, items, visitId, discount, paymentMethod, notes } = parsed.data;
 
   const order = await db.transaction(async (tx) => {
@@ -198,7 +204,7 @@ router.post("/orders", requireAuth, async (req, res): Promise<void> => {
       const [visit] = await tx
         .select()
         .from(visitsTable)
-        .where(and(eq(visitsTable.id, visitId), isNull(visitsTable.deletedAt)));
+        .where(and(eq(visitsTable.id, visitId), isNull(visitsTable.deletedAt), orgEq(visitsTable, orgId)));
       if (!visit) {
         throw Object.assign(new Error(`ویزیت با شناسه ${visitId} یافت نشد`), {
           status: 404,
@@ -219,7 +225,7 @@ router.post("/orders", requireAuth, async (req, res): Promise<void> => {
     }
 
     const itemProductIds = items.map((i) => i.productId);
-    const productPacks = await getProductPackMap(itemProductIds);
+    const productPacks = await getProductPackMap(itemProductIds, orgId);
 
     const normalizedItems: OrderItemShape[] = [];
     for (const item of items) {
@@ -259,16 +265,17 @@ router.post("/orders", requireAuth, async (req, res): Promise<void> => {
     }
     const total = subtotal - discount;
 
-    await adjustOrderStock(tx, normalizedItems, "deduct");
+    await adjustOrderStock(tx, normalizedItems, "deduct", orgId);
 
     // قفل سطری مشتری و اعتبارسنجی چک برگشتی و سقف اعتبار بر اساس دفتر معین
-    const customerRow = await assertCustomerEligibleForOrder(tx, customerId, total);
+    const customerRow = await assertCustomerEligibleForOrder(tx, customerId, total, orgId);
     const customerName = customerRow.name;
 
     const [inserted] = await tx
       .insert(ordersTable)
       .values({
         code: `pending-${crypto.randomUUID()}`,
+        organizationId: orgId,
         customerId,
         customerName,
         userId: user.id,
@@ -290,7 +297,7 @@ router.post("/orders", requireAuth, async (req, res): Promise<void> => {
     const [final] = await tx
       .update(ordersTable)
       .set({ code: `${prefix}${9000 + inserted.id}` })
-      .where(eq(ordersTable.id, inserted.id))
+      .where(and(eq(ordersTable.id, inserted.id), orgEq(ordersTable, orgId)))
       .returning();
 
     // پیوند دوطرفه سفارش به ویزیت
@@ -298,12 +305,12 @@ router.post("/orders", requireAuth, async (req, res): Promise<void> => {
       await tx
         .update(visitsTable)
         .set({ orderId: final!.id, result: "ORDERED" })
-        .where(eq(visitsTable.id, visitId));
+        .where(and(eq(visitsTable.id, visitId), orgEq(visitsTable, orgId)));
     }
 
     // به‌روزرسانی مانده بدهی مشتری در دفتر کل
     try {
-      await syncCustomerBalance(tx, customerId);
+      await syncCustomerBalance(tx, customerId, orgId);
     } catch {
       // حفظ سازگاری با تست‌های mock بدون جدول collections
     }
@@ -338,18 +345,19 @@ router.post("/orders", requireAuth, async (req, res): Promise<void> => {
   res.status(201).json(serializeOrder(order));
 });
 
-router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
+router.get("/orders/:id", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const params = GetOrderParams.safeParse({ id: req.params.id });
   if (!params.success) {
     res.status(400).json({ error: "Invalid id" });
     return;
   }
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
   const [order] = await db
     .select()
     .from(ordersTable)
     .where(
-      and(eq(ordersTable.id, params.data.id), isNull(ordersTable.deletedAt)),
+      and(eq(ordersTable.id, params.data.id), isNull(ordersTable.deletedAt), orgEq(ordersTable, orgId)),
     );
   if (!order) {
     res.status(404).json({ error: "Order not found" });
@@ -374,6 +382,7 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
           eq(deliveriesTable.orderId, order.id),
           isNull(deliveriesTable.deletedAt),
           ne(deliveriesTable.status, "FAILED"),
+          orgEq(deliveriesTable, orgId),
         ),
       )
       .orderBy(desc(deliveriesTable.createdAt))
@@ -392,7 +401,7 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
         address: customersTable.address,
       })
       .from(customersTable)
-      .where(eq(customersTable.id, order.customerId))
+      .where(and(eq(customersTable.id, order.customerId), orgEq(customersTable, orgId)))
       .limit(1);
     customer = cust || null;
   } catch {
@@ -410,12 +419,12 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
       if (item.productId) orderProductIds.add(item.productId);
     }
   }
-  const productPackMap = await getProductPackMap(Array.from(orderProductIds));
+  const productPackMap = await getProductPackMap(Array.from(orderProductIds), orgId);
 
   res.json(serializeOrder(order, delivery, customer, productPackMap));
 });
 
-router.patch("/orders/:id", requireAuth, async (req, res): Promise<void> => {
+router.patch("/orders/:id", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const params = UpdateOrderParams.safeParse({ id: req.params.id });
   if (!params.success) {
     res.status(400).json({ error: "Invalid id" });
@@ -427,6 +436,7 @@ router.patch("/orders/:id", requireAuth, async (req, res): Promise<void> => {
     return;
   }
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
 
   if (!canManageAnyOrder(user.role) && !isSalesRepRole(user.role)) {
     res.status(403).json({ error: "شما مجاز به ویرایش وضعیت سفارش نیستید" });
@@ -438,7 +448,7 @@ router.patch("/orders/:id", requireAuth, async (req, res): Promise<void> => {
       .select()
       .from(ordersTable)
       .where(
-        and(eq(ordersTable.id, params.data.id), isNull(ordersTable.deletedAt)),
+        and(eq(ordersTable.id, params.data.id), isNull(ordersTable.deletedAt), orgEq(ordersTable, orgId)),
       )
       .for("update");
     if (!existing) return null;
@@ -471,6 +481,7 @@ router.patch("/orders/:id", requireAuth, async (req, res): Promise<void> => {
             eq(deliveriesTable.orderId, existing.id),
             isNull(deliveriesTable.deletedAt),
             inArray(deliveriesTable.status, ["DELIVERED", "PARTIAL_RETURN"]),
+            orgEq(deliveriesTable, orgId),
           ),
         )
         .limit(1);
@@ -488,28 +499,28 @@ router.patch("/orders/:id", requireAuth, async (req, res): Promise<void> => {
       : [];
 
     if (body.data.status === "لغو شده" && existing.status !== "لغو شده") {
-      await adjustOrderStock(tx, existingItems, "restore");
+      await adjustOrderStock(tx, existingItems, "restore", orgId);
     } else if (
       body.data.status &&
       body.data.status !== "لغو شده" &&
       existing.status === "لغو شده"
     ) {
-      await assertCustomerEligibleForOrder(tx, existing.customerId, existing.total);
-      await adjustOrderStock(tx, existingItems, "deduct");
+      await assertCustomerEligibleForOrder(tx, existing.customerId, existing.total, orgId);
+      await adjustOrderStock(tx, existingItems, "deduct", orgId);
     }
 
     const [updated] = await tx
       .update(ordersTable)
       .set(body.data)
       .where(
-        and(eq(ordersTable.id, params.data.id), isNull(ordersTable.deletedAt)),
+        and(eq(ordersTable.id, params.data.id), isNull(ordersTable.deletedAt), orgEq(ordersTable, orgId)),
       )
       .returning();
     if (!updated) return null;
 
     if (body.data.status) {
       try {
-        await syncCustomerBalance(tx, updated.customerId);
+        await syncCustomerBalance(tx, updated.customerId, orgId);
       } catch {
         // حفظ سازگاری با تست‌های mock
       }
@@ -547,13 +558,14 @@ router.patch("/orders/:id", requireAuth, async (req, res): Promise<void> => {
   res.json(serializeOrder(order));
 });
 
-router.delete("/orders/:id", requireAuth, async (req, res): Promise<void> => {
+router.delete("/orders/:id", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const params = UpdateOrderParams.safeParse({ id: req.params.id });
   if (!params.success) {
     res.status(400).json({ error: "Invalid id" });
     return;
   }
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
 
   if (!canManageAnyOrder(user.role) && !isSalesRepRole(user.role)) {
     res.status(403).json({ error: "شما مجاز به حذف سفارش نیستید" });
@@ -566,7 +578,7 @@ router.delete("/orders/:id", requireAuth, async (req, res): Promise<void> => {
       .select()
       .from(ordersTable)
       .where(
-        and(eq(ordersTable.id, params.data.id), isNull(ordersTable.deletedAt)),
+        and(eq(ordersTable.id, params.data.id), isNull(ordersTable.deletedAt), orgEq(ordersTable, orgId)),
       )
       .for("update");
     if (!existing) return null;
@@ -588,6 +600,7 @@ router.delete("/orders/:id", requireAuth, async (req, res): Promise<void> => {
           eq(deliveriesTable.orderId, existing.id),
           isNull(deliveriesTable.deletedAt),
           inArray(deliveriesTable.status, ["DELIVERED", "PARTIAL_RETURN"]),
+          orgEq(deliveriesTable, orgId),
         ),
       )
       .limit(1);
@@ -603,20 +616,20 @@ router.delete("/orders/:id", requireAuth, async (req, res): Promise<void> => {
       const existingItems = Array.isArray(existing.items)
         ? (existing.items as OrderItemShape[])
         : [];
-      await adjustOrderStock(tx, existingItems, "restore");
+      await adjustOrderStock(tx, existingItems, "restore", orgId);
     }
 
     const [deleted] = await tx
       .update(ordersTable)
       .set({ deletedAt: new Date() })
       .where(
-        and(eq(ordersTable.id, params.data.id), isNull(ordersTable.deletedAt)),
+        and(eq(ordersTable.id, params.data.id), isNull(ordersTable.deletedAt), orgEq(ordersTable, orgId)),
       )
       .returning();
     if (!deleted) return null;
 
     try {
-      await syncCustomerBalance(tx, deleted.customerId);
+      await syncCustomerBalance(tx, deleted.customerId, orgId);
     } catch {
       // حفظ سازگاری با تست‌های mock
     }

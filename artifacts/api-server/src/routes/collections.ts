@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { db, collectionsTable, customersTable, ordersTable } from "@workspace/db";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { requireAuth, type JwtPayload } from "../lib/auth";
+import { requireOrg, orgEq, type OrgRequest } from "../lib/org-scope";
 import {
   CreateCollectionBody,
   DeleteCollectionParams,
@@ -35,10 +36,11 @@ function isFinanceOrSupervisorRole(role?: string | null): boolean {
   return isSupervisorOrAdminRole(role) || isAccountantRole(role);
 }
 
-router.get("/collections", requireAuth, async (req, res): Promise<void> => {
+router.get("/collections", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
   const parsed = ListCollectionsQueryParams.safeParse(req.query);
-  const conditions = [isNull(collectionsTable.deletedAt)];
+  const conditions = [isNull(collectionsTable.deletedAt), orgEq(collectionsTable, orgId)];
 
   if (!canViewAllCollections(user.role)) {
     conditions.push(eq(collectionsTable.userId, user.id));
@@ -59,9 +61,10 @@ router.get("/collections", requireAuth, async (req, res): Promise<void> => {
   res.json(rows.map(serializeCollection));
 });
 
-router.get("/collections/stats/summary", requireAuth, async (req, res): Promise<void> => {
+router.get("/collections/stats/summary", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
-  const conditions = [isNull(collectionsTable.deletedAt)];
+  const orgId = (req as OrgRequest).orgId;
+  const conditions = [isNull(collectionsTable.deletedAt), orgEq(collectionsTable, orgId)];
   if (!canViewAllCollections(user.role)) {
     conditions.push(eq(collectionsTable.userId, user.id));
   }
@@ -98,7 +101,7 @@ router.get("/collections/stats/summary", requireAuth, async (req, res): Promise<
   });
 });
 
-router.post("/collections", requireAuth, async (req, res): Promise<void> => {
+router.post("/collections", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const parsed = CreateCollectionBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
@@ -119,14 +122,15 @@ router.post("/collections", requireAuth, async (req, res): Promise<void> => {
   }
 
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
 
   const collection = await db.transaction(async (tx) => {
-    await lockCustomerRow(tx, customerId);
+    await lockCustomerRow(tx, customerId, orgId);
 
     const [customer] = await tx
       .select()
       .from(customersTable)
-      .where(and(eq(customersTable.id, customerId), isNull(customersTable.deletedAt)));
+      .where(and(eq(customersTable.id, customerId), isNull(customersTable.deletedAt), orgEq(customersTable, orgId)));
 
     if (!customer) {
       throw Object.assign(new Error("مشتری مورد نظر یافت نشد"), { status: 404 });
@@ -136,7 +140,7 @@ router.post("/collections", requireAuth, async (req, res): Promise<void> => {
       const [order] = await tx
         .select({ id: ordersTable.id, customerId: ordersTable.customerId })
         .from(ordersTable)
-        .where(and(eq(ordersTable.id, orderId), isNull(ordersTable.deletedAt)));
+        .where(and(eq(ordersTable.id, orderId), isNull(ordersTable.deletedAt), orgEq(ordersTable, orgId)));
       if (!order) {
         throw Object.assign(new Error("سفارش متصل یافت نشد"), { status: 404 });
       }
@@ -154,6 +158,7 @@ router.post("/collections", requireAuth, async (req, res): Promise<void> => {
       .insert(collectionsTable)
       .values({
         code: `pending-${crypto.randomUUID()}`,
+        organizationId: orgId,
         customerId,
         customerName: customer.name,
         orderId: orderId ?? null,
@@ -172,10 +177,10 @@ router.post("/collections", requireAuth, async (req, res): Promise<void> => {
     const [final] = await tx
       .update(collectionsTable)
       .set({ code: `COL-${String(created!.id).padStart(4, "0")}` })
-      .where(eq(collectionsTable.id, created!.id))
+      .where(and(eq(collectionsTable.id, created!.id), orgEq(collectionsTable, orgId)))
       .returning();
 
-    await syncCustomerBalance(tx, customerId);
+    await syncCustomerBalance(tx, customerId, orgId);
 
     await logAudit(tx, {
       userId: user.id,
@@ -202,7 +207,7 @@ router.post("/collections", requireAuth, async (req, res): Promise<void> => {
   res.status(201).json(serializeCollection(collection));
 });
 
-router.patch("/collections/:id", requireAuth, async (req, res): Promise<void> => {
+router.patch("/collections/:id", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const params = UpdateCollectionParams.safeParse({ id: req.params.id });
   if (!params.success) {
     res.status(400).json({ error: "Invalid id" });
@@ -215,16 +220,17 @@ router.patch("/collections/:id", requireAuth, async (req, res): Promise<void> =>
   }
 
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
 
   const updated = await db.transaction(async (tx) => {
     const [existing] = await tx
       .select()
       .from(collectionsTable)
-      .where(and(eq(collectionsTable.id, params.data.id), isNull(collectionsTable.deletedAt)));
+      .where(and(eq(collectionsTable.id, params.data.id), isNull(collectionsTable.deletedAt), orgEq(collectionsTable, orgId)));
 
     if (!existing) return null;
 
-    await lockCustomerRow(tx, existing.customerId);
+    await lockCustomerRow(tx, existing.customerId, orgId);
 
     const isFinanceOrSupervisor = isFinanceOrSupervisorRole(user.role);
     if (!isFinanceOrSupervisor && existing.userId !== user.id) {
@@ -250,10 +256,10 @@ router.patch("/collections/:id", requireAuth, async (req, res): Promise<void> =>
     const [saved] = await tx
       .update(collectionsTable)
       .set(updates)
-      .where(eq(collectionsTable.id, existing.id))
+      .where(and(eq(collectionsTable.id, existing.id), orgEq(collectionsTable, orgId)))
       .returning();
 
-    await syncCustomerBalance(tx, saved!.customerId);
+    await syncCustomerBalance(tx, saved!.customerId, orgId);
 
     await logAudit(tx, {
       userId: user.id,
@@ -287,7 +293,7 @@ router.patch("/collections/:id", requireAuth, async (req, res): Promise<void> =>
   res.json(serializeCollection(updated));
 });
 
-router.delete("/collections/:id", requireAuth, async (req, res): Promise<void> => {
+router.delete("/collections/:id", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const params = DeleteCollectionParams.safeParse({ id: req.params.id });
   if (!params.success) {
     res.status(400).json({ error: "Invalid id" });
@@ -295,16 +301,17 @@ router.delete("/collections/:id", requireAuth, async (req, res): Promise<void> =
   }
 
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
 
   const deleted = await db.transaction(async (tx) => {
     const [existing] = await tx
       .select()
       .from(collectionsTable)
-      .where(and(eq(collectionsTable.id, params.data.id), isNull(collectionsTable.deletedAt)));
+      .where(and(eq(collectionsTable.id, params.data.id), isNull(collectionsTable.deletedAt), orgEq(collectionsTable, orgId)));
 
     if (!existing) return null;
 
-    await lockCustomerRow(tx, existing.customerId);
+    await lockCustomerRow(tx, existing.customerId, orgId);
 
     if (!isFinanceOrSupervisorRole(user.role)) {
       throw Object.assign(
@@ -316,10 +323,10 @@ router.delete("/collections/:id", requireAuth, async (req, res): Promise<void> =
     const [removed] = await tx
       .update(collectionsTable)
       .set({ deletedAt: new Date() })
-      .where(eq(collectionsTable.id, existing.id))
+      .where(and(eq(collectionsTable.id, existing.id), orgEq(collectionsTable, orgId)))
       .returning();
 
-    await syncCustomerBalance(tx, removed!.customerId);
+    await syncCustomerBalance(tx, removed!.customerId, orgId);
 
     await logAudit(tx, {
       userId: user.id,

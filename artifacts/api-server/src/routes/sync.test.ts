@@ -261,6 +261,7 @@ describe("Offline Batch Sync API (POST /api/sync/batch)", () => {
       .insert(collectionsTable)
       .values({
         code: `TEST-COLL-${crypto.randomUUID()}`,
+        organizationId: repUser.organizationId,
         customerId: testCustomer.id,
         customerName: testCustomer.name,
         userId: repUser.id,

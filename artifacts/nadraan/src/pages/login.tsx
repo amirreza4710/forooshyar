@@ -18,9 +18,11 @@ export default function LoginPage() {
         const d = data as {
           token: string;
           user: { id: number; username: string; name: string; role: string };
+          organization?: { id: number; name: string } | null;
         };
-        saveAuth(d.token, d.user);
-        setAuth(d.user, d.token);
+        const userWithOrg = { ...d.user, organization: d.organization ?? null };
+        saveAuth(d.token, userWithOrg);
+        setAuth(userWithOrg, d.token);
         navigate("/");
       },
       onError() {

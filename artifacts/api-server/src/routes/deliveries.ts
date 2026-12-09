@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { db, deliveriesTable, ordersTable, productsTable, usersTable } from "@workspace/db";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { requireAuth, requireRole, type JwtPayload } from "../lib/auth";
+import { requireOrg, orgEq, type OrgRequest } from "../lib/org-scope";
 import {
   AssignDeliveryBody,
   CompleteDeliveryBody,
@@ -48,10 +49,11 @@ function serializeDelivery(d: typeof deliveriesTable.$inferSelect) {
   };
 }
 
-router.get("/deliveries", requireAuth, async (req, res): Promise<void> => {
+router.get("/deliveries", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
   const parsed = ListDeliveriesQueryParams.safeParse(req.query);
-  const conditions = [isNull(deliveriesTable.deletedAt)];
+  const conditions = [isNull(deliveriesTable.deletedAt), orgEq(deliveriesTable, orgId)];
 
   if (isDriverRole(user.role)) {
     conditions.push(eq(deliveriesTable.driverId, user.id));
@@ -59,7 +61,7 @@ router.get("/deliveries", requireAuth, async (req, res): Promise<void> => {
     const repOrders = await db
       .select({ id: ordersTable.id })
       .from(ordersTable)
-      .where(and(eq(ordersTable.userId, user.id), isNull(ordersTable.deletedAt)));
+      .where(and(eq(ordersTable.userId, user.id), isNull(ordersTable.deletedAt), orgEq(ordersTable, orgId)));
     const repOrderIds = repOrders.map((o) => o.id);
     if (repOrderIds.length === 0) {
       res.json([]);
@@ -86,13 +88,15 @@ router.get("/deliveries", requireAuth, async (req, res): Promise<void> => {
   res.json(rows.map(serializeDelivery));
 });
 
-router.get("/deliveries/loading-sheet", requireAuth, async (req, res): Promise<void> => {
+router.get("/deliveries/loading-sheet", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
   const parsed = GetLoadingSheetQueryParams.safeParse(req.query);
 
   const conditions = [
     isNull(deliveriesTable.deletedAt),
     inArray(deliveriesTable.status, ["ASSIGNED", "OUT_FOR_DELIVERY"]),
+    orgEq(deliveriesTable, orgId),
   ];
 
   if (isDriverRole(user.role)) {
@@ -101,7 +105,7 @@ router.get("/deliveries/loading-sheet", requireAuth, async (req, res): Promise<v
     const repOrders = await db
       .select({ id: ordersTable.id })
       .from(ordersTable)
-      .where(and(eq(ordersTable.userId, user.id), isNull(ordersTable.deletedAt)));
+      .where(and(eq(ordersTable.userId, user.id), isNull(ordersTable.deletedAt), orgEq(ordersTable, orgId)));
     const repOrderIds = repOrders.map((o) => o.id);
     if (repOrderIds.length === 0) {
       res.json([]);
@@ -126,7 +130,7 @@ router.get("/deliveries/loading-sheet", requireAuth, async (req, res): Promise<v
     return;
   }
 
-  const orderConditions = [inArray(ordersTable.id, orderIds), isNull(ordersTable.deletedAt)];
+  const orderConditions = [inArray(ordersTable.id, orderIds), isNull(ordersTable.deletedAt), orgEq(ordersTable, orgId)];
   if (isSalesRepRole(user.role)) {
     orderConditions.push(eq(ordersTable.userId, user.id));
   }
@@ -139,7 +143,7 @@ router.get("/deliveries/loading-sheet", requireAuth, async (req, res): Promise<v
     db
       .select({ id: productsTable.id, name: productsTable.name, unitsPerPack: productsTable.unitsPerPack })
       .from(productsTable)
-      .where(isNull(productsTable.deletedAt)),
+      .where(and(isNull(productsTable.deletedAt), orgEq(productsTable, orgId))),
   ]);
 
   const productPackMap = new Map<number, { name: string; unitsPerPack: number }>();
@@ -186,6 +190,7 @@ router.get("/deliveries/loading-sheet", requireAuth, async (req, res): Promise<v
 router.post(
   "/deliveries",
   requireAuth,
+  requireOrg,
   requireRole(...DELIVERY_MANAGER_ROLES),
   async (req, res): Promise<void> => {
   const parsed = AssignDeliveryBody.safeParse(req.body);
@@ -196,12 +201,13 @@ router.post(
 
   const { orderId, driverId } = parsed.data;
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
 
   const delivery = await db.transaction(async (tx) => {
     const [order] = await tx
       .select()
       .from(ordersTable)
-      .where(and(eq(ordersTable.id, orderId), isNull(ordersTable.deletedAt)));
+      .where(and(eq(ordersTable.id, orderId), isNull(ordersTable.deletedAt), orgEq(ordersTable, orgId)));
 
     if (!order) {
       throw Object.assign(new Error("سفارش مورد نظر یافت نشد"), { status: 404 });
@@ -215,7 +221,7 @@ router.post(
     const existingActive = await tx
       .select({ id: deliveriesTable.id, status: deliveriesTable.status })
       .from(deliveriesTable)
-      .where(and(eq(deliveriesTable.orderId, orderId), isNull(deliveriesTable.deletedAt)));
+      .where(and(eq(deliveriesTable.orderId, orderId), isNull(deliveriesTable.deletedAt), orgEq(deliveriesTable, orgId)));
 
     if (existingActive.some((d) => d.status !== "FAILED")) {
       throw Object.assign(new Error("برای این سفارش قبلاً حواله ارسال فعال ثبت شده است"), {
@@ -226,7 +232,7 @@ router.post(
     const [driver] = await tx
       .select()
       .from(usersTable)
-      .where(and(eq(usersTable.id, driverId), isNull(usersTable.deletedAt)));
+      .where(and(eq(usersTable.id, driverId), isNull(usersTable.deletedAt), orgEq(usersTable, orgId)));
 
     if (!driver) {
       throw Object.assign(new Error("راننده/موزع مورد نظر یافت نشد"), { status: 404 });
@@ -236,13 +242,14 @@ router.post(
       await tx
         .update(ordersTable)
         .set({ status: "تایید شده" })
-        .where(eq(ordersTable.id, order.id));
+        .where(and(eq(ordersTable.id, order.id), orgEq(ordersTable, orgId)));
     }
 
     const [created] = await tx
       .insert(deliveriesTable)
       .values({
         code: `pending-${crypto.randomUUID()}`,
+        organizationId: orgId,
         orderId: order.id,
         orderCode: order.code,
         customerId: order.customerId,
@@ -258,7 +265,7 @@ router.post(
     const [final] = await tx
       .update(deliveriesTable)
       .set({ code: `DLV-${String(created!.id).padStart(4, "0")}` })
-      .where(eq(deliveriesTable.id, created!.id))
+      .where(and(eq(deliveriesTable.id, created!.id), orgEq(deliveriesTable, orgId)))
       .returning();
 
     await logAudit(tx, {
@@ -286,7 +293,7 @@ router.post(
   res.status(201).json(serializeDelivery(delivery));
 });
 
-router.patch("/deliveries/:id", requireAuth, async (req, res): Promise<void> => {
+router.patch("/deliveries/:id", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const params = CompleteDeliveryParams.safeParse({ id: req.params.id });
   if (!params.success) {
     res.status(400).json({ error: "Invalid id" });
@@ -300,12 +307,13 @@ router.patch("/deliveries/:id", requireAuth, async (req, res): Promise<void> => 
   }
 
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
   const { status, returnedItems, signatureNote } = body.data;
 
   const updated = await db.transaction(async (tx) => {
     // قفل سطری حواله توزیع (Row-Level Locking) جهت جلوگیری از نهایی‌سازی همزمان
     const lockedDeliveries = await tx.execute(
-      sql`SELECT id, code, order_id, order_code, customer_id, customer_name, driver_id, driver_name, status, returned_items, returned_amount, signature_note, delivered_at, created_at FROM deliveries WHERE id = ${params.data.id} AND deleted_at IS NULL FOR UPDATE`,
+      sql`SELECT id, code, order_id, order_code, customer_id, customer_name, driver_id, driver_name, status, returned_items, returned_amount, signature_note, delivered_at, created_at FROM deliveries WHERE id = ${params.data.id} AND organization_id = ${orgId} AND deleted_at IS NULL FOR UPDATE`,
     );
     const rawDelivery = lockedDeliveries.rows[0] as
       | {
@@ -363,7 +371,7 @@ router.patch("/deliveries/:id", requireAuth, async (req, res): Promise<void> => 
 
     // قفل سطری سفارش مرتبط
     const lockedOrders = await tx.execute(
-      sql`SELECT id, customer_id, status, total, subtotal, discount, items FROM orders WHERE id = ${existing.orderId} AND deleted_at IS NULL FOR UPDATE`,
+      sql`SELECT id, customer_id, status, total, subtotal, discount, items FROM orders WHERE id = ${existing.orderId} AND organization_id = ${orgId} AND deleted_at IS NULL FOR UPDATE`,
     );
     const rawOrder = lockedOrders.rows[0] as
       | {
@@ -555,21 +563,21 @@ router.patch("/deliveries/:id", requireAuth, async (req, res): Promise<void> => 
 
       const restockItems = normalizedReturns.filter((item) => item.restock !== false);
       if (restockItems.length > 0) {
-        await adjustOrderStock(tx, restockItems, "restore");
+        await adjustOrderStock(tx, restockItems, "restore", orgId);
       }
 
       const nextTotal = Math.max(0, order.total - returnedAmount);
       await tx
         .update(ordersTable)
         .set({ total: nextTotal, status: "تکمیل شده" })
-        .where(eq(ordersTable.id, order.id));
+        .where(and(eq(ordersTable.id, order.id), orgEq(ordersTable, orgId)));
 
-      await syncCustomerBalance(tx, existing.customerId);
+      await syncCustomerBalance(tx, existing.customerId, orgId);
     } else if (status === "DELIVERED") {
       await tx
         .update(ordersTable)
         .set({ status: "تکمیل شده" })
-        .where(eq(ordersTable.id, order.id));
+        .where(and(eq(ordersTable.id, order.id), orgEq(ordersTable, orgId)));
     }
 
     const deliveredAt =
@@ -584,7 +592,7 @@ router.patch("/deliveries/:id", requireAuth, async (req, res): Promise<void> => 
         signatureNote: signatureNote !== undefined ? signatureNote : existing.signatureNote,
         deliveredAt,
       })
-      .where(eq(deliveriesTable.id, existing.id))
+      .where(and(eq(deliveriesTable.id, existing.id), orgEq(deliveriesTable, orgId)))
       .returning();
 
     await logAudit(tx, {

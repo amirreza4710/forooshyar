@@ -10,6 +10,7 @@ export async function adjustOrderStock(
   tx: InventoryTx,
   items: Array<{ productId: number; qty: number }>,
   mode: "deduct" | "restore",
+  orgId?: number,
 ): Promise<void> {
   const aggregatedItems = new Map<number, number>();
   for (const item of items) {
@@ -34,10 +35,15 @@ export async function adjustOrderStock(
 
   const lockedProducts = await tx
     .execute(
-      sql`SELECT id, stock FROM products WHERE id IN ${sql`(${sql.join(
-        productIds.map((id) => sql`${id}`),
-        sql`, `,
-      )})`} AND deleted_at IS NULL ORDER BY id FOR UPDATE`,
+      orgId !== undefined
+        ? sql`SELECT id, stock FROM products WHERE id IN ${sql`(${sql.join(
+            productIds.map((id) => sql`${id}`),
+            sql`, `,
+          )})`} AND organization_id = ${orgId} AND deleted_at IS NULL ORDER BY id FOR UPDATE`
+        : sql`SELECT id, stock FROM products WHERE id IN ${sql`(${sql.join(
+            productIds.map((id) => sql`${id}`),
+            sql`, `,
+          )})`} AND deleted_at IS NULL ORDER BY id FOR UPDATE`,
     )
     .then((r) => r.rows as { id: number; stock: number }[]);
 

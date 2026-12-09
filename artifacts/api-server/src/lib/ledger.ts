@@ -160,9 +160,15 @@ type DbLike = Pick<typeof db, "select" | "update">;
  * قفل سطری (Row-Level Lock) روی رکورد مشتری داخل تراکنش جاری.
  * برای سریال‌سازی بازمحاسبه مانده بدهی و جلوگیری از گم‌شدن به‌روزرسانی (Lost Update)
  * هنگام ثبت/ویرایش/حذف هم‌زمان وصولی‌ها استفاده می‌شود.
+ * orgId (وقتی داده شود) قفل را به مشتریِ همان سازمان محدود می‌کند تا
+ * مشتری هم‌شناسه در سازمان دیگر قفل/خوانده نشود.
  */
-export async function lockCustomerRow(tx: any, customerId: number): Promise<void> {
-  await tx.execute(sql`SELECT id FROM customers WHERE id = ${customerId} FOR UPDATE`);
+export async function lockCustomerRow(tx: any, customerId: number, orgId?: number): Promise<void> {
+  if (orgId !== undefined) {
+    await tx.execute(sql`SELECT id FROM customers WHERE id = ${customerId} AND organization_id = ${orgId} FOR UPDATE`);
+  } else {
+    await tx.execute(sql`SELECT id FROM customers WHERE id = ${customerId} FOR UPDATE`);
+  }
 }
 
 /**
@@ -172,9 +178,12 @@ export async function assertCustomerEligibleForOrder(
   tx: any,
   customerId: number,
   additionalOrderTotal: number,
+  orgId?: number,
 ): Promise<{ id: number; name: string; creditLimit: number; balance: number }> {
   const lockedCustomers = await tx.execute(
-    sql`SELECT id, name, credit_limit, balance FROM customers WHERE id = ${customerId} AND deleted_at IS NULL FOR UPDATE`,
+    orgId !== undefined
+      ? sql`SELECT id, name, credit_limit, balance FROM customers WHERE id = ${customerId} AND organization_id = ${orgId} AND deleted_at IS NULL FOR UPDATE`
+      : sql`SELECT id, name, credit_limit, balance FROM customers WHERE id = ${customerId} AND deleted_at IS NULL FOR UPDATE`,
   );
   const customerRow = lockedCustomers?.rows?.[0] as
     | { id: number; name: string; credit_limit: number | null; balance: number | null }
@@ -199,6 +208,7 @@ export async function assertCustomerEligibleForOrder(
         eq(collectionsTable.customerId, customerId),
         eq(collectionsTable.status, "BOUNCED"),
         isNull(collectionsTable.deletedAt),
+        ...(orgId !== undefined ? [eq(collectionsTable.organizationId, orgId)] : []),
       ),
     )
     .limit(1);
@@ -222,6 +232,7 @@ export async function assertCustomerEligibleForOrder(
           eq(ordersTable.customerId, customerId),
           isNull(ordersTable.deletedAt),
           ne(ordersTable.status, "لغو شده"),
+          ...(orgId !== undefined ? [eq(ordersTable.organizationId, orgId)] : []),
         ),
       );
 
@@ -235,6 +246,7 @@ export async function assertCustomerEligibleForOrder(
           eq(collectionsTable.customerId, customerId),
           isNull(collectionsTable.deletedAt),
           eq(collectionsTable.status, "CLEARED"),
+          ...(orgId !== undefined ? [eq(collectionsTable.organizationId, orgId)] : []),
         ),
       );
 
@@ -272,6 +284,7 @@ export async function assertCustomerEligibleForOrder(
 export async function syncCustomerBalance(
   tx: DbLike,
   customerId: number,
+  orgId?: number,
 ): Promise<number> {
   const [ordersAgg] = await tx
     .select({
@@ -283,6 +296,7 @@ export async function syncCustomerBalance(
         eq(ordersTable.customerId, customerId),
         isNull(ordersTable.deletedAt),
         ne(ordersTable.status, "لغو شده"),
+        ...(orgId !== undefined ? [eq(ordersTable.organizationId, orgId)] : []),
       ),
     );
 
@@ -296,6 +310,7 @@ export async function syncCustomerBalance(
         eq(collectionsTable.customerId, customerId),
         isNull(collectionsTable.deletedAt),
         eq(collectionsTable.status, "CLEARED"),
+        ...(orgId !== undefined ? [eq(collectionsTable.organizationId, orgId)] : []),
       ),
     );
 
@@ -306,7 +321,12 @@ export async function syncCustomerBalance(
   await tx
     .update(customersTable)
     .set({ balance: nextBalance })
-    .where(eq(customersTable.id, customerId));
+    .where(
+      and(
+        eq(customersTable.id, customerId),
+        ...(orgId !== undefined ? [eq(customersTable.organizationId, orgId)] : []),
+      ),
+    );
 
   return nextBalance;
 }

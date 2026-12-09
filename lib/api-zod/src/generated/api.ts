@@ -47,7 +47,11 @@ export const LoginResponse = zod.object({
   "role": zod.string(),
   "assignedZone": zod.string().nullish(),
   "createdAt": zod.string().optional()
-})
+}),
+  "organization": zod.object({
+  "id": zod.int(),
+  "name": zod.string()
+}).optional()
 })
 
 
@@ -104,6 +108,113 @@ export const ChangePasswordBody = zod.object({
 export const ChangePasswordResponse = zod.object({
   "success": zod.boolean(),
   "message": zod.string()
+})
+
+
+/**
+ * @summary List the current user's approved organizations
+ */
+export const ListMyOrganizationsResponseItem = zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "role": zod.enum(['manager', 'rep']),
+  "isActive": zod.boolean()
+})
+export const ListMyOrganizationsResponse = zod.array(ListMyOrganizationsResponseItem)
+
+
+/**
+ * @summary Switch the active organization (re-issues the JWT with the new orgId)
+ */
+export const SwitchOrganizationBody = zod.object({
+  "organizationId": zod.int(),
+  "refreshToken": zod.string().optional()
+})
+
+export const SwitchOrganizationResponse = zod.object({
+  "token": zod.string(),
+  "refreshToken": zod.string().optional(),
+  "user": zod.object({
+  "id": zod.int(),
+  "username": zod.string(),
+  "name": zod.string(),
+  "phone": zod.string().optional(),
+  "role": zod.string(),
+  "assignedZone": zod.string().nullish(),
+  "createdAt": zod.string().optional()
+}),
+  "organization": zod.object({
+  "id": zod.int(),
+  "name": zod.string()
+})
+})
+
+
+/**
+ * @summary Create an organization (creator becomes its approved manager)
+ */
+export const CreateOrganizationBody = zod.object({
+  "name": zod.string(),
+  "logoUrl": zod.string().nullish(),
+  "address": zod.string().nullish(),
+  "phone": zod.string().nullish(),
+  "economicId": zod.string().nullish(),
+  "footerText": zod.string().nullish(),
+  "signatureText": zod.string().nullish(),
+  "invoicePrefix": zod.string().nullish()
+})
+
+export const CreateOrganizationResponse = zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "logoUrl": zod.string().nullish(),
+  "address": zod.string().nullish(),
+  "phone": zod.string().nullish(),
+  "economicId": zod.string().nullish(),
+  "footerText": zod.string().nullish(),
+  "signatureText": zod.string().nullish(),
+  "invoicePrefix": zod.string().nullish(),
+  "createdAt": zod.string().optional()
+})
+
+
+/**
+ * @summary List approved members of an organization (org managers only)
+ */
+export const ListOrganizationMembersParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const ListOrganizationMembersResponseItem = zod.object({
+  "userId": zod.int(),
+  "username": zod.string(),
+  "name": zod.string(),
+  "role": zod.enum(['manager', 'rep']),
+  "approvedAt": zod.string().nullish(),
+  "approvedBy": zod.int().nullish()
+})
+export const ListOrganizationMembersResponse = zod.array(ListOrganizationMembersResponseItem)
+
+
+/**
+ * @summary Add (and approve) a member to an organization (org managers only)
+ */
+export const AddOrganizationMemberParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const AddOrganizationMemberBody = zod.object({
+  "userId": zod.int(),
+  "role": zod.enum(['manager', 'rep']).optional()
+})
+
+export const AddOrganizationMemberResponse = zod.object({
+  "userId": zod.int(),
+  "username": zod.string(),
+  "name": zod.string(),
+  "role": zod.enum(['manager', 'rep']),
+  "approvedAt": zod.string().nullish(),
+  "approvedBy": zod.int().nullish()
 })
 
 

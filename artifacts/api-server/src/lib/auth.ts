@@ -18,6 +18,13 @@ export interface JwtPayload {
   username: string;
   name: string;
   role: string;
+  /**
+   * سازمان فعال کاربر (multi-tenancy — PR-1). همه کوئری‌های مستأجر با
+   * همین orgId فیلتر می‌شوند (requireOrg + orgEq). اختیاری است تا
+   * توکن‌های صادرشده پیش از PR-1 (حداکثر ۱۵ دقیقه عمر) همچنان اعتبارسنجی
+   * شوند؛ روت‌های مستأجر توکن بدون orgId را با 403 رد می‌کنند.
+   */
+  orgId?: number;
 }
 
 export function signToken(payload: JwtPayload): string {

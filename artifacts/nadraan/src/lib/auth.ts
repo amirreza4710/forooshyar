@@ -12,6 +12,8 @@ export interface AuthUser {
   username: string;
   name: string;
   role: string;
+  /** سازمان فعال کاربر (PR-1 multi-tenancy) — در login و switch-org پر می‌شود. */
+  organization?: { id: number; name: string } | null;
 }
 
 export function getToken(): string | null {

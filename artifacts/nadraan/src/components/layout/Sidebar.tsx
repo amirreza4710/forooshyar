@@ -1,5 +1,6 @@
 import { useLocation } from "wouter";
 import { useAuth } from "@/lib/auth-context";
+import OrgSwitcher from "@/components/OrgSwitcher";
 import {
   LayoutDashboard, Plus, ClipboardList, Package, Users,
   UserCircle, Moon, Sun, LogOut, Building2, Shield, MapPin, Cpu, BarChart3,
@@ -76,6 +77,9 @@ export default function Sidebar({ onNavClick }: { onNavClick?: () => void }) {
           <div className="text-[11px] text-muted-foreground leading-tight mt-0.5">پلتفرم مدیریت پخش مویرگی</div>
         </div>
       </div>
+
+      {/* Org switcher (PR-1 multi-tenancy) */}
+      <OrgSwitcher />
 
       {/* Nav groups filtered by Role */}
       <nav className="flex-1 py-3 overflow-y-auto custom-scrollbar">

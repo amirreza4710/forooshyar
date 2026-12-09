@@ -2,9 +2,13 @@ import { pgTable, text, serial, timestamp, integer, index } from "drizzle-orm/pg
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
+import { organizationsTable } from "./organizations";
 
 export const targetsTable = pgTable("targets", {
   id: serial("id").primaryKey(),
+  // سازمان مالک رکورد (multi-tenancy) — همه کوئری‌های مستأجر باید
+  // روی همین ستون فیلتر شوند. nullable برای backfill امن در push.
+  organizationId: integer("organization_id").references(() => organizationsTable.id),
   // شناسه یکتای کاربرپسند (مشتق از id ردیف، مثلاً TAR-9001)
   code: text("code").notNull().unique(),
   userId: integer("user_id").notNull().references(() => usersTable.id),
@@ -36,6 +40,7 @@ export const targetsTable = pgTable("targets", {
   startDateIdx: index("targets_start_date_idx").on(table.startDate),
   endDateIdx: index("targets_end_date_idx").on(table.endDate),
   deletedAtIdx: index("targets_deleted_at_idx").on(table.deletedAt),
+  organizationIdIdx: index("targets_organization_id_idx").on(table.organizationId),
 }));
 
 export const insertTargetSchema = createInsertSchema(targetsTable).omit({ code: true, id: true, createdAt: true, deletedAt: true });

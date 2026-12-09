@@ -9,6 +9,7 @@ servers:
 tags:
   - name: health
   - name: auth
+  - name: organizations
   - name: users
   - name: customers
   - name: products
@@ -157,6 +158,172 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Current password incorrect or unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── ORGANIZATIONS (multi-tenancy — PR-1) ───
+  /auth/my-orgs:
+    get:
+      operationId: listMyOrganizations
+      tags: [auth]
+      summary: List the current user's approved organizations
+      responses:
+        "200":
+          description: Approved organizations with the active one flagged
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UserOrganization"
+        "401":
+          description: Unauthorized
+
+  /auth/switch-org:
+    post:
+      operationId: switchOrganization
+      tags: [auth]
+      summary: Switch the active organization (re-issues the JWT with the new orgId)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SwitchOrgInput"
+      responses:
+        "200":
+          description: Switched — new token carries the new organization
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SwitchOrgResponse"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: No approved membership in that organization
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /organizations:
+    post:
+      operationId: createOrganization
+      tags: [organizations]
+      summary: Create an organization (creator becomes its approved manager)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrganizationInput"
+      responses:
+        "201":
+          description: Organization created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Base-plan limit reached (max 2 organizations per user)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /organizations/{id}/members:
+    get:
+      operationId: listOrganizationMembers
+      tags: [organizations]
+      summary: List approved members of an organization (org managers only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Members
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OrganizationMember"
+        "401":
+          description: Unauthorized
+        "403":
+          description: Only managers of this organization may list members
+    post:
+      operationId: addOrganizationMember
+      tags: [organizations]
+      summary: Add (and approve) a member to an organization (org managers only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddMemberInput"
+      responses:
+        "201":
+          description: Member added and approved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationMember"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+        "403":
+          description: Only managers of this organization, or base-plan limit reached
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: User or organization not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: User is already a member
           content:
             application/json:
               schema:
@@ -1375,6 +1542,127 @@ components:
           type: string
         user:
           $ref: "#/components/schemas/User"
+        organization:
+          $ref: "#/components/schemas/OrganizationSummary"
+
+    OrganizationSummary:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+
+    Organization:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        logoUrl:
+          type: ["string", "null"]
+        address:
+          type: ["string", "null"]
+        phone:
+          type: ["string", "null"]
+        economicId:
+          type: ["string", "null"]
+        footerText:
+          type: ["string", "null"]
+        signatureText:
+          type: ["string", "null"]
+        invoicePrefix:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    UserOrganization:
+      type: object
+      required: [id, name, role, isActive]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        role:
+          type: string
+          enum: ["manager", "rep"]
+        isActive:
+          type: boolean
+
+    SwitchOrgInput:
+      type: object
+      required: [organizationId]
+      properties:
+        organizationId:
+          type: integer
+        refreshToken:
+          type: string
+
+    SwitchOrgResponse:
+      type: object
+      required: [token, user, organization]
+      properties:
+        token:
+          type: string
+        refreshToken:
+          type: string
+        user:
+          $ref: "#/components/schemas/User"
+        organization:
+          $ref: "#/components/schemas/OrganizationSummary"
+
+    CreateOrganizationInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        logoUrl:
+          type: ["string", "null"]
+        address:
+          type: ["string", "null"]
+        phone:
+          type: ["string", "null"]
+        economicId:
+          type: ["string", "null"]
+        footerText:
+          type: ["string", "null"]
+        signatureText:
+          type: ["string", "null"]
+        invoicePrefix:
+          type: ["string", "null"]
+
+    AddMemberInput:
+      type: object
+      required: [userId]
+      properties:
+        userId:
+          type: integer
+        role:
+          type: string
+          enum: ["manager", "rep"]
+
+    OrganizationMember:
+      type: object
+      required: [userId, username, name, role]
+      properties:
+        userId:
+          type: integer
+        username:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+          enum: ["manager", "rep"]
+        approvedAt:
+          type: ["string", "null"]
+        approvedBy:
+          type: ["integer", "null"]
 
     # ── User ──
     User:

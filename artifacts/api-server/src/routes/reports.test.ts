@@ -23,6 +23,7 @@ describe("Reports Routes (Phase A4: DASH-F01..F03, REP-F01..F03)", () => {
   let repId: number;
   let repToken: string;
   let customerId: number;
+  let orgId: number;
 
   beforeEach(async () => {
     const manager = await createTestUser("مدیر عامل");
@@ -35,6 +36,7 @@ describe("Reports Routes (Phase A4: DASH-F01..F03, REP-F01..F03)", () => {
     const customer = await createTestCustomer("مشتری گزارش");
     createdCustomerIds.push(customer.id);
     customerId = customer.id;
+    orgId = manager.organizationId!;
   });
 
   afterEach(async () => {
@@ -66,6 +68,7 @@ describe("Reports Routes (Phase A4: DASH-F01..F03, REP-F01..F03)", () => {
       .insert(ordersTable)
       .values({
         code: `ORD-TEST-R-${Date.now()}`,
+        organizationId: orgId,
         customerId,
         customerName: "مشتری گزارش",
         userId: repId,
@@ -106,6 +109,7 @@ describe("Reports Routes (Phase A4: DASH-F01..F03, REP-F01..F03)", () => {
       .insert(visitsTable)
       .values({
         code: `VIS-TEST-R1-${Date.now()}`,
+        organizationId: orgId,
         customerId,
         customerName: "مشتری گزارش",
         userId: repId,
@@ -120,6 +124,7 @@ describe("Reports Routes (Phase A4: DASH-F01..F03, REP-F01..F03)", () => {
       .insert(visitsTable)
       .values({
         code: `VIS-TEST-R2-${Date.now()}`,
+        organizationId: orgId,
         customerId,
         customerName: "مشتری گزارش",
         userId: repId,
@@ -148,6 +153,7 @@ describe("Reports Routes (Phase A4: DASH-F01..F03, REP-F01..F03)", () => {
       .insert(targetsTable)
       .values({
         code: `TAR-TEST-R-${Date.now()}`,
+        organizationId: orgId,
         title: "تارگت فصلی آزمایشی",
         userId: repId,
         repName: "ویزیتور آزمایشی",
@@ -164,6 +170,7 @@ describe("Reports Routes (Phase A4: DASH-F01..F03, REP-F01..F03)", () => {
       .insert(ordersTable)
       .values({
         code: `ORD-TEST-R2-${Date.now()}`,
+        organizationId: orgId,
         customerId,
         customerName: "مشتری گزارش",
         userId: repId,
