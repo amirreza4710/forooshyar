@@ -20,6 +20,15 @@ export interface CreateOrganizationInput {
   footerText?: string | null;
   /** @nullable */
   signatureText?: string | null;
-  /** @nullable */
+  /**
+     * @maxLength 12
+     * @nullable
+     * @pattern ^[A-Za-z0-9][A-Za-z0-9\-_/.]{0,11}$
+     */
   invoicePrefix?: string | null;
+  /**
+     * @maxLength 500
+     * @nullable
+     */
+  invoiceNote?: string | null;
 }

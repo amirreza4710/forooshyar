@@ -16,7 +16,7 @@ export const ROLE_HIERARCHY: RoleDefinition[] = [
     enTitle: "Managing Director / CEO",
     color: "bg-amber-500/15 text-amber-300 border-amber-500/30",
     description: "بالاترین مقام پلتفرم؛ دسترسی کامل و نامحدود به تمامی بخش‌ها، تنظیمات زیرساختی، لاگ‌های امنیتی و مدیریت کاربران.",
-    allowedNav: ["/", "/dashboard", "/alerts", "/deliveries", "/new-order", "/orders", "/visits", "/targets", "/collections", "/commissions", "/reports", "/products", "/customers", "/users", "/profile"],
+    allowedNav: ["/", "/dashboard", "/alerts", "/deliveries", "/new-order", "/orders", "/visits", "/targets", "/collections", "/commissions", "/reports", "/products", "/customers", "/users", "/profile", "/branding"],
   },
   {
     id: "مدیر فروش",
@@ -25,7 +25,7 @@ export const ROLE_HIERARCHY: RoleDefinition[] = [
     enTitle: "Sales Director",
     color: "bg-blue-500/15 text-blue-400 border-blue-500/30",
     description: "مدیریت کل فرآیند فروش و کاتالوگ، نظارت بر سرپرستان و ویزیتورها، قیمت‌گذاری و تایید سفارشات.",
-    allowedNav: ["/", "/dashboard", "/alerts", "/deliveries", "/new-order", "/orders", "/visits", "/targets", "/collections", "/commissions", "/reports", "/products", "/customers", "/users", "/profile"],
+    allowedNav: ["/", "/dashboard", "/alerts", "/deliveries", "/new-order", "/orders", "/visits", "/targets", "/collections", "/commissions", "/reports", "/products", "/customers", "/users", "/profile", "/branding"],
   },
   {
     id: "سرپرست فروش",
@@ -34,7 +34,7 @@ export const ROLE_HIERARCHY: RoleDefinition[] = [
     enTitle: "Sales Supervisor",
     color: "bg-purple-500/15 text-purple-400 border-purple-500/30",
     description: "نظارت بر ویزیتورهای منطقه، تایید سفارشات میدانی، کنترل سقف اعتبار و مطالبات مشتریان.",
-    allowedNav: ["/", "/dashboard", "/alerts", "/deliveries", "/new-order", "/orders", "/visits", "/targets", "/collections", "/commissions", "/reports", "/products", "/customers", "/profile"],
+    allowedNav: ["/", "/dashboard", "/alerts", "/deliveries", "/new-order", "/orders", "/visits", "/targets", "/collections", "/commissions", "/reports", "/products", "/customers", "/profile", "/branding"],
   },
   {
     id: "حسابدار / مدیر مالی",
@@ -43,7 +43,7 @@ export const ROLE_HIERARCHY: RoleDefinition[] = [
     enTitle: "Financial Officer / Accountant",
     color: "bg-cyan-500/15 text-cyan-400 border-cyan-500/30",
     description: "تایید مالی فاکتورها، پایش سقف اعتبار و مانده چک‌های مشتریان، تسویه حساب موزعین و گزارشات مالی.",
-    allowedNav: ["/", "/dashboard", "/alerts", "/collections", "/commissions", "/reports", "/orders", "/customers", "/profile"],
+    allowedNav: ["/", "/dashboard", "/alerts", "/collections", "/commissions", "/reports", "/orders", "/customers", "/profile", "/branding"],
   },
   {
     id: "انباردار",

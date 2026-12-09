@@ -1,9 +1,9 @@
 import { drizzle } from "drizzle-orm/node-postgres";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, and, isNull } from "drizzle-orm";
 import pg from "pg";
 import * as schema from "./schema";
 
-export { eq, sql };
+export { eq, sql, and, isNull };
 
 const { Pool } = pg;
 

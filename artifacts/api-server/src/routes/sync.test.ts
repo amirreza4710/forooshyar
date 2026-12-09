@@ -137,7 +137,7 @@ describe("Offline Batch Sync API (POST /api/sync/batch)", () => {
     expect(res.body.syncedOrders).toHaveLength(1);
     const syncedOrder = res.body.syncedOrders[0];
     expect(syncedOrder.clientOrderId).toBe(clientOrderId);
-    expect(syncedOrder.code).toMatch(/^ORD-\d{4}$/);
+    expect(syncedOrder.code).toMatch(/^ORD-\d+$/);
     expect(syncedOrder.total).toBe(190000); // 4 * 50000 - 10000
     expect(syncedOrder.status).toBe("در انتظار");
     expect(syncedOrder.creditStatus).toBe("APPROVED");

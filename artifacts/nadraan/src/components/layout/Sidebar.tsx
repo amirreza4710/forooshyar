@@ -30,6 +30,7 @@ const NAV_GROUPS = [
       { href: "/reports", label: "گزارش‌ها و تحلیل‌ها", icon: BarChart3 },
       { href: "/products",  label: "کاتالوگ محصولات",  icon: Package },
       { href: "/customers", label: "مشتریان",           icon: Users },
+      { href: "/branding",  label: "سربرگ و برند سازمان", icon: Building2 },
       { href: "/users",     label: "مدیریت و تنظیمات",   icon: Building2 },
     ],
   },

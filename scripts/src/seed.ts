@@ -10,6 +10,8 @@ import {
   userOrganizationsTable,
   eq,
   sql,
+  and,
+  isNull,
 } from "@workspace/db";
 import bcrypt from "bcryptjs";
 
@@ -23,8 +25,12 @@ async function seed() {
 
   // ۰. سازمان‌ها — اول ساخته می‌شوند تا بک‌فیل و سید به آن‌ها وصل شوند.
   // onConflictDoNothing روی نام یکتا: اجرای دوباره سید، سازمان تکراری نمی‌سازد.
-  await db.insert(organizationsTable).values({ name: DEFAULT_ORG_NAME }).onConflictDoNothing();
-  await db.insert(organizationsTable).values({ name: SECOND_DEMO_ORG_NAME }).onConflictDoNothing();
+  // پیشوند فاکتور هر سازمان از اول متفاوت است تا سریال‌هایشان با هم برخورد نکنند (PR-2).
+  await db.insert(organizationsTable).values({ name: DEFAULT_ORG_NAME, invoicePrefix: "ORD-" }).onConflictDoNothing();
+  await db.insert(organizationsTable).values({ name: SECOND_DEMO_ORG_NAME, invoicePrefix: "ORD2-" }).onConflictDoNothing();
+  // اگر سازمان‌ها از سید قبلی بدون پیشوند ساخته شده‌اند، پیشوند پیش‌فرض را بده.
+  await db.update(organizationsTable).set({ invoicePrefix: "ORD-" }).where(and(eq(organizationsTable.name, DEFAULT_ORG_NAME), isNull(organizationsTable.invoicePrefix)));
+  await db.update(organizationsTable).set({ invoicePrefix: "ORD2-" }).where(and(eq(organizationsTable.name, SECOND_DEMO_ORG_NAME), isNull(organizationsTable.invoicePrefix)));
 
   const [defaultOrg] = await db
     .select({ id: organizationsTable.id })

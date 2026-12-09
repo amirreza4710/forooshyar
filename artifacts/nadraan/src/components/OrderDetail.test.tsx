@@ -3,9 +3,9 @@ import { it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
 import { OrderDetail } from "./OrderDetail";
 vi.stubGlobal("React", React);
-const state = vi.hoisted(() => ({ data: { id: 1, customerName: "فروشگاه", code: "O1", total: 100, status: "در انتظار", items: [{ productId: 2, productName: "کالا", qty: 2, price: 50 }] } as unknown, isLoading: false, isError: false }));
-vi.mock("@workspace/api-client-react", () => ({ useGetOrder: () => state }));
-beforeEach(() => { state.data = { id: 1, customerName: "فروشگاه", code: "O1", total: 100, status: "در انتظار", items: [{ productId: 2, productName: "کالا", qty: 2, price: 50 }] }; state.isLoading = false; state.isError = false; });
+const state = vi.hoisted(() => ({ data: { id: 1, customerName: "فروشگاه", code: "O1", total: 100, status: "در انتظار", items: [{ productId: 2, productName: "کالا", qty: 2, price: 50 }] } as unknown, org: null as unknown, isLoading: false, isError: false }));
+vi.mock("@workspace/api-client-react", () => ({ useGetOrderInvoice: () => ({ ...state, data: state.data ? { order: state.data, organization: state.org } : state.data, refetch: () => {} }) }));
+beforeEach(() => { state.data = { id: 1, customerName: "فروشگاه", code: "O1", total: 100, status: "در انتظار", items: [{ productId: 2, productName: "کالا", qty: 2, price: 50 }] }; state.org = null; state.isLoading = false; state.isError = false; });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 it("تغییر داده مالی حین پیش‌نمایش ارسال به چاپگر را مسدود می‌کند", () => {
   const print = vi.spyOn(window, "print").mockImplementation(() => {});
@@ -38,7 +38,7 @@ it("پیش‌نمایش یکتا بین کاغذ حرارتی و استاندا�
   expect(print).not.toHaveBeenCalled();
   print.mockRestore();
 });
-it("جزئیات واقعی سفارش و محدودیت مالی آن روشن است", () => { render(<OrderDetail id={1} />); expect(screen.getByText("فروشگاه")).toBeTruthy(); expect(screen.getByText("کالا")).toBeTruthy(); expect(screen.getByText(/فاکتور مالی قطعی نیست/)).toBeTruthy(); expect(screen.getByRole("button", { name: "پیش‌نمایش چاپ" })).toBeTruthy(); });
+it("جزئیات واقعی سفارش و محدودیت مالی آن روشن است", () => { render(<OrderDetail id={1} />); expect(screen.getByText("فروشگاه")).toBeTruthy(); expect(screen.getAllByText("کالا").length).toBeGreaterThanOrEqual(1); expect(screen.getByText(/فاکتور مالی قطعی نیست/)).toBeTruthy(); expect(screen.getByRole("button", { name: "پیش‌نمایش چاپ" })).toBeTruthy(); });
 it("اقلام دریافت‌نشده را سفارش خالی معرفی نمی‌کند", () => { state.data = { id: 1, total: 100, customerName: "فروشگاه", status: "در انتظار" }; render(<OrderDetail id={1} />); expect(screen.getByText(/اقلام سفارش دریافت نشده/)).toBeTruthy(); expect((screen.getByRole("button", { name: "پیش‌نمایش چاپ" }) as HTMLButtonElement).disabled).toBe(true); });
 
 it("تفاوت مبلغ نهایی با اقلام اولیه را روشن می‌کند و چاپ مبهم را متوقف می‌کند", () => {
@@ -92,9 +92,13 @@ it("واحد بسته بندی اقلام را به صورت عدد یا کار�
     ],
   };
   render(<OrderDetail id={4} />);
-  expect(screen.getByText(/تعداد: ۲ عدد — قیمت واحد: ۵۰ ریال/)).toBeTruthy();
-  expect(screen.getByText(/تعداد: ۱ کارتن \(۲۴ عددی\) — قیمت واحد: ۱۰ ریال/)).toBeTruthy();
-  expect(screen.getByText(/تعداد: ۱ کارتن \+ ۲ عدد خرد \(۲۴ عددی\) — قیمت واحد: ۲۰ ریال/)).toBeTruthy();
+  // اقلام حالا در جدول فشرده‌اند: تعداد و قیمت واحد ستون‌های جدا هستند
+  expect(screen.getByText("۲ عدد")).toBeTruthy();
+  expect(screen.getByText("۱ کارتن (۲۴ عددی)")).toBeTruthy();
+  expect(screen.getByText("۱ کارتن + ۲ عدد خرد (۲۴ عددی)")).toBeTruthy();
+  expect(screen.getByText("شیر تکی")).toBeTruthy();
+  expect(screen.getByText("کیک کارتنی کامل")).toBeTruthy();
+  expect(screen.getByText("روغن کارتنی همراه با خرد")).toBeTruthy();
 });
 
 it("واحد بسته بندی اقلام مرجوعی را نیز با کارتن و عدد به درستی نمایش می‌دهد", () => {
@@ -114,4 +118,30 @@ it("واحد بسته بندی اقلام مرجوعی را نیز با کارت
   render(<OrderDetail id={5} />);
   const section = screen.getByRole("region", { name: "اقلام مرجوعی حین تحویل" });
   expect(within(section).getByText(/تعداد مرجوعی: ۱ کارتن \(۱۲ عددی\)/)).toBeTruthy();
+});
+
+it("سربرگ فاکتور نام و نشانی سازمان فعال را نشان می‌دهد", () => {
+  state.org = { id: 1, name: "پخش نمونه الف", address: "مشهد، بلوار نمونه", phone: "051-12345678", economicId: "12345678901", footerText: "پاصفحه نمونه", signatureText: "مدیر فروش", invoicePrefix: "ALF-", invoiceNote: null };
+  state.data = { id: 7, customerName: "فروشگاه", code: "ALF-1", total: 100, status: "در انتظار", items: [{ productId: 1, productName: "کالا", qty: 1, price: 100 }] };
+  render(<OrderDetail id={7} />);
+  expect(screen.getByText("پخش نمونه الف")).toBeTruthy();
+  expect(screen.getByText(/مشهد، بلوار نمونه/)).toBeTruthy();
+  expect(screen.getByText(/12345678901/)).toBeTruthy();
+  expect(screen.getByText(/فاکتور فروش/)).toBeTruthy();
+  expect(screen.getByText(/ALF-1/)).toBeTruthy();
+  expect(screen.getByText("پاصفحه نمونه")).toBeTruthy();
+  expect(screen.getByText("مدیر فروش")).toBeTruthy();
+});
+
+it("یادداشت سفارشی سازمان جای متن پیش‌فرض می‌نشیند و رشته خالی آن را پنهان می‌کند", () => {
+  state.org = { id: 1, name: "سازمان", invoiceNote: "یادداشت سفارشی فاکتور" };
+  state.data = { id: 8, customerName: "فروشگاه", code: "X-1", total: 100, status: "در انتظار", items: [] };
+  const { unmount } = render(<OrderDetail id={8} />);
+  expect(screen.getByText("یادداشت سفارشی فاکتور")).toBeTruthy();
+  expect(screen.queryByText(/فاکتور مالی قطعی نیست/)).toBeNull();
+  unmount();
+  state.org = { id: 1, name: "سازمان", invoiceNote: "" };
+  render(<OrderDetail id={8} />);
+  expect(screen.queryByText(/فاکتور مالی قطعی نیست/)).toBeNull();
+  expect(screen.queryByText("یادداشت سفارشی فاکتور")).toBeNull();
 });

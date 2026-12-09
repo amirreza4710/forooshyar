@@ -21,7 +21,16 @@ export interface Organization {
   footerText?: string | null;
   /** @nullable */
   signatureText?: string | null;
-  /** @nullable */
+  /**
+     * @maxLength 12
+     * @nullable
+     * @pattern ^[A-Za-z0-9][A-Za-z0-9\-_/.]{0,11}$
+     */
   invoicePrefix?: string | null;
+  /**
+     * null = default disclaimer note; empty string = hide the note; other text = custom note
+     * @nullable
+     */
+  invoiceNote?: string | null;
   createdAt?: string;
 }
