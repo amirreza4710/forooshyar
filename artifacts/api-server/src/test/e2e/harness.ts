@@ -7,8 +7,9 @@ import jwt from "jsonwebtoken";
 // module is still initializing*, so `createDbMock` would be accessed before
 // initialization (Vitest "Cannot access '__vi_import_1__' before initialization").
 // Signing with the same SESSION_SECRET keeps tokens verifiable by requireAuth.
-function signToken(payload: { id: number; username: string; name: string; role: string }): string {
-  return jwt.sign(payload, process.env["SESSION_SECRET"] as string, { expiresIn: "15m" });
+function signToken(payload: { id: number; username: string; name: string; role: string; orgId?: number }): string {
+  // PR-1 multi-tenancy: همه توکن‌های E2E به سازمان تستی (id=1) وصل‌اند.
+  return jwt.sign({ orgId: 1, ...payload }, process.env["SESSION_SECRET"] as string, { expiresIn: "15m" });
 }
 
 export interface SettingsRow {
@@ -54,6 +55,29 @@ export interface AuditLogRow {
   createdAt: Date;
 }
 
+export interface OrganizationRow {
+  id: number;
+  name: string;
+  logoUrl: string | null;
+  address: string | null;
+  phone: string | null;
+  economicId: string | null;
+  footerText: string | null;
+  signatureText: string | null;
+  invoicePrefix: string | null;
+  createdAt: Date;
+}
+
+export interface UserOrganizationRow {
+  id: number;
+  userId: number;
+  organizationId: number;
+  role: string;
+  approvedBy: number | null;
+  approvedAt: Date | null;
+  createdAt: Date;
+}
+
 export interface ProductRow {
   id: number;
   code: string;
@@ -96,6 +120,8 @@ export interface StoreState {
   users: UserRow[];
   refreshTokens: RefreshTokenRow[];
   auditLogs: AuditLogRow[];
+  organizations: OrganizationRow[];
+  userOrganizations: UserOrganizationRow[];
   products: ProductRow[];
   customers: CustomerRow[];
   orders: OrderRow[];
@@ -104,6 +130,8 @@ export interface StoreState {
     users: number;
     refreshTokens: number;
     auditLogs: number;
+    organizations: number;
+    userOrganizations: number;
     products: number;
     customers: number;
     orders: number;
@@ -158,6 +186,25 @@ function initialStoreState(): StoreState {
         deletedAt: null,
       },
     ],
+    organizations: [
+      {
+        id: 1,
+        name: "سازمان تستی",
+        logoUrl: null,
+        address: null,
+        phone: null,
+        economicId: null,
+        footerText: null,
+        signatureText: null,
+        invoicePrefix: null,
+        createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      },
+    ],
+    userOrganizations: [
+      { id: 1, userId: 1, organizationId: 1, role: "manager", approvedBy: 1, approvedAt: new Date("2026-01-01T00:00:00.000Z"), createdAt: new Date("2026-01-01T00:00:00.000Z") },
+      { id: 2, userId: 2, organizationId: 1, role: "rep", approvedBy: 1, approvedAt: new Date("2026-01-01T00:00:00.000Z"), createdAt: new Date("2026-01-01T00:00:00.000Z") },
+      { id: 3, userId: 3, organizationId: 1, role: "manager", approvedBy: 1, approvedAt: new Date("2026-01-01T00:00:00.000Z"), createdAt: new Date("2026-01-01T00:00:00.000Z") },
+    ],
     refreshTokens: [],
     auditLogs: [],
     products: [],
@@ -168,6 +215,8 @@ function initialStoreState(): StoreState {
       users: 3,
       refreshTokens: 0,
       auditLogs: 0,
+      organizations: 1,
+      userOrganizations: 3,
       products: 0,
       customers: 0,
       orders: 0,
@@ -250,6 +299,8 @@ function resolveTableKey(table: any): keyof Omit<StoreState, "autoInc"> | null {
   if (name === "users" || table === "usersTable") return "users";
   if (name === "refresh_tokens" || table === "refreshTokensTable") return "refreshTokens";
   if (name === "audit_logs" || table === "auditLogsTable") return "auditLogs";
+  if (name === "organizations" || table === "organizationsTable") return "organizations";
+  if (name === "user_organizations" || table === "userOrganizationsTable") return "userOrganizations";
   if (name === "products" || table === "productsTable") return "products";
   if (name === "customers" || table === "customersTable") return "customers";
   if (name === "orders" || table === "ordersTable") return "orders";
@@ -355,6 +406,39 @@ export function createDbMock() {
           // Special filters based on known routes
           if (key === "settings") {
             // Settings singleton
+          } else if (key === "organizations") {
+            const predText = sqlToText(wherePredicate);
+            if (predText.includes("name")) {
+              const nMatch = predText.match(/name\s*=\s*([^\s)]+)/);
+              if (nMatch) {
+                const nm = nMatch[1].replace(/['"]/g, "");
+                items = items.filter((o: any) => o.name === nm);
+              }
+            }
+            const inMatch = predText.match(/\bid\s+in\s*\(([^)]+)\)/i);
+            if (inMatch) {
+              const ids = inMatch[1].split(",").map((x) => Number(x.trim()));
+              items = items.filter((o: any) => ids.includes(o.id));
+            } else {
+              const idMatch = predText.match(/(?:^|[^_])\bid\s*=\s*(\d+)/);
+              if (idMatch) items = items.filter((o: any) => o.id === Number(idMatch[1]));
+            }
+          } else if (key === "userOrganizations") {
+            const predText = sqlToText(wherePredicate);
+            if (predText.includes("user_id")) {
+              const uMatch = predText.match(/user_id\s*=\s*(\d+)/);
+              if (uMatch) items = items.filter((m: any) => m.userId === Number(uMatch[1]));
+            }
+            if (predText.includes("organization_id")) {
+              const oMatch = predText.match(/organization_id\s*=\s*(\d+)/);
+              if (oMatch) items = items.filter((m: any) => m.organizationId === Number(oMatch[1]));
+            }
+            if (predText.includes("approved_at is not null")) {
+              items = items.filter((m: any) => m.approvedAt !== null && m.approvedAt !== undefined);
+            }
+            if (predText.includes("approved_at is null")) {
+              items = items.filter((m: any) => m.approvedAt === null || m.approvedAt === undefined);
+            }
           } else if (key === "users") {
             const predText = sqlToText(wherePredicate);
             if (predText.includes("username")) {
@@ -644,6 +728,31 @@ export function createDbMock() {
       createdAt: "created_at",
       tableName: "audit_logs",
       _: { name: "audit_logs" },
+    },
+    organizationsTable: {
+      id: "id",
+      name: "name",
+      logoUrl: "logo_url",
+      address: "address",
+      phone: "phone",
+      economicId: "economic_id",
+      footerText: "footer_text",
+      signatureText: "signature_text",
+      invoicePrefix: "invoice_prefix",
+      createdAt: "created_at",
+      tableName: "organizations",
+      _: { name: "organizations" },
+    },
+    userOrganizationsTable: {
+      id: "id",
+      userId: "user_id",
+      organizationId: "organization_id",
+      role: "role",
+      approvedBy: "approved_by",
+      approvedAt: "approved_at",
+      createdAt: "created_at",
+      tableName: "user_organizations",
+      _: { name: "user_organizations" },
     },
     productsTable: {
       id: "id",

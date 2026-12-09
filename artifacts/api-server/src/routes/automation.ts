@@ -2,6 +2,7 @@ import { Router, type Request } from "express";
 import { db, auditLogsTable } from "@workspace/db";
 import { desc, eq } from "drizzle-orm";
 import { requireAuth, requireRole, type JwtPayload } from "../lib/auth";
+import { requireOrg, type OrgRequest } from "../lib/org-scope";
 import { SUPERVISOR_AND_ADMIN_ROLES } from "../lib/ledger";
 import {
   ListAutomationLogsQueryParams,
@@ -17,6 +18,7 @@ const router = Router();
 router.post(
   "/automation/run",
   requireAuth,
+  requireOrg,
   requireRole(...SUPERVISOR_AND_ADMIN_ROLES),
   async (req, res): Promise<void> => {
     const parsed = RunAutomationBody.safeParse(req.body ?? {});
@@ -26,6 +28,7 @@ router.post(
     }
 
     const user = (req as Request & { user: JwtPayload }).user;
+    const orgId = (req as OrgRequest).orgId;
     const result = await runAutomationWorkflows({
       workflows: parsed.data.workflows as AutomationWorkflowId[] | undefined,
       inactivityHours: parsed.data.inactivityHours,
@@ -33,6 +36,7 @@ router.post(
       actorUserId: user.id,
       actorName: user.name,
       ipAddress: req.ip || null,
+      orgId,
     });
 
     res.status(200).json(result);

@@ -2,13 +2,15 @@ import { Router, type Request } from "express";
 import { db, collectionsTable, ordersTable, targetsTable, usersTable } from "@workspace/db";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import { requireAuth, type JwtPayload } from "../lib/auth";
+import { requireOrg, orgEq, type OrgRequest } from "../lib/org-scope";
 import { canViewAllCommissions, isSalesRepRole } from "../lib/ledger";
 
 const router = Router();
 
-router.get("/commissions/summary", requireAuth, async (req, res): Promise<void> => {
+router.get("/commissions/summary", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
-  const userConditions = [isNull(usersTable.deletedAt)];
+  const orgId = (req as OrgRequest).orgId;
+  const userConditions = [isNull(usersTable.deletedAt), orgEq(usersTable, orgId)];
 
   if (!canViewAllCommissions(user.role)) {
     userConditions.push(eq(usersTable.id, user.id));
@@ -19,15 +21,15 @@ router.get("/commissions/summary", requireAuth, async (req, res): Promise<void> 
     db
       .select({ id: ordersTable.id, userId: ordersTable.userId, total: ordersTable.total, items: ordersTable.items })
       .from(ordersTable)
-      .where(and(isNull(ordersTable.deletedAt), ne(ordersTable.status, "لغو شده"))),
+      .where(and(isNull(ordersTable.deletedAt), ne(ordersTable.status, "لغو شده"), orgEq(ordersTable, orgId))),
     db
       .select({ userId: collectionsTable.userId, orderId: collectionsTable.orderId, amount: collectionsTable.amount })
       .from(collectionsTable)
-      .where(and(isNull(collectionsTable.deletedAt), eq(collectionsTable.status, "CLEARED"))),
+      .where(and(isNull(collectionsTable.deletedAt), eq(collectionsTable.status, "CLEARED"), orgEq(collectionsTable, orgId))),
     db
       .select()
       .from(targetsTable)
-      .where(isNull(targetsTable.deletedAt)),
+      .where(and(isNull(targetsTable.deletedAt), orgEq(targetsTable, orgId))),
   ]);
 
   // وصولی تسویه‌شده به صاحب سفارش تعلق می‌گیرد، نه لزوماً به ثبت‌کننده وصولی

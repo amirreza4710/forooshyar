@@ -25,8 +25,30 @@ vi.mock("@workspace/db", () => {
   };
   return {
     db: mockDb,
+    organizationsTable: {
+      id: "id",
+      name: "name",
+      logoUrl: "logo_url",
+      address: "address",
+      phone: "phone",
+      economicId: "economic_id",
+      footerText: "footer_text",
+      signatureText: "signature_text",
+      invoicePrefix: "invoice_prefix",
+      createdAt: "created_at",
+    },
+    userOrganizationsTable: {
+      id: "id",
+      userId: "user_id",
+      organizationId: "organization_id",
+      role: "role",
+      approvedBy: "approved_by",
+      approvedAt: "approved_at",
+      createdAt: "created_at",
+    },
     usersTable: {
       id: "id",
+      organizationId: "organization_id",
       username: "username",
       password: "password",
       name: "name",
@@ -36,6 +58,7 @@ vi.mock("@workspace/db", () => {
     },
     refreshTokensTable: {
       id: "id",
+      organizationId: "organization_id",
       userId: "user_id",
       tokenHash: "token_hash",
       revokedAt: "revoked_at",
@@ -66,6 +89,7 @@ vi.mock("@workspace/db", () => {
     },
     ordersTable: {
       id: "id",
+      organizationId: "organization_id",
       code: "code",
       customerId: "customer_id",
       customerName: "customer_name",
@@ -79,6 +103,7 @@ vi.mock("@workspace/db", () => {
     },
     productsTable: {
       id: "id",
+      organizationId: "organization_id",
       name: "name",
       code: "code",
       stock: "stock",
@@ -88,12 +113,14 @@ vi.mock("@workspace/db", () => {
     },
     customersTable: {
       id: "id",
+      organizationId: "organization_id",
       name: "name",
       code: "code",
       deletedAt: "deleted_at",
     },
     collectionsTable: {
       id: "id",
+      organizationId: "organization_id",
       customerId: "customer_id",
       status: "status",
       amount: "amount",
@@ -101,6 +128,7 @@ vi.mock("@workspace/db", () => {
     },
     visitsTable: {
       id: "id",
+      organizationId: "organization_id",
       customerId: "customer_id",
       orderId: "order_id",
       status: "status",
@@ -145,12 +173,14 @@ describe("Empirical Challenger Stress Suite — Milestone 1 (D1, D2, D3)", () =>
     username: adminUser.username,
     name: adminUser.name,
     role: adminUser.role,
+    orgId: 1,
   });
   const repToken = signToken({
     id: repUser.id,
     username: repUser.username,
     name: repUser.name,
     role: repUser.role,
+    orgId: 1,
   });
 
   beforeEach(() => {

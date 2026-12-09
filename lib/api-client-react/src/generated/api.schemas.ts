@@ -49,10 +49,113 @@ export interface LoginInput {
   password: string;
 }
 
+export interface OrganizationSummary {
+  id: number;
+  name: string;
+}
+
 export interface AuthResponse {
   token: string;
   refreshToken: string;
   user: User;
+  organization?: OrganizationSummary;
+}
+
+export interface Organization {
+  id: number;
+  name: string;
+  /** @nullable */
+  logoUrl?: string | null;
+  /** @nullable */
+  address?: string | null;
+  /** @nullable */
+  phone?: string | null;
+  /** @nullable */
+  economicId?: string | null;
+  /** @nullable */
+  footerText?: string | null;
+  /** @nullable */
+  signatureText?: string | null;
+  /** @nullable */
+  invoicePrefix?: string | null;
+  createdAt?: string;
+}
+
+export type UserOrganizationRole = typeof UserOrganizationRole[keyof typeof UserOrganizationRole];
+
+
+export const UserOrganizationRole = {
+  manager: 'manager',
+  rep: 'rep',
+} as const;
+
+export interface UserOrganization {
+  id: number;
+  name: string;
+  role: UserOrganizationRole;
+  isActive: boolean;
+}
+
+export interface SwitchOrgInput {
+  organizationId: number;
+  refreshToken?: string;
+}
+
+export interface SwitchOrgResponse {
+  token: string;
+  refreshToken?: string;
+  user: User;
+  organization: OrganizationSummary;
+}
+
+export interface CreateOrganizationInput {
+  name: string;
+  /** @nullable */
+  logoUrl?: string | null;
+  /** @nullable */
+  address?: string | null;
+  /** @nullable */
+  phone?: string | null;
+  /** @nullable */
+  economicId?: string | null;
+  /** @nullable */
+  footerText?: string | null;
+  /** @nullable */
+  signatureText?: string | null;
+  /** @nullable */
+  invoicePrefix?: string | null;
+}
+
+export type AddMemberInputRole = typeof AddMemberInputRole[keyof typeof AddMemberInputRole];
+
+
+export const AddMemberInputRole = {
+  manager: 'manager',
+  rep: 'rep',
+} as const;
+
+export interface AddMemberInput {
+  userId: number;
+  role?: AddMemberInputRole;
+}
+
+export type OrganizationMemberRole = typeof OrganizationMemberRole[keyof typeof OrganizationMemberRole];
+
+
+export const OrganizationMemberRole = {
+  manager: 'manager',
+  rep: 'rep',
+} as const;
+
+export interface OrganizationMember {
+  userId: number;
+  username: string;
+  name: string;
+  role: OrganizationMemberRole;
+  /** @nullable */
+  approvedAt?: string | null;
+  /** @nullable */
+  approvedBy?: number | null;
 }
 
 export interface UserInput {

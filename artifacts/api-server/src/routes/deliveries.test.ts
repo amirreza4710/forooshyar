@@ -21,6 +21,7 @@ describe("deliveries routes", () => {
   let managerToken: string;
   let driverId: number;
   let customerId: number;
+  let orgId: number;
 
   beforeEach(async () => {
     const manager = await createTestUser("مدیر عامل");
@@ -32,6 +33,7 @@ describe("deliveries routes", () => {
     const customer = await createTestCustomer("مشتری توزیع");
     createdCustomerIds.push(customer.id);
     customerId = customer.id;
+    orgId = customer.organizationId!;
   });
 
   afterEach(async () => {
@@ -352,6 +354,7 @@ describe("deliveries routes", () => {
       .insert(ordersTable)
       .values({
         code: `ORD-DISC-${Date.now()}`,
+        organizationId: orgId,
         customerId,
         customerName: "مشتری تخفیف‌دار",
         userId: driverId,
@@ -370,6 +373,7 @@ describe("deliveries routes", () => {
       .insert(deliveriesTable)
       .values({
         code: `DLV-DISC-${Date.now()}`,
+        organizationId: orgId,
         orderId: order!.id,
         orderCode: order!.code,
         customerId,

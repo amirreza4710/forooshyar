@@ -4,9 +4,13 @@ import { z } from "zod/v4";
 import { ordersTable } from "./orders";
 import { customersTable } from "./customers";
 import { usersTable } from "./users";
+import { organizationsTable } from "./organizations";
 
 export const deliveriesTable = pgTable("deliveries", {
   id: serial("id").primaryKey(),
+  // سازمان مالک رکورد (multi-tenancy) — همه کوئری‌های مستأجر باید
+  // روی همین ستون فیلتر شوند. nullable برای backfill امن در push.
+  organizationId: integer("organization_id").references(() => organizationsTable.id),
   code: text("code").notNull().unique(),
   orderId: integer("order_id").notNull().references(() => ordersTable.id),
   orderCode: text("order_code").notNull(),
@@ -28,6 +32,7 @@ export const deliveriesTable = pgTable("deliveries", {
   statusIdx: index("deliveries_status_idx").on(table.status),
   createdAtIdx: index("deliveries_created_at_idx").on(table.createdAt),
   deletedAtIdx: index("deliveries_deleted_at_idx").on(table.deletedAt),
+  organizationIdIdx: index("deliveries_organization_id_idx").on(table.organizationId),
 }));
 
 export const insertDeliverySchema = createInsertSchema(deliveriesTable).omit({ code: true, id: true, createdAt: true, deletedAt: true });

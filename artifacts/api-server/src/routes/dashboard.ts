@@ -2,6 +2,7 @@ import { Router, type Request } from "express";
 import { db, ordersTable, customersTable, productsTable, collectionsTable, visitsTable, targetsTable } from "@workspace/db";
 import { sql, count, sum, isNull, and, eq, lte, ne, lt, gte, desc } from "drizzle-orm";
 import { requireAuth, type JwtPayload } from "../lib/auth";
+import { requireOrg, orgEq, type OrgRequest } from "../lib/org-scope";
 import { isAccountantRole, isSupervisorOrAdminRole } from "../lib/ledger";
 
 const router = Router();
@@ -20,7 +21,7 @@ function canViewCompanyDashboard(role?: string | null): boolean {
   return isSupervisorOrAdminRole(role) || isAccountantRole(role);
 }
 
-async function computeExtraKpis(scopedUserId: number | null): Promise<{
+async function computeExtraKpis(scopedUserId: number | null, orgId: number): Promise<{
   grossProfit: number;
   pendingOrdersCount: number;
   lowStockCount: number;
@@ -38,6 +39,7 @@ async function computeExtraKpis(scopedUserId: number | null): Promise<{
       .where(
         and(
           isNull(ordersTable.deletedAt),
+          orgEq(ordersTable, orgId),
           eq(ordersTable.status, "در انتظار"),
           ...(scopedUserId !== null ? [eq(ordersTable.userId, scopedUserId)] : []),
         ),
@@ -51,7 +53,7 @@ async function computeExtraKpis(scopedUserId: number | null): Promise<{
     const [lowStockRow] = await db
       .select({ count: count() })
       .from(productsTable)
-      .where(and(isNull(productsTable.deletedAt), lte(productsTable.stock, productsTable.minStock)));
+      .where(and(isNull(productsTable.deletedAt), orgEq(productsTable, orgId), lte(productsTable.stock, productsTable.minStock)));
     lowStockCount = Number(lowStockRow?.count ?? 0) || 0;
   } catch {
     lowStockCount = 0;
@@ -64,6 +66,7 @@ async function computeExtraKpis(scopedUserId: number | null): Promise<{
       .where(
         and(
           isNull(collectionsTable.deletedAt),
+          orgEq(collectionsTable, orgId),
           eq(collectionsTable.status, "BOUNCED"),
           ...(scopedUserId !== null ? [eq(collectionsTable.userId, scopedUserId)] : []),
         ),
@@ -78,13 +81,14 @@ async function computeExtraKpis(scopedUserId: number | null): Promise<{
       db
         .select({ id: productsTable.id, costPrice: productsTable.costPrice })
         .from(productsTable)
-        .where(isNull(productsTable.deletedAt)),
+        .where(and(isNull(productsTable.deletedAt), orgEq(productsTable, orgId))),
       db
         .select({ total: ordersTable.total, items: ordersTable.items })
         .from(ordersTable)
         .where(
           and(
             isNull(ordersTable.deletedAt),
+            orgEq(ordersTable, orgId),
             ne(ordersTable.status, "لغو شده"),
             ...(scopedUserId !== null ? [eq(ordersTable.userId, scopedUserId)] : []),
           ),
@@ -121,16 +125,20 @@ async function computeExtraKpis(scopedUserId: number | null): Promise<{
 router.get(
   "/dashboard/summary",
   requireAuth,
+  requireOrg,
   async (req, res): Promise<void> => {
     const user = (req as Request & { user: JwtPayload }).user;
+    const orgId = (req as OrgRequest).orgId;
     const scopedUserId = canViewCompanyDashboard(user?.role) ? null : (user?.id ?? null);
     const activeOrderFilter = and(
       isNull(ordersTable.deletedAt),
+      orgEq(ordersTable, orgId),
       ne(ordersTable.status, "لغو شده"),
       ...(scopedUserId !== null ? [eq(ordersTable.userId, scopedUserId)] : []),
     );
     const recentOrderFilter = and(
       isNull(ordersTable.deletedAt),
+      orgEq(ordersTable, orgId),
       ...(scopedUserId !== null ? [eq(ordersTable.userId, scopedUserId)] : []),
     );
 
@@ -153,11 +161,11 @@ router.get(
         db
           .select({ count: count() })
           .from(customersTable)
-          .where(isNull(customersTable.deletedAt)),
+          .where(and(isNull(customersTable.deletedAt), orgEq(customersTable, orgId))),
         db
           .select({ count: count() })
           .from(productsTable)
-          .where(isNull(productsTable.deletedAt)),
+          .where(and(isNull(productsTable.deletedAt), orgEq(productsTable, orgId))),
         db
           .select()
           .from(ordersTable)
@@ -166,7 +174,7 @@ router.get(
           .limit(8),
       ]);
 
-      const extraKpis = await computeExtraKpis(scopedUserId);
+      const extraKpis = await computeExtraKpis(scopedUserId, orgId);
 
       const totalSalesRaw = salesRow?.total;
       const totalSales =
@@ -202,10 +210,11 @@ router.get(
   },
 );
 
-router.get("/dashboard/sales-chart", requireAuth, async (req, res): Promise<void> => {
+router.get("/dashboard/sales-chart", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
   const scopedUserId = canViewCompanyDashboard(user?.role) ? null : (user?.id ?? null);
-  const cacheKey = scopedUserId === null ? "all" : `user:${scopedUserId}`;
+  const cacheKey = `org:${orgId}:` + (scopedUserId === null ? "all" : `user:${scopedUserId}`);
 
   const now = Date.now();
   const cached = salesChartCache.get(cacheKey);
@@ -232,6 +241,7 @@ router.get("/dashboard/sales-chart", requireAuth, async (req, res): Promise<void
         and(
           sql`${ordersTable.createdAt} >= NOW() - INTERVAL '7 days'`,
           isNull(ordersTable.deletedAt),
+          orgEq(ordersTable, orgId),
           ne(ordersTable.status, "لغو شده"),
           ...(scopedUserId !== null ? [eq(ordersTable.userId, scopedUserId)] : []),
         )
@@ -262,9 +272,10 @@ router.get("/dashboard/sales-chart", requireAuth, async (req, res): Promise<void
   }
 });
 
-router.get("/dashboard/morning-briefing", requireAuth, async (req, res): Promise<void> => {
+router.get("/dashboard/morning-briefing", requireAuth, requireOrg, async (req, res): Promise<void> => {
   try {
     const user = (req as Request & { user: JwtPayload }).user;
+    const orgId = (req as OrgRequest).orgId;
     const scopedUserId = canViewCompanyDashboard(user?.role) ? null : (user?.id ?? null);
 
     const now = new Date();
@@ -294,6 +305,7 @@ router.get("/dashboard/morning-briefing", requireAuth, async (req, res): Promise
         .where(
           and(
             isNull(collectionsTable.deletedAt),
+            orgEq(collectionsTable, orgId),
             eq(collectionsTable.status, "PENDING"),
             lt(collectionsTable.dueDate, now),
             ...collectionScope,
@@ -313,6 +325,7 @@ router.get("/dashboard/morning-briefing", requireAuth, async (req, res): Promise
         .where(
           and(
             isNull(collectionsTable.deletedAt),
+            orgEq(collectionsTable, orgId),
             eq(collectionsTable.status, "PENDING"),
             lt(collectionsTable.dueDate, now),
             ...collectionScope,
@@ -326,6 +339,7 @@ router.get("/dashboard/morning-briefing", requireAuth, async (req, res): Promise
         .where(
           and(
             isNull(ordersTable.deletedAt),
+            orgEq(ordersTable, orgId),
             ne(ordersTable.status, "لغو شده"),
             gte(ordersTable.createdAt, startOfMonth),
             ...orderScope,
@@ -334,14 +348,14 @@ router.get("/dashboard/morning-briefing", requireAuth, async (req, res): Promise
       db
         .select({ totalTarget: sum(targetsTable.targetAmount) })
         .from(targetsTable)
-        .where(and(isNull(targetsTable.deletedAt), ...targetScope)),
+        .where(and(isNull(targetsTable.deletedAt), orgEq(targetsTable, orgId), ...targetScope)),
       db
         .select({
           status: visitsTable.status,
           result: visitsTable.result,
         })
         .from(visitsTable)
-        .where(and(isNull(visitsTable.deletedAt), gte(visitsTable.checkIn, startOfDay), ...visitScope)),
+        .where(and(isNull(visitsTable.deletedAt), orgEq(visitsTable, orgId), gte(visitsTable.checkIn, startOfDay), ...visitScope)),
     ]);
 
     const achievedAmount = Number(monthSales?.total ?? 0) || 0;

@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { db, visitsTable, customersTable, ordersTable } from "@workspace/db";
 import { eq, sql, and, isNull, desc, ne } from "drizzle-orm";
 import { requireAuth, type JwtPayload } from "../lib/auth";
+import { requireOrg, orgEq, type OrgRequest } from "../lib/org-scope";
 import {
   CreateVisitBody,
   UpdateVisitBody,
@@ -33,8 +34,9 @@ function serializeVisit(v: typeof visitsTable.$inferSelect) {
 // ─── GET /visits (List visits with filters) ───
 const VALID_VISIT_STATUSES = new Set(["IN_PROGRESS", "COMPLETED", "CANCELLED"]);
 
-router.get("/visits", requireAuth, async (req, res): Promise<void> => {
+router.get("/visits", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
   const queryParsed = ListVisitsQueryParams.safeParse(req.query);
   if (!queryParsed.success) {
     res.status(400).json({ error: queryParsed.error.message });
@@ -70,7 +72,7 @@ router.get("/visits", requireAuth, async (req, res): Promise<void> => {
     }
   }
 
-  const conditions = [isNull(visitsTable.deletedAt)];
+  const conditions = [isNull(visitsTable.deletedAt), orgEq(visitsTable, orgId)];
 
   // ایزولاسیون داده ویزیتور: نماینده فروش فقط ویزیت‌های خود را می‌بیند
   const isManager = canViewAllVisits(user.role);
@@ -96,9 +98,10 @@ router.get("/visits", requireAuth, async (req, res): Promise<void> => {
 });
 
 // ─── GET /visits/stats/summary (Daily & Conversion stats) ───
-router.get("/visits/stats/summary", requireAuth, async (req, res): Promise<void> => {
+router.get("/visits/stats/summary", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
-  const conditions = [isNull(visitsTable.deletedAt)];
+  const orgId = (req as OrgRequest).orgId;
+  const conditions = [isNull(visitsTable.deletedAt), orgEq(visitsTable, orgId)];
   if (!canViewAllVisits(user.role)) {
     conditions.push(eq(visitsTable.userId, user.id));
   }
@@ -125,7 +128,7 @@ router.get("/visits/stats/summary", requireAuth, async (req, res): Promise<void>
 });
 
 // ─── POST /visits (Check-in / Start customer visit) ───
-router.post("/visits", requireAuth, async (req, res): Promise<void> => {
+router.post("/visits", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const parsed = CreateVisitBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
@@ -133,6 +136,7 @@ router.post("/visits", requireAuth, async (req, res): Promise<void> => {
   }
 
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
   const { customerId, latitude, longitude, notes } = parsed.data;
   if (!isValidPgIntId(customerId)) {
     res.status(400).json({ error: "شناسه مشتری نامعتبر است" });
@@ -143,7 +147,7 @@ router.post("/visits", requireAuth, async (req, res): Promise<void> => {
     const [customer] = await tx
       .select()
       .from(customersTable)
-      .where(and(eq(customersTable.id, customerId), isNull(customersTable.deletedAt)));
+      .where(and(eq(customersTable.id, customerId), isNull(customersTable.deletedAt), orgEq(customersTable, orgId)));
 
     if (!customer) {
       throw Object.assign(new Error("مشتری مورد نظر یافت نشد"), { status: 404 });
@@ -154,6 +158,7 @@ router.post("/visits", requireAuth, async (req, res): Promise<void> => {
       .insert(visitsTable)
       .values({
         code: tempCode,
+        organizationId: orgId,
         customerId,
         customerName: customer.name,
         userId: user.id,
@@ -170,7 +175,7 @@ router.post("/visits", requireAuth, async (req, res): Promise<void> => {
     const [saved] = await tx
       .update(visitsTable)
       .set({ code: formattedCode })
-      .where(eq(visitsTable.id, created!.id))
+      .where(and(eq(visitsTable.id, created!.id), orgEq(visitsTable, orgId)))
       .returning();
 
     await logAudit(tx, {
@@ -190,7 +195,7 @@ router.post("/visits", requireAuth, async (req, res): Promise<void> => {
 });
 
 // ─── GET /visits/:id (Visit detail) ───
-router.get("/visits/:id", requireAuth, async (req, res): Promise<void> => {
+router.get("/visits/:id", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const paramParsed = GetVisitParams.safeParse(req.params);
   if (!paramParsed.success) {
     res.status(400).json({ error: paramParsed.error.message });
@@ -202,11 +207,12 @@ router.get("/visits/:id", requireAuth, async (req, res): Promise<void> => {
   }
 
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
 
   const [visit] = await db
     .select()
     .from(visitsTable)
-    .where(and(eq(visitsTable.id, paramParsed.data.id), isNull(visitsTable.deletedAt)));
+    .where(and(eq(visitsTable.id, paramParsed.data.id), isNull(visitsTable.deletedAt), orgEq(visitsTable, orgId)));
 
   if (!visit) {
     res.status(404).json({ error: "ویزیت مورد نظر یافت نشد" });
@@ -222,7 +228,7 @@ router.get("/visits/:id", requireAuth, async (req, res): Promise<void> => {
 });
 
 // ─── PATCH /visits/:id (Check-out & Record Outcome) ───
-router.patch("/visits/:id", requireAuth, async (req, res): Promise<void> => {
+router.patch("/visits/:id", requireAuth, requireOrg, async (req, res): Promise<void> => {
   const paramParsed = UpdateVisitParams.safeParse(req.params);
   if (!paramParsed.success) {
     res.status(400).json({ error: paramParsed.error.message });
@@ -240,6 +246,7 @@ router.patch("/visits/:id", requireAuth, async (req, res): Promise<void> => {
   }
 
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
   const visitId = paramParsed.data.id;
 
   const { status, result, notes, orderId } = bodyParsed.data;
@@ -252,7 +259,7 @@ router.patch("/visits/:id", requireAuth, async (req, res): Promise<void> => {
     const [existing] = await tx
       .select()
       .from(visitsTable)
-      .where(and(eq(visitsTable.id, visitId), isNull(visitsTable.deletedAt)))
+      .where(and(eq(visitsTable.id, visitId), isNull(visitsTable.deletedAt), orgEq(visitsTable, orgId)))
       .for("update");
 
     if (!existing) return null;
@@ -285,7 +292,7 @@ router.patch("/visits/:id", requireAuth, async (req, res): Promise<void> => {
         const [order] = await tx
           .select()
           .from(ordersTable)
-          .where(and(eq(ordersTable.id, orderId), isNull(ordersTable.deletedAt)))
+          .where(and(eq(ordersTable.id, orderId), isNull(ordersTable.deletedAt), orgEq(ordersTable, orgId)))
           .for("update");
 
         if (!order) {
@@ -324,6 +331,7 @@ router.patch("/visits/:id", requireAuth, async (req, res): Promise<void> => {
               eq(visitsTable.orderId, orderId),
               ne(visitsTable.id, visitId),
               isNull(visitsTable.deletedAt),
+              orgEq(visitsTable, orgId),
             ),
           )
           .limit(1);
@@ -338,7 +346,7 @@ router.patch("/visits/:id", requireAuth, async (req, res): Promise<void> => {
           await tx
             .update(ordersTable)
             .set({ visitId })
-            .where(eq(ordersTable.id, orderId));
+            .where(and(eq(ordersTable.id, orderId), orgEq(ordersTable, orgId)));
         }
       }
     }
@@ -355,7 +363,7 @@ router.patch("/visits/:id", requireAuth, async (req, res): Promise<void> => {
         orderId: orderId !== undefined ? orderId : existing.orderId,
         checkOut: checkOutTime,
       })
-      .where(eq(visitsTable.id, visitId))
+      .where(and(eq(visitsTable.id, visitId), orgEq(visitsTable, orgId)))
       .returning();
 
     const auditAction =

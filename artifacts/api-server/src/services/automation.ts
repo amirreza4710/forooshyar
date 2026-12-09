@@ -6,6 +6,7 @@ import {
   visitsTable,
 } from "@workspace/db";
 import { and, eq, gte, isNull, ne } from "drizzle-orm";
+import { orgEq } from "../lib/org-scope";
 import { logAudit } from "../lib/audit";
 import { broadcast } from "../lib/notifications";
 import { isSalesRepRole } from "../lib/ledger";
@@ -34,6 +35,8 @@ export interface AutomationRunOptions {
   actorUserId?: number | null;
   actorName: string;
   ipAddress?: string | null;
+  /** سازمان فعال درخواست‌کننده؛ وقتی داده شود همه خواندن‌ها به آن محدود می‌شود. */
+  orgId?: number;
 }
 
 export interface AutomationRunResult {
@@ -56,6 +59,10 @@ export async function runAutomationWorkflows(
       ? Array.from(new Set(options.workflows))
       : ALL_AUTOMATION_WORKFLOWS;
 
+  const orgId = options.orgId;
+  const orgFilter = (table: Parameters<typeof orgEq>[0]) =>
+    orgId !== undefined ? [orgEq(table, orgId)] : [];
+
   const inactivityHours = Math.max(1, Math.min(720, options.inactivityHours ?? 24));
   const reminderLookaheadHours = Math.max(
     1,
@@ -77,13 +84,14 @@ export async function runAutomationWorkflows(
               isNull(ordersTable.deletedAt),
               ne(ordersTable.status, "لغو شده"),
               gte(ordersTable.createdAt, startOfDay),
+              ...orgFilter(ordersTable),
             ),
           ),
         db
           .select({ status: visitsTable.status, result: visitsTable.result })
           .from(visitsTable)
           .where(
-            and(isNull(visitsTable.deletedAt), gte(visitsTable.checkIn, startOfDay)),
+            and(isNull(visitsTable.deletedAt), gte(visitsTable.checkIn, startOfDay), ...orgFilter(visitsTable)),
           ),
         db
           .select({ amount: collectionsTable.amount })
@@ -93,6 +101,7 @@ export async function runAutomationWorkflows(
               isNull(collectionsTable.deletedAt),
               eq(collectionsTable.status, "CLEARED"),
               gte(collectionsTable.createdAt, startOfDay),
+              ...orgFilter(collectionsTable),
             ),
           ),
       ]);
@@ -149,11 +158,11 @@ export async function runAutomationWorkflows(
       const cutoffTs = now.getTime() - inactivityHours * 3600_000;
 
       const [allUsers, allVisits] = await Promise.all([
-        db.select().from(usersTable).where(isNull(usersTable.deletedAt)),
+        db.select().from(usersTable).where(and(isNull(usersTable.deletedAt), ...orgFilter(usersTable))),
         db
           .select({ userId: visitsTable.userId, checkIn: visitsTable.checkIn })
           .from(visitsTable)
-          .where(isNull(visitsTable.deletedAt)),
+          .where(and(isNull(visitsTable.deletedAt), ...orgFilter(visitsTable))),
       ]);
 
       const latestVisitByRep = new Map<number, number>();
@@ -233,7 +242,7 @@ export async function runAutomationWorkflows(
           dueDate: collectionsTable.dueDate,
         })
         .from(collectionsTable)
-        .where(isNull(collectionsTable.deletedAt));
+        .where(and(isNull(collectionsTable.deletedAt), ...orgFilter(collectionsTable)));
 
       const reminders = activeCollections.filter(
         (c) =>

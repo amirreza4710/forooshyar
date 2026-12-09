@@ -1,7 +1,8 @@
 import { Router, type Request } from "express";
 import { db, collectionsTable, customersTable, ordersTable, productsTable, usersTable, visitsTable } from "@workspace/db";
-import { isNull } from "drizzle-orm";
+import { and, isNull } from "drizzle-orm";
 import { requireAuth, requireRole, type JwtPayload } from "../lib/auth";
+import { requireOrg, orgEq, type OrgRequest } from "../lib/org-scope";
 import {
   isAccountantRole,
   isDriverRole,
@@ -32,15 +33,16 @@ const ALERT_VIEWER_ROLES = [
   "حسابدار / مدیر مالی",
 ] as const;
 
-router.get("/alerts/summary", requireAuth, requireRole(...ALERT_VIEWER_ROLES), async (req, res): Promise<void> => {
+router.get("/alerts/summary", requireAuth, requireOrg, requireRole(...ALERT_VIEWER_ROLES), async (req, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
   const now = Date.now();
   const dormantCutoff = now - FOURTEEN_DAYS_MS;
   const inactivityCutoff = now - TWENTY_FOUR_HOURS_MS;
 
   const [products, customers, orders, collections, visits, users] = await Promise.all([
-    db.select().from(productsTable).where(isNull(productsTable.deletedAt)),
-    db.select().from(customersTable).where(isNull(customersTable.deletedAt)),
+    db.select().from(productsTable).where(and(isNull(productsTable.deletedAt), orgEq(productsTable, orgId))),
+    db.select().from(customersTable).where(and(isNull(customersTable.deletedAt), orgEq(customersTable, orgId))),
     db
       .select({
         id: ordersTable.id,
@@ -49,7 +51,7 @@ router.get("/alerts/summary", requireAuth, requireRole(...ALERT_VIEWER_ROLES), a
         createdAt: ordersTable.createdAt,
       })
       .from(ordersTable)
-      .where(isNull(ordersTable.deletedAt)),
+      .where(and(isNull(ordersTable.deletedAt), orgEq(ordersTable, orgId))),
     db
       .select({
         id: collectionsTable.id,
@@ -58,15 +60,15 @@ router.get("/alerts/summary", requireAuth, requireRole(...ALERT_VIEWER_ROLES), a
         amount: collectionsTable.amount,
       })
       .from(collectionsTable)
-      .where(isNull(collectionsTable.deletedAt)),
+      .where(and(isNull(collectionsTable.deletedAt), orgEq(collectionsTable, orgId))),
     db
       .select({
         userId: visitsTable.userId,
         checkIn: visitsTable.checkIn,
       })
       .from(visitsTable)
-      .where(isNull(visitsTable.deletedAt)),
-    db.select().from(usersTable).where(isNull(usersTable.deletedAt)),
+      .where(and(isNull(visitsTable.deletedAt), orgEq(visitsTable, orgId))),
+    db.select().from(usersTable).where(and(isNull(usersTable.deletedAt), orgEq(usersTable, orgId))),
   ]);
 
   const alerts: OperationalAlert[] = [];

@@ -2,14 +2,16 @@ import { Router, type Request } from "express";
 import { db, ordersTable, visitsTable, targetsTable, collectionsTable, customersTable, usersTable, deliveriesTable } from "@workspace/db";
 import { eq, sql, and, isNull, ne, gte, lte, desc } from "drizzle-orm";
 import { requireAuth, type JwtPayload } from "../lib/auth";
+import { requireOrg, orgEq, type OrgRequest } from "../lib/org-scope";
 import { logAudit } from "../lib/audit";
 import { canViewAllReports, isDriverRole, isSalesRepRole, isWarehouseRole } from "../lib/ledger";
 
 const router = Router();
 
 // ─── GET /reports/sales ───
-router.get("/reports/sales", requireAuth, async (req: Request, res): Promise<void> => {
+router.get("/reports/sales", requireAuth, requireOrg, async (req: Request, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
   // گزارش فروش مالی است: موزع و انباردار به داده مالی فروش دسترسی ندارند (403).
   // ویزیتور فقط گزارش محدود به خودش را می‌بیند؛ مدیر/سرپرست/حسابدار کامل.
   if (isDriverRole(user.role) || isWarehouseRole(user.role)) {
@@ -30,13 +32,14 @@ router.get("/reports/sales", requireAuth, async (req: Request, res): Promise<voi
   const allCustomers = await db
     .select({ id: customersTable.id, name: customersTable.name, zone: customersTable.zone })
     .from(customersTable)
-    .where(isNull(customersTable.deletedAt));
+    .where(and(isNull(customersTable.deletedAt), orgEq(customersTable, orgId)));
 
   const custNameMap = new Map(allCustomers.map(c => [c.id, c.name]));
   const custZoneMap = new Map(allCustomers.map(c => [c.id, c.zone ?? "نامشخص"]));
 
   const conditions = [
     isNull(ordersTable.deletedAt),
+    orgEq(ordersTable, orgId),
     ne(ordersTable.status, "لغو شده"),
   ];
 
@@ -76,7 +79,7 @@ router.get("/reports/sales", requireAuth, async (req: Request, res): Promise<voi
       returnedAmount: deliveriesTable.returnedAmount,
     })
     .from(deliveriesTable)
-    .where(isNull(deliveriesTable.deletedAt));
+    .where(and(isNull(deliveriesTable.deletedAt), orgEq(deliveriesTable, orgId)));
 
   const returnMap = new Map<number, number>();
   for (const d of deliveries) {
@@ -180,8 +183,9 @@ router.get("/reports/sales", requireAuth, async (req: Request, res): Promise<voi
 });
 
 // ─── GET /reports/visits ───
-router.get("/reports/visits", requireAuth, async (req: Request, res): Promise<void> => {
+router.get("/reports/visits", requireAuth, requireOrg, async (req: Request, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
   const isManager = canViewAllReports(user.role);
 
   const from = typeof req.query.from === "string" ? req.query.from : undefined;
@@ -191,7 +195,7 @@ router.get("/reports/visits", requireAuth, async (req: Request, res): Promise<vo
 
   const repId = isManager ? reqRepId : user.id;
 
-  const conditions = [isNull(visitsTable.deletedAt)];
+  const conditions = [isNull(visitsTable.deletedAt), orgEq(visitsTable, orgId)];
   if (repId) conditions.push(eq(visitsTable.userId, repId));
   if (status) conditions.push(eq(visitsTable.status, status));
   if (from) conditions.push(gte(visitsTable.checkIn, new Date(from)));
@@ -264,8 +268,9 @@ router.get("/reports/visits", requireAuth, async (req: Request, res): Promise<vo
 });
 
 // ─── GET /reports/performance ───
-router.get("/reports/performance", requireAuth, async (req: Request, res): Promise<void> => {
+router.get("/reports/performance", requireAuth, requireOrg, async (req: Request, res): Promise<void> => {
   const user = (req as Request & { user: JwtPayload }).user;
+  const orgId = (req as OrgRequest).orgId;
   const isManager = canViewAllReports(user.role);
 
   const from = typeof req.query.from === "string" ? req.query.from : undefined;
@@ -273,6 +278,7 @@ router.get("/reports/performance", requireAuth, async (req: Request, res): Promi
 
   const repConditions = [
     isNull(usersTable.deletedAt),
+    orgEq(usersTable, orgId),
   ];
 
   if (!isManager) {
@@ -290,7 +296,7 @@ router.get("/reports/performance", requireAuth, async (req: Request, res): Promi
 
   const reps = allCandidateReps.filter((r) => isSalesRepRole(r.role));
 
-  const targetConditions = [isNull(targetsTable.deletedAt)];
+  const targetConditions = [isNull(targetsTable.deletedAt), orgEq(targetsTable, orgId)];
   if (from) targetConditions.push(gte(targetsTable.endDate, new Date(from)));
   if (to) targetConditions.push(lte(targetsTable.startDate, new Date(to)));
 
@@ -301,6 +307,7 @@ router.get("/reports/performance", requireAuth, async (req: Request, res): Promi
 
   const orderConditions = [
     isNull(ordersTable.deletedAt),
+    orgEq(ordersTable, orgId),
     ne(ordersTable.status, "لغو شده"),
   ];
   if (from) orderConditions.push(gte(ordersTable.createdAt, new Date(from)));
@@ -316,6 +323,7 @@ router.get("/reports/performance", requireAuth, async (req: Request, res): Promi
 
   const collectionConditions = [
     isNull(collectionsTable.deletedAt),
+    orgEq(collectionsTable, orgId),
     eq(collectionsTable.status, "CLEARED"),
   ];
   if (from) collectionConditions.push(gte(collectionsTable.createdAt, new Date(from)));
