@@ -6,6 +6,7 @@ import {
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
+import { parseVatRateInput } from "@/lib/vat";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,6 +36,8 @@ export default function BrandingPage() {
   const set = (key: string, value: string) => setForm((f) => ({ ...f, [key]: value }));
 
   const val = (key: string): string => form[key] ?? (org as unknown as Record<string, string | null>)?.[key] ?? "";
+  const vatVal = (): string =>
+    form["vatRate"] ?? (typeof org?.vatRate === "number" ? String(org.vatRate) : "");
   const currentNoteMode: NoteMode = noteMode ?? noteModeOf(org?.invoiceNote);
   const currentNoteText: string = noteText ?? (typeof org?.invoiceNote === "string" ? org.invoiceNote : "");
 
@@ -57,6 +60,11 @@ export default function BrandingPage() {
 
   function save() {
     if (!org) return;
+    const parsedVat = parseVatRateInput(vatVal());
+    if (!parsedVat.ok) {
+      toast({ title: "نرخ مالیات نامعتبر است", description: parsedVat.error, variant: "destructive" });
+      return;
+    }
     const invoiceNote =
       currentNoteMode === "default" ? null : currentNoteMode === "hidden" ? "" : currentNoteText.trim() === "" ? null : currentNoteText;
     updateMut.mutate({
@@ -71,6 +79,7 @@ export default function BrandingPage() {
         signatureText: val("signatureText").trim() === "" ? null : val("signatureText").trim(),
         invoicePrefix: val("invoicePrefix").trim() === "" ? null : val("invoicePrefix").trim(),
         invoiceNote,
+        vatRate: parsedVat.value,
       },
     });
   }
@@ -132,6 +141,35 @@ export default function BrandingPage() {
             <Label htmlFor="branding-prefix">پیشوند شماره فاکتور</Label>
             <Input id="branding-prefix" dir="ltr" maxLength={12} placeholder="ORD-" value={val("invoicePrefix")} disabled={!isManager} onChange={(e) => set("invoicePrefix", e.target.value)} />
             <p className="text-xs text-muted-foreground">حداکثر ۱۲ نویسه؛ فقط حروف و عدد انگلیسی و ‎- _ . /‎، بدون فاصله. خالی یعنی پیشوند پیش‌فرض (ORD-). شماره هر سازمان جدا می‌شمرد.</p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>مالیات بر ارزش افزوده</CardTitle>
+          <CardDescription>نرخ این سازمان؛ روی سفارش‌های جدید همین سازمان اعمال می‌شود.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-2">
+            <Label htmlFor="branding-vat-rate">نرخ مالیات بر ارزش افزوده (درصد)</Label>
+            <Input
+              id="branding-vat-rate"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              max={100}
+              step="any"
+              dir="ltr"
+              placeholder="۰"
+              value={vatVal()}
+              disabled={!isManager}
+              onChange={(e) => set("vatRate", e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              عددی بین ۰ تا ۱۰۰؛ خالی یا صفر یعنی بدون مالیات. مالیات روی مبلغ پس از تخفیف حساب می‌شود و در فاکتور و
+              گزارش فروش نمایش داده می‌شود. تغییر نرخ، فاکتورهای ثبت‌شده قبلی را عوض نمی‌کند.
+            </p>
           </div>
         </CardContent>
       </Card>

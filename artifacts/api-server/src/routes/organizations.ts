@@ -6,6 +6,7 @@ import { requireOrg, getOrgId } from "../lib/org-scope";
 import { CreateOrganizationBody, AddOrganizationMemberBody, UpdateOrganizationBrandingBody } from "@workspace/api-zod";
 import { logAudit } from "../lib/audit";
 import { assertValidInvoicePrefix } from "../lib/invoice-numbering";
+import { assertValidVatRate } from "../lib/vat";
 import {
   addApprovedMembership,
   createOrganizationWithOwner,
@@ -26,6 +27,7 @@ function serializeOrganization(o: {
   signatureText: string | null;
   invoicePrefix: string | null;
   invoiceNote: string | null;
+  vatRate: number;
   createdAt: Date;
 }) {
   return {
@@ -39,6 +41,7 @@ function serializeOrganization(o: {
     signatureText: o.signatureText,
     invoicePrefix: o.invoicePrefix,
     invoiceNote: o.invoiceNote,
+    vatRate: typeof o.vatRate === "number" ? o.vatRate : 0,
     createdAt: o.createdAt.toISOString(),
   };
 }
@@ -69,6 +72,7 @@ router.post("/organizations", requireAuth, async (req, res): Promise<void> => {
         signatureText: parsed.data.signatureText ?? null,
         invoicePrefix: parsed.data.invoicePrefix ?? null,
         invoiceNote: parsed.data.invoiceNote ?? null,
+        vatRate: parsed.data.vatRate ?? null,
       });
       await logAudit(tx, {
         userId: user.id,
@@ -172,10 +176,22 @@ router.patch(
       res.status(400).json({ error: "نام سازمان نمی‌تواند خالی باشد" });
       return;
     }
+    // اعتبارسنجی نرخ مالیات (Fix B) — جدا از Zod تولیدشده (دفاع در عمق):
+    // عدد ۰ تا ۱۰۰؛ null یعنی برگشت به ۰ (بدون مالیات).
+    let vatRate: number | undefined;
+    if (data.vatRate !== undefined) {
+      try {
+        vatRate = assertValidVatRate(data.vatRate);
+      } catch (err) {
+        const e = err as { status?: number; message?: string };
+        res.status(e.status ?? 400).json({ error: e.message ?? "نرخ مالیات نامعتبر است" });
+        return;
+      }
+    }
 
     const clean = (v: string | null | undefined): string | null | undefined =>
       v === undefined ? undefined : v === null ? null : v.trim() === "" ? null : v.trim();
-    const updates: Record<string, string | null> = {};
+    const updates: Record<string, string | number | null> = {};
     if (data.name !== undefined) updates.name = data.name.trim();
     if (data.logoUrl !== undefined) updates.logoUrl = clean(data.logoUrl) ?? null;
     if (data.address !== undefined) updates.address = clean(data.address) ?? null;
@@ -189,6 +205,9 @@ router.patch(
     if (data.invoiceNote !== undefined) {
       // رشته خالی حفظ می‌شود (پنهان‌کردن یادداشت)؛ null = متن پیش‌فرض
       updates.invoiceNote = data.invoiceNote === null ? null : data.invoiceNote;
+    }
+    if (vatRate !== undefined) {
+      updates.vatRate = vatRate;
     }
     if (Object.keys(updates).length === 0) {
       res.status(400).json({ error: "هیچ فیلدی برای به‌روزرسانی داده نشده" });

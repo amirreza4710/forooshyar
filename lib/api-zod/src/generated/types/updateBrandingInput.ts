@@ -54,4 +54,11 @@ export interface UpdateBrandingInput {
      * @nullable
      */
   invoiceNote?: string | null;
+  /**
+     * VAT rate in percent (0-100); null resets to 0 (no VAT)
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  vatRate?: number | null;
 }

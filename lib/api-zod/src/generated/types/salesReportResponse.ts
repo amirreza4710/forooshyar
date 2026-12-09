@@ -14,6 +14,8 @@ export interface SalesReportResponse {
   totalOrders: number;
   totalDiscounts: number;
   totalReturns: number;
+  /** Total VAT embedded in the reported sales (net of the VAT share of returns); 0 when no org rate is set */
+  totalVat: number;
   netSales: number;
   byPeriod: SalesReportPeriodItem[];
   byZone: SalesReportZoneItem[];

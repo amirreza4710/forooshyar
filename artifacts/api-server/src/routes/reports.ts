@@ -63,6 +63,8 @@ router.get("/reports/sales", requireAuth, requireOrg, async (req: Request, res):
       total: ordersTable.total,
       subtotal: ordersTable.subtotal,
       discount: ordersTable.discount,
+      vatRate: ordersTable.vatRate,
+      vatAmount: ordersTable.vatAmount,
       customerId: ordersTable.customerId,
       repName: ordersTable.repName,
       userId: ordersTable.userId,
@@ -89,6 +91,7 @@ router.get("/reports/sales", requireAuth, requireOrg, async (req: Request, res):
   let totalSales = 0;
   let totalDiscounts = 0;
   let totalReturns = 0;
+  let totalVat = 0;
 
   const periodMap = new Map<string, { ordersCount: number; salesAmount: number; returnAmount: number }>();
   const customerMap = new Map<number, { salesAmount: number; ordersCount: number }>();
@@ -100,6 +103,13 @@ router.get("/reports/sales", requireAuth, requireOrg, async (req: Request, res):
     totalSales += grossOrderTotal;
     totalDiscounts += o.discount ?? 0;
     totalReturns += ret;
+    // مالیات بر ارزش افزوده (Fix B): جمع vatAmount اسنپ‌شات سفارش‌ها
+    // منهای سهم مالیات مبلغ مرجوعی (مرجوعی VAT-inclusive است چون
+    // discountFactor در deliveries از total شامل مالیات می‌آید).
+    const vatRate = o.vatRate ?? 0;
+    const returnedVatShare =
+      vatRate > 0 && ret > 0 ? Math.round((ret * vatRate) / (100 + vatRate)) : 0;
+    totalVat += Math.max(0, (o.vatAmount ?? 0) - returnedVatShare);
 
     const periodKey = o.createdAt ? new Date(o.createdAt).toISOString().slice(0, 10) : "نامشخص";
     const existingPeriod = periodMap.get(periodKey) ?? { ordersCount: 0, salesAmount: 0, returnAmount: 0 };
@@ -163,6 +173,7 @@ router.get("/reports/sales", requireAuth, requireOrg, async (req: Request, res):
     for (const c of topCustomers) {
       csv += `${c.customerId},"${c.customerName.replace(/"/g, '""')}",${c.salesAmount},${c.ordersCount}\r\n`;
     }
+    csv += "\r\nمالیات بر ارزش افزوده (ریال)," + totalVat + "\r\n";
 
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="sales-report-${new Date().toISOString().slice(0, 10)}.csv"`);
@@ -175,6 +186,7 @@ router.get("/reports/sales", requireAuth, requireOrg, async (req: Request, res):
     totalOrders: orders.length,
     totalDiscounts,
     totalReturns,
+    totalVat,
     netSales,
     byPeriod,
     byZone,

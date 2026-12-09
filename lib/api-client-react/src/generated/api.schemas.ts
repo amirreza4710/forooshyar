@@ -87,6 +87,12 @@ export interface Organization {
      * @nullable
      */
   invoiceNote?: string | null;
+  /**
+     * VAT rate of this organization in percent (0-100); applied to new orders/invoices of this org
+     * @minimum 0
+     * @maximum 100
+     */
+  vatRate?: number;
   createdAt?: string;
 }
 
@@ -117,6 +123,12 @@ export interface ActiveOrganization {
   invoicePrefix?: string | null;
   /** @nullable */
   invoiceNote?: string | null;
+  /**
+     * VAT rate of this organization in percent (0-100); applied to new orders/invoices of this org
+     * @minimum 0
+     * @maximum 100
+     */
+  vatRate?: number;
   createdAt?: string;
   myRole: ActiveOrganizationMyRole;
   isManager: boolean;
@@ -170,6 +182,13 @@ export interface UpdateBrandingInput {
      * @nullable
      */
   invoiceNote?: string | null;
+  /**
+     * VAT rate in percent (0-100); null resets to 0 (no VAT)
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  vatRate?: number | null;
 }
 
 export type OrderPaymentMethod = typeof OrderPaymentMethod[keyof typeof OrderPaymentMethod];
@@ -253,6 +272,10 @@ export interface Order {
   visitId?: number | null;
   subtotal?: number;
   discount?: number;
+  /** VAT rate snapshot in percent (0-100) applied when the order was created */
+  vatRate?: number;
+  /** VAT amount in Rial included in total (0 when the org rate is 0/unset) */
+  vatAmount?: number;
   total: number;
   paymentMethod?: OrderPaymentMethod;
   status: OrderStatus;
@@ -323,6 +346,13 @@ export interface CreateOrganizationInput {
      * @nullable
      */
   invoiceNote?: string | null;
+  /**
+     * VAT rate in percent (0-100); null/omitted means 0 (no VAT)
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  vatRate?: number | null;
 }
 
 export type AddMemberInputRole = typeof AddMemberInputRole[keyof typeof AddMemberInputRole];
@@ -1084,6 +1114,8 @@ export interface SalesReportResponse {
   totalOrders: number;
   totalDiscounts: number;
   totalReturns: number;
+  /** Total VAT embedded in the reported sales (net of the VAT share of returns); 0 when no org rate is set */
+  totalVat: number;
   netSales: number;
   byPeriod: SalesReportPeriodItem[];
   byZone: SalesReportZoneItem[];

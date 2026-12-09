@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, timestamp, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, real, timestamp, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -31,6 +31,15 @@ export const organizationsTable = pgTable("organizations", {
    * یادداشت؛ هر متن دیگر = نمایش همان متن به‌جای پیش‌فرض.
    */
   invoiceNote: text("invoice_note"),
+  /**
+   * نرخ مالیات بر ارزش افزوده سازمان (Fix B) — درصد، ۰ تا ۱۰۰، پیش‌فرض ۰
+   * (یعنی بدون مالیات). هر سازمان نرخ خودش را در صفحه مدیریت/برندینگ
+   * وارد می‌کند؛ نرخ در لحظه ثبت سفارش روی همان سفارش ذخیره می‌شود
+   * (orders.vatRate/vatAmount) تا تغییر بعدی نرخ، فاکتورهای قدیمی را
+   * عوض نکند. drizzle-kit push این ستون را با مقدار پیش‌فرض روی
+   * ردیف‌های موجود پر می‌کند، پس مهاجرت idempotent است.
+   */
+  vatRate: real("vat_rate").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
   nameIdx: index("organizations_name_idx").on(table.name),

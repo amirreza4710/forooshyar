@@ -32,5 +32,11 @@ export interface Organization {
      * @nullable
      */
   invoiceNote?: string | null;
+  /**
+     * VAT rate of this organization in percent (0-100); applied to new orders/invoices of this org
+     * @minimum 0
+     * @maximum 100
+     */
+  vatRate?: number;
   createdAt?: string;
 }

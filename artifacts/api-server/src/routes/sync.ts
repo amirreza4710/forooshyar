@@ -15,6 +15,7 @@ import {
   nextInvoiceNumber,
   resolveInvoicePrefix,
 } from "../lib/invoice-numbering";
+import { calcOrderTotalsWithVat, getOrgVatRate } from "../lib/vat";
 
 const router = Router();
 
@@ -300,7 +301,10 @@ router.post("/sync/batch", requireAuth, requireOrg, async (req: Request, res: Re
             { status: 400 },
           );
         }
-        const total = subtotal - discount;
+        // مالیات بر ارزش افزوده (Fix B) — همان منطق POST /orders: نرخ
+        // سازمان فعال روی مبلغ پس از تخفیف، اسنپ‌شات روی سفارش.
+        const vatRate = await getOrgVatRate(tx, orgId);
+        const { vatAmount, total } = calcOrderTotalsWithVat(subtotal, discount, vatRate);
 
         // کسر اتمیک موجودی انبار و بررسی فعال بودن کالاها
         // هر سفارش داخل یک SAVEPOINT (نقطه ذخیره) پردازش می‌شود تا خطای
@@ -383,6 +387,8 @@ router.post("/sync/batch", requireAuth, requireOrg, async (req: Request, res: Re
             visitId: linkedVisitId,
             subtotal,
             discount,
+            vatRate,
+            vatAmount,
             total,
             paymentMethod: o.paymentMethod || "CASH",
             status: orderStatus,
@@ -418,6 +424,8 @@ router.post("/sync/batch", requireAuth, requireOrg, async (req: Request, res: Re
           details: {
             clientOrderId: o.clientOrderId,
             code: formattedOrderCode,
+            vatRate,
+            vatAmount,
             total,
             creditStatus,
           },
