@@ -1,4 +1,5 @@
 <!-- FOROOSHYAR-BANNER:START -->
+<!-- CI: این نشانگرها بارِ CI دارند — چک (b) در .github/scripts/ci-docs-drift.sh به وجود آن‌ها و آدرس دموی زنده وابسته است؛ در بازطراحی بنر حذفشان نکنید. -->
 <div align="center">
 
 # فروشیار پلاس — Forooshyar Plus

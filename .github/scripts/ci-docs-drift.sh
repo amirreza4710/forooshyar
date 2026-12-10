@@ -7,7 +7,8 @@
 # «Mandatory Docs Check» ورک‌فلو `.github/workflows/ai-pr-check.yml` اجرا می‌شود.
 #
 # چک‌ها (هر مورد با پیام روشن FAIL می‌کند):
-#   (a) اگر PR کد محصول (`artifacts/` یا `lib/`) را لمس کند ولی نه
+#   (a) اگر PR کد محصول (`artifacts/`، `lib/`، `scripts/` یا کانفیگ ریشه
+#       `package.json`/`pnpm-workspace.yaml`) را لمس کند ولی نه
 #       `PROJECT_STATUS.md` و نه `CHANGELOG.md` را به‌روز کرده باشد → FAIL.
 #       مبنای مقایسه: `git diff --name-only <merge-base> HEAD` با بیس PR
 #       (`$GITHUB_BASE_REF` در CI، پیش‌فرض `main`؛ آرگومان اول اسکریپت هم
@@ -24,6 +25,10 @@
 #       محسوب می‌شوند و نادیده گرفته می‌شوند — ردیابی بخش با awk و با رعایت
 #       تودرتویی تیترها انجام می‌شود (زیربخش یک بخش «تاریخچه» هم تاریخی است،
 #       تا وقتی تیتر هم‌سطح یا بالاترِ غیرتاریخی نیامده باشد).
+#       تطابق case-insensitive است و بلاک‌های کد فنس‌دار (```) و URLها پیش
+#       از تطابق حذف می‌شوند: «هرگز از Kiri استفاده نکن» در متن عادی فلگ
+#       می‌شود، ولی Kiri داخل بلاک کد یا URL نه؛ و kiri/antigravity با حروف
+#       کوچک دیگر از چک رد نمی‌شوند.
 #   (d) چک‌های وجود فایل‌های الزامی که قبلاً مستقیم در ورک‌فلو بودند
 #       (`PROJECT_STATE.md` ،`ARCHITECTURE_GRAPH.md` ،`docs/README.md` ،`AGENTS.md`)
 #       به این اسکریپت منتقل شده‌اند تا اجرای محلی و CI یکسان باشد.
@@ -73,10 +78,10 @@ if [ -z "$MERGE_BASE" ]; then
   fi
 else
   CHANGED="$(git diff --name-only "$MERGE_BASE" HEAD)"
-  PRODUCT_TOUCHED="$(printf '%s\n' "$CHANGED" | grep -E '^(artifacts|lib)/' || true)"
+  PRODUCT_TOUCHED="$(printf '%s\n' "$CHANGED" | grep -E '^(artifacts|lib|scripts)/|^package\.json$|^pnpm-workspace\.yaml$' || true)"
   DOCS_TOUCHED="$(printf '%s\n' "$CHANGED" | grep -E '^(PROJECT_STATUS\.md|CHANGELOG\.md)$' || true)"
   if [ -n "$PRODUCT_TOUCHED" ] && [ -z "$DOCS_TOUCHED" ]; then
-    fail "Check (a): PR touches product code under artifacts/ or lib/ without updating PROJECT_STATUS.md or CHANGELOG.md. Product files changed:"
+    fail "Check (a): PR touches product code under artifacts/, lib/, scripts/ or root config (package.json, pnpm-workspace.yaml) without updating PROJECT_STATUS.md or CHANGELOG.md. Product files changed:"
     printf '%s\n' "$PRODUCT_TOUCHED" | sed 's/^/    - /'
     echo "   → Update PROJECT_STATUS.md (and CHANGELOG.md when user-facing behavior changes), per the Zero Docs-Drift rule (AGENTS.md §1.6)."
   else
@@ -100,16 +105,24 @@ fi
 
 # --- (c) نبود Antigravity/Kiri به‌عنوان ابزار جاری در AGENTS.md -------------
 # awk: ردیابی بخش جاری؛ در بخش «تاریخچه» (و زیربخش‌های آن) رخدادها مجازند.
+# بلاک‌های کد فنس‌دار و URLها پیش از تطابق حذف می‌شوند؛ تطابق case-insensitive است.
 VIOLATIONS="$(awk '
+  /^```/ { in_fence = !in_fence; next }
+  in_fence { next }
   /^#{1,6}[[:space:]]/ {
     # سطح تیتر = تعداد #
     match($0, /^#+/); level = RLENGTH
     if ($0 ~ /تاریخچه/) { in_history = 1; history_level = level }
     else if (in_history && level <= history_level) { in_history = 0 }
   }
-  !in_history && (/Antigravity/ || /Kiri/) {
-    word = ($0 ~ /Antigravity/) ? "Antigravity" : "Kiri"
-    print FILENAME ":" FNR ": " word
+  !in_history {
+    line = $0
+    gsub(/https?:\/\/[^[:space:]\)\]]*/, "", line)
+    low = tolower(line)
+    if (low ~ /antigravity/ || low ~ /kiri/) {
+      word = (low ~ /antigravity/) ? "Antigravity" : "Kiri"
+      print FILENAME ":" FNR ": " word
+    }
   }
 ' AGENTS.md)"
 if [ -n "$VIOLATIONS" ]; then

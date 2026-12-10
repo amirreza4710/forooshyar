@@ -197,10 +197,11 @@ jobs:
   dependency-audit:
     name: Dependency Audit
     runs-on: ubuntu-latest
-    # Advisory only for now (continue-on-error): findings are reported, but
-    # the job never blocks a merge. Promoting it to a required check is a
-    # separate decision (branch protection), not part of this PR.
-    continue-on-error: true
+    # Blocking for high and critical severities only (--audit-level=high):
+    # a high/critical finding fails the job. Moderate/low findings are
+    # reported in the log but do not fail it. Adding this job to the
+    # required checks (branch protection) is a separate API change after
+    # this PR merges — the job already runs and must be green first.
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -222,4 +223,4 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Audit production dependencies
-        run: pnpm audit --prod
+        run: pnpm audit --prod --audit-level=high

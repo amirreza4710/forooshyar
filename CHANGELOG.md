@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — 2026-12-10 — دور دوم دروازه CI، بخش ۲ (PR-D2)
+
+- **حذف تکرار از Audit (‏F7-remove‏):** جاب «Audit Agent Changes» دیگر نصب، db push، تایپ‌چک، تست‌ها و بیلدها را اجرا نمی‌کند — فقط scope + بازخورد + assertion نهایی؛ همان تست‌ها در `ai-pr-check.yml` می‌مانند (بیلد api-server در PR-D1 به آنجا منتقل شد).
+- **استثنای پین نسخه در گاردریل scope (‏F4‏):** تغییر `.github/` با فایل‌های `artifacts/`/`lib/`/`scripts/` همچنان ممنوع است، مگر وقتی *همه* خط‌های تغییرکرده پین نسخه باشند (ارتقای pnpm در Dockerfile + ورک‌فلوها + `packageManager`)؛ خط RUN یا بازتولید lockfile همچنان violation است.
+- **شفافیت کامنت Audit (‏F5/F6‏):** قدم‌ها در سه سطل failed/skipped/passed گزارش می‌شوند (دیگر اسکیپ‌شده «failed» خوانده نمی‌شود) و کامنت با مارکر پایدار در همان کامنت به‌روز می‌شود، نه یک کامنت تازه در هر ران.
+- **دقت و دامنه چک انحراف (‏F8/F9‏):** چک (c) حالا case-insensitive است و بلاک کد فنس‌دار و URL را نادیده می‌گیرد؛ چک (a) حالا `scripts/` و `package.json`/`pnpm-workspace.yaml` را هم «کد محصول» حساب می‌کند.
+- **ارتقای Dependency Audit (‏F3-promotion‏):** `pnpm audit --prod --audit-level=high` بدون `continue-on-error` — یافته high/critical جاب را قرمز می‌کند؛ افزودن آن به چک‌های الزامی قدم جداست.
+- **پاک‌سازی (‏F10/F11/F13/F14/F15‏):** قرارداد مارکر بنر در خود `README.md` مستند شد؛ اکشن‌های همه ورک‌فلوها به SHA پین شدند؛ `gmini-check.yaml` حذف شد (اسکلیشن به Jules مرده)؛ pnpm در `deploy-pages.yml` به 11.21.0 رسید؛ تریگر شاخه ناموجود `work` از `docs.yml` حذف شد.
+- **مستندات دروازه (‏F16/F17‏):** ‏`MERGE_CHECKS.md`‏ با وضعیت واقعی Protection و قانون «هرگز دور نزن» بازنویسی شد؛ هشدار اندازه PR (بالای ~۳۰۰ خط بدون کد generated) فقط warning است.
+
 ## Unreleased — 2026-12-10 — استقرار Gerdoo، چندمستأجری و دروازه CI (PR #93 تا #101)
 
 - **#93 — رفع بیلد Gerdoo:** انتقال `pnpm overrides` از `package.json` به `pnpm-workspace.yaml` تا نصب frozen در Gerdoo پاس شود.
