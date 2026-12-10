@@ -184,33 +184,30 @@ export function canManageCollections(role?: string): boolean {
 }
 
 /**
- * An actor can only manage (edit, change password, delete) target users
- * who are at a STRICTLY LOWER organizational level than themselves.
- * CEO (level 1) can manage everyone.
+ * An actor can manage (edit, change password, delete) target users
+ * who are at the SAME level or lower than themselves — never above.
+ * Only admins (levels 1–2) can manage users at all (mirrors the API's
+ * requireRole(...ADMIN_ROLES)); CEO (level 1) can manage everyone.
  */
 export function canActorManageTarget(actorRole?: string, targetRole?: string): boolean {
   const actorLevel = getRoleLevel(actorRole);
   const targetLevel = getRoleLevel(targetRole);
 
-  // Level 1 (مدیر عامل) can manage everyone
-  if (actorLevel === 1) return true;
+  if (actorLevel > 2) return false;
 
-  // Level 2 (مدیر فروش) can manage levels 3 and lower
-  if (actorLevel === 2 && targetLevel > 2) return true;
-
-  return false;
+  return targetLevel >= actorLevel;
 }
 
 /**
  * Roles that an actor is authorized to assign when creating or editing a user.
- * Users can only create or assign roles that are strictly lower than their own level.
+ * An admin can assign their own level or lower — never above.
+ * (Relaxed by مهندس جان's order: a manager can now create another manager;
+ * CEO creation stays CEO-only. Non-admins cannot assign any role.)
  */
 export function getAssignableRoles(actorRole?: string): RoleDefinition[] {
   const actorLevel = getRoleLevel(actorRole);
-  if (actorLevel === 1) {
-    // CEO can assign all roles
-    return ROLE_HIERARCHY;
+  if (actorLevel > 2) {
+    return [];
   }
-  // Others can only assign strictly lower roles
-  return ROLE_HIERARCHY.filter(r => r.level > actorLevel);
+  return ROLE_HIERARCHY.filter(r => r.level >= actorLevel);
 }

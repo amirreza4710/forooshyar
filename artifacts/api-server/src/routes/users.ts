@@ -85,8 +85,12 @@ router.post("/users", requireAuth, requireOrg, requireRole(...ADMIN_ROLES), asyn
     res.status(400).json({ error: "نقش سازمانی نامعتبر است" });
     return;
   }
-  if (actorLevel !== 1 && actorLevel >= targetLevel) {
-    res.status(403).json({ error: "ایجاد کاربر هم‌سطح یا بالاتر از سطح سازمانی شما مجاز نیست" });
+  // قانون سلسله‌مراتب (تسهیل‌شده با دستور مهندس جان): هر سطح می‌تواند کاربر
+  // هم‌سطح یا پایین‌تر بسازد؛ فقط ساخت سطح بالاتر ممنوع است. ساخت «مدیر عامل»
+  // (سطح ۱) همچنان فقط برای مدیر عامل ممکن است — چون روی سیستم زنده هیچ
+  // مدیر عاملی نیست، قانون قبلی (منع هم‌سطح) ساخت هر ادمین تازه‌ای را قفل کرده بود.
+  if (targetLevel < actorLevel) {
+    res.status(403).json({ error: "ایجاد کاربر با سطح سازمانی بالاتر از سطح شما مجاز نیست" });
     return;
   }
 
@@ -203,17 +207,17 @@ router.patch("/users/:id", requireAuth, requireOrg, requireRole(...ADMIN_ROLES),
     if (!(await userInOrg(tx, existingTarget.id, orgId))) return null;
 
     const actorLevel = getRoleLevel(admin.role);
-    if (actorLevel !== 1 && actorLevel >= getRoleLevel(existingTarget.role)) {
+    if (getRoleLevel(existingTarget.role) < actorLevel) {
       throw Object.assign(
-        new Error("امکان ویرایش کاربر هم‌سطح یا بالاتر وجود ندارد"),
+        new Error("امکان ویرایش کاربر با سطح سازمانی بالاتر از سطح شما وجود ندارد"),
         { status: 403 },
       );
     }
     if (body.data.role !== undefined) {
       const incomingLevel = getRoleLevel(String(updates.role));
-      if (actorLevel !== 1 && actorLevel >= incomingLevel) {
+      if (incomingLevel < actorLevel) {
         throw Object.assign(
-          new Error("امکان ارتقای نقش کاربر به سطح خود یا بالاتر وجود ندارد"),
+          new Error("امکان ارتقای نقش کاربر به سطحی بالاتر از سطح شما وجود ندارد"),
           { status: 403 },
         );
       }
@@ -280,9 +284,9 @@ router.delete("/users/:id", requireAuth, requireOrg, requireRole(...ADMIN_ROLES)
     if (!(await userInOrg(tx, existingTarget.id, orgId))) return null;
 
     const actorLevel = getRoleLevel(admin.role);
-    if (actorLevel !== 1 && actorLevel >= getRoleLevel(existingTarget.role)) {
+    if (getRoleLevel(existingTarget.role) < actorLevel) {
       throw Object.assign(
-        new Error("امکان حذف کاربر هم‌سطح یا بالاتر وجود ندارد"),
+        new Error("امکان حذف کاربر با سطح سازمانی بالاتر از سطح شما وجود ندارد"),
         { status: 403 },
       );
     }
