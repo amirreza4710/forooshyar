@@ -300,11 +300,13 @@ export default function ReviewStep() {
           </label>
         </div>
 
-        <CustomerCreditWarning
-          customer={selectedCustomer}
-          amount={invalidDiscount ? null : total}
-          label="مبلغ سفارش"
-        />
+        {(paymentMethod === "CREDIT" || paymentMethod === "CHEQUE") && (
+          <CustomerCreditWarning
+            customer={selectedCustomer}
+            amount={invalidDiscount ? null : total}
+            label="مبلغ سفارش"
+          />
+        )}
       </section>
 
       {/* بلوک مبالغ */}

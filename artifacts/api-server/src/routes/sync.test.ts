@@ -228,6 +228,7 @@ describe("Offline Batch Sync API (POST /api/sync/batch)", () => {
         {
           clientOrderId: overLimitOrderId,
           customerId: testCustomer.id,
+          paymentMethod: "CREDIT",
           items: [{ productId: testProduct.id, productName: testProduct.name, qty: 3, price: 50000 }], // 150,000 > 100,000
         },
         {

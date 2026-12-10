@@ -321,7 +321,13 @@ router.post("/sync/batch", requireAuth, requireOrg, async (req: Request, res: Re
         // خطای این بررسی فقط همان سفارش را به conflicts[] می‌فرستد (با پرچم
         // بازبینی مدیر) و بچ با ۲۰۰ ادامه می‌یابد — هم‌رفتار با کمبود موجودی.
         try {
-          await assertCustomerEligibleForOrder(tx, customer.id, total, orgId);
+          await assertCustomerEligibleForOrder(
+            tx,
+            customer.id,
+            total,
+            orgId,
+            o.paymentMethod || "CASH",
+          );
         } catch (eligibilityErr: any) {
           await tx.execute(sql.raw(`ROLLBACK TO SAVEPOINT ${savepoint}`));
           conflicts.push({
