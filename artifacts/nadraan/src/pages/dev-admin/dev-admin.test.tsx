@@ -1,6 +1,6 @@
 import * as React from "react";
 import { it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
 vi.stubGlobal("React", React);
 
 vi.mock("wouter", () => ({
@@ -14,8 +14,6 @@ vi.mock("wouter", () => ({
 }));
 
 import DevAdminOverviewPage from "./overview";
-import DevAdminOrganizationsPage from "./organizations";
-import DevAdminUsersPage from "./users";
 import DevAdminErrorsPage from "./errors";
 import { formatUptime } from "./shared";
 
@@ -25,12 +23,8 @@ const state = vi.hoisted(() => ({
   overviewLoading: false,
   version: { gitSha: "abc1234", buildTime: "2026-12-10T00:00:00Z" },
   versionError: undefined as unknown,
-  orgs: undefined as unknown,
-  orgsError: undefined as unknown,
-  users: undefined as unknown,
   errors: undefined as unknown,
   errorsError: undefined as unknown,
-  audit: undefined as unknown,
 }));
 
 vi.mock("@workspace/api-client-react", () => ({
@@ -48,30 +42,11 @@ vi.mock("@workspace/api-client-react", () => ({
     isError: !!state.versionError,
     refetch: vi.fn(),
   }),
-  useListDevAdminOrganizations: () => ({
-    data: state.orgs,
-    error: state.orgsError,
-    isLoading: false,
-    isError: !!state.orgsError,
-    refetch: vi.fn(),
-  }),
-  useListDevAdminUsers: () => ({
-    data: state.users,
-    isLoading: false,
-    isError: false,
-    refetch: vi.fn(),
-  }),
   useListDevAdminErrors: () => ({
     data: state.errors,
     error: state.errorsError,
     isLoading: false,
     isError: !!state.errorsError,
-    refetch: vi.fn(),
-  }),
-  useListDevAdminAuditLogs: () => ({
-    data: state.audit,
-    isLoading: false,
-    isError: false,
     refetch: vi.fn(),
   }),
 }));
@@ -99,24 +74,10 @@ beforeEach(() => {
   state.overviewLoading = false;
   state.version = { gitSha: "abc1234", buildTime: "2026-12-10T00:00:00Z" };
   state.versionError = undefined;
-  state.orgs = [
-    { id: 1, name: "پخش مواد غذایی خراسان", isDemo: null, createdAt: "2026-12-09T10:00:00Z", userCount: 6, customerCount: 8, orderCount: 5 },
-    { id: 2, name: "پخش مواد غذایی نمونه دوم", isDemo: true, createdAt: "2026-12-09T10:00:00Z", userCount: 1, customerCount: 2, orderCount: 0 },
-  ];
-  state.orgsError = undefined;
-  state.users = [
-    { id: 56, username: "administrator", name: "مدیر سیستم", role: "مدیر فروش", organizationId: 1, organizationName: "پخش مواد غذایی خراسان", createdAt: "2026-12-10T02:51:22Z" },
-    { id: 1, username: "امیررضا", name: "امیررضا", role: "مدیر فروش", organizationId: 1, organizationName: "پخش مواد غذایی خراسان", createdAt: "2026-12-09T10:00:00Z" },
-    { id: 2, username: "حسام", name: "حسام حاتمی", role: "ویزیتور / نماینده فروش", organizationId: 1, organizationName: "پخش مواد غذایی خراسان", createdAt: "2026-12-09T10:00:00Z" },
-  ];
   state.errors = [
     { id: 1, method: "POST", path: "/api/orders", status: 500, message: "خطای داخلی", requestId: "req-1", userId: 1, ipAddress: "127.0.0.1", createdAt: "2026-12-10T03:00:00Z" },
   ];
   state.errorsError = undefined;
-  state.audit = [
-    { id: 1, userId: 56, actorName: "مدیر سیستم", action: "USER_CREATE", entity: "user", entityId: "57", details: "{\"username\":\"تازه\"}", ipAddress: "127.0.0.1", createdAt: "2026-12-10T03:00:00Z" },
-    { id: 2, userId: 1, actorName: "امیررضا", action: "LOGIN_FAILURE", entity: "auth", entityId: null, details: "Invalid password", ipAddress: "127.0.0.1", createdAt: "2026-12-10T02:00:00Z" },
-  ];
 });
 afterEach(cleanup);
 
@@ -153,28 +114,16 @@ it("نمای کلی: خطای غیر 403 پیام خطا و تلاش مجدد م
   expect(screen.queryByText("۰ ریال")).toBeNull();
 });
 
-it("سازمان‌ها: ردیف‌ها و بج نمایشی را نشان می‌دهد و با جستجو فیلتر می‌کند", async () => {
-  render(<DevAdminOrganizationsPage />);
-  expect(screen.getByText("پخش مواد غذایی خراسان")).toBeTruthy();
-  expect(screen.getByText("نمایشی")).toBeTruthy();
-  expect(screen.getByText(/۲ سازمان/)).toBeTruthy();
-  fireEvent.change(screen.getByLabelText("جستجو در نام سازمان"), {
-    target: { value: "نمونه دوم" },
+it("تب‌ها: فقط نمای کلی و خطاها — بدون سازمان‌ها/کاربران/ممیزی", () => {
+  render(<DevAdminOverviewPage />);
+  const nav = screen.getByRole("navigation", {
+    name: "بخش‌های پنل دولوپر",
   });
-  await new Promise((r) => setTimeout(r, 300));
-  expect(screen.getByText("پخش مواد غذایی نمونه دوم")).toBeTruthy();
-  expect(screen.queryByText("پخش مواد غذایی خراسان")).toBeNull();
-});
-
-it("کاربران: نقش و سازمان را نشان می‌دهد و چیپ نقش فیلتر می‌کند", () => {
-  render(<DevAdminUsersPage />);
-  expect(screen.getByText("administrator")).toBeTruthy();
-  expect(screen.getByText("مدیر سیستم")).toBeTruthy();
-  fireEvent.click(
-    screen.getByRole("button", { name: "ویزیتور / نماینده فروش" }),
-  );
-  expect(screen.queryByText("administrator")).toBeNull();
-  expect(screen.getByText("حسام حاتمی")).toBeTruthy();
+  expect(within(nav).getByText("نمای کلی")).toBeTruthy();
+  expect(within(nav).getByText("خطاها")).toBeTruthy();
+  expect(within(nav).queryByText("سازمان‌ها")).toBeNull();
+  expect(within(nav).queryByText("کاربران")).toBeNull();
+  expect(within(nav).queryByText("ممیزی")).toBeNull();
 });
 
 it("خطاها: ردیف خطا و باز کردن جزئیات را نشان می‌دهد", () => {
@@ -183,19 +132,6 @@ it("خطاها: ردیف خطا و باز کردن جزئیات را نشان م
   expect(screen.getByText("خطای داخلی")).toBeTruthy();
   fireEvent.click(screen.getByText("دیدن"));
   expect(screen.getByText(/req-1/)).toBeTruthy();
-});
-
-it("ممیزی: تب ممیزی ردیف‌ها را نشان می‌دهد و جستجو فیلتر می‌کند", async () => {
-  render(<DevAdminErrorsPage />);
-  fireEvent.click(screen.getByRole("tab", { name: "ممیزی" }));
-  expect(screen.getByText("USER_CREATE")).toBeTruthy();
-  expect(screen.getByText("LOGIN_FAILURE")).toBeTruthy();
-  fireEvent.change(screen.getByLabelText("جستجو در لاگ ممیزی"), {
-    target: { value: "LOGIN_FAILURE" },
-  });
-  await new Promise((r) => setTimeout(r, 300));
-  expect(screen.getByText("LOGIN_FAILURE")).toBeTruthy();
-  expect(screen.queryByText("USER_CREATE")).toBeNull();
 });
 
 it("خطاها: خطای 403 کارت دسترسی غیرمجاز می‌دهد", () => {

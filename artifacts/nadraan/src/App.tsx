@@ -27,9 +27,8 @@ import ProfilePage from "@/pages/profile";
 import BrandingPage from "@/pages/branding";
 import InvoicePage from "@/pages/invoice";
 import DevAdminOverviewPage from "@/pages/dev-admin/overview";
-import DevAdminOrganizationsPage from "@/pages/dev-admin/organizations";
-import DevAdminUsersPage from "@/pages/dev-admin/users";
 import DevAdminErrorsPage from "@/pages/dev-admin/errors";
+import DevAdminLayout from "@/pages/dev-admin/layout";
 import AppLayout from "@/components/layout/AppLayout";
 import NotFound from "@/pages/not-found";
 
@@ -87,6 +86,39 @@ function ProtectedPrintRoute({
   if (path && user && !canAccessRoute(user.role, path)) return null;
 
   return <Component />;
+}
+
+/**
+ * روت‌های پنل دولوپر: همان گیت ProtectedRoute (بی‌توکن → /login؛
+ * canAccessRoute سطح ≤ ۲) ولی با لی‌اوت مینیمال خود پنل، نه شل اپ
+ * (بدون Sidebar/MobileBottomNav/هدر اپ) — دستور ۲۰۲۶-۱۲-۱۰ «پنل از شل جدا بشه».
+ */
+function ProtectedDevAdminRoute({
+  component: Component,
+  path,
+}: {
+  component: React.ComponentType;
+  path?: string;
+}) {
+  const { token, user } = useAuth();
+  const [, navigate] = useLocation();
+
+  useEffect(() => {
+    if (!token) {
+      navigate("/login");
+    } else if (path && user && !canAccessRoute(user.role, path)) {
+      navigate(canAccessRoute(user.role, "/") ? "/" : "/profile");
+    }
+  }, [token, user, path, navigate]);
+
+  if (!token) return null;
+  if (path && user && !canAccessRoute(user.role, path)) return null;
+
+  return (
+    <DevAdminLayout>
+      <Component />
+    </DevAdminLayout>
+  );
 }
 
 function Router() {
@@ -155,19 +187,11 @@ function Router() {
       />
       <Route
         path="/dev-admin"
-        component={() => <ProtectedRoute component={DevAdminOverviewPage} path="/dev-admin" />}
-      />
-      <Route
-        path="/dev-admin/organizations"
-        component={() => <ProtectedRoute component={DevAdminOrganizationsPage} path="/dev-admin" />}
-      />
-      <Route
-        path="/dev-admin/users"
-        component={() => <ProtectedRoute component={DevAdminUsersPage} path="/dev-admin" />}
+        component={() => <ProtectedDevAdminRoute component={DevAdminOverviewPage} path="/dev-admin" />}
       />
       <Route
         path="/dev-admin/errors"
-        component={() => <ProtectedRoute component={DevAdminErrorsPage} path="/dev-admin" />}
+        component={() => <ProtectedDevAdminRoute component={DevAdminErrorsPage} path="/dev-admin" />}
       />
       <Route component={NotFound} />
     </Switch>
