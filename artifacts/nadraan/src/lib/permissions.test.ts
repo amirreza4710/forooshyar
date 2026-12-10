@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { canActorManageTarget, getAssignableRoles } from "./permissions";
+
+describe("قانون سلسله‌مراتب کاربران — هم‌سطح مجاز، بالاتر ممنوع", () => {
+  it("مدیر عامل همه را مدیریت می‌کند", () => {
+    for (const target of ["مدیر عامل", "مدیر فروش", "سرپرست فروش", "نماینده فروش", "موزع / راننده"]) {
+      expect(canActorManageTarget("مدیر عامل", target)).toBe(true);
+    }
+  });
+
+  it("مدیر فروش مدیر هم‌سطح را مدیریت می‌کند (تسهیل قانون)", () => {
+    expect(canActorManageTarget("مدیر فروش", "مدیر فروش")).toBe(true);
+    expect(canActorManageTarget("مدیر فروش / نماینده", "manager")).toBe(true);
+  });
+
+  it("مدیر فروش مدیر عامل را مدیریت نمی‌کند", () => {
+    expect(canActorManageTarget("مدیر فروش", "مدیر عامل")).toBe(false);
+    expect(canActorManageTarget("مدیر فروش", "مدیر سیستم")).toBe(false);
+    expect(canActorManageTarget("مدیر فروش", "admin")).toBe(false);
+  });
+
+  it("مدیر فروش سطوح پایین‌تر را مدیریت می‌کند", () => {
+    for (const target of ["سرپرست فروش", "حسابدار / مدیر مالی", "انباردار", "نماینده فروش", "موزع / راننده"]) {
+      expect(canActorManageTarget("مدیر فروش", target)).toBe(true);
+    }
+  });
+
+  it("غیرادمین (سرپرست و نماینده) هیچ‌کس را مدیریت نمی‌کند", () => {
+    for (const actor of ["سرپرست فروش", "نماینده فروش", "حسابدار / مدیر مالی", "انباردار", "موزع / راننده"]) {
+      expect(canActorManageTarget(actor, "نماینده فروش")).toBe(false);
+      expect(canActorManageTarget(actor, actor)).toBe(false);
+    }
+  });
+
+  it("مدیر عامل همه نقش‌ها را می‌تواند واگذار کند", () => {
+    const roles = getAssignableRoles("مدیر عامل").map(r => r.id);
+    expect(roles).toContain("مدیر عامل");
+    expect(roles).toContain("مدیر فروش");
+    expect(roles).toHaveLength(7);
+  });
+
+  it("مدیر فروش نقش خودش و پایین‌تر را می‌تواند واگذار کند، نه مدیر عامل", () => {
+    const roles = getAssignableRoles("مدیر فروش").map(r => r.id);
+    expect(roles).toContain("مدیر فروش");
+    expect(roles).not.toContain("مدیر عامل");
+    expect(roles).toHaveLength(6);
+  });
+
+  it("غیرادمین هیچ نقشی نمی‌تواند واگذار کند", () => {
+    for (const actor of ["سرپرست فروش", "نماینده فروش", "حسابدار / مدیر مالی", "انباردار", "موزع / راننده"]) {
+      expect(getAssignableRoles(actor)).toHaveLength(0);
+    }
+  });
+});

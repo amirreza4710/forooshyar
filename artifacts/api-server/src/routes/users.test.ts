@@ -3,7 +3,7 @@ import request from "supertest";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import app from "../app";
-import { db, usersTable, refreshTokensTable, auditLogsTable } from "@workspace/db";
+import { db, usersTable, refreshTokensTable, auditLogsTable, userOrganizationsTable } from "@workspace/db";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import * as auditModule from "../lib/audit";
 import { createTestUser, tokenFor, cleanup } from "../test/fixtures";
@@ -271,6 +271,58 @@ describe("Users API Routes (Real PostgreSQL)", () => {
       expect(rows).toHaveLength(1);
     });
 
+    it("allows مدیر فروش to create another مدیر فروش (201) — hierarchy relaxed, same level permitted", async () => {
+      const manager = await createTestUser("مدیر فروش");
+      createdUserIds.push(manager.id);
+      const username = uniqueTestUsername("test_mgr");
+      createdUsernames.push(username);
+
+      const res = await request(app)
+        .post("/api/users")
+        .set("Authorization", `Bearer ${tokenFor(manager)}`)
+        .send({
+          username,
+          password: "StrongPassword123!",
+          name: "مدیر تازه",
+          role: "مدیر فروش",
+        });
+
+      expect(res.status).toBe(201);
+      createdUserIds.push(res.body.id);
+      expect(res.body.role).toBe("مدیر فروش");
+
+      const [dbUser] = await db.select().from(usersTable).where(eq(usersTable.id, res.body.id));
+      expect(dbUser).toBeDefined();
+
+      // مدیر تازه عضو تاییدشده سازمان با نقش عضویت manager می‌شود
+      const [membership] = await db
+        .select()
+        .from(userOrganizationsTable)
+        .where(eq(userOrganizationsTable.userId, res.body.id));
+      expect(membership?.role).toBe("manager");
+    });
+
+    it("returns 403 when مدیر فروش tries to create مدیر عامل (CEO creation stays level-1-only) and inserts 0 rows", async () => {
+      const manager = await createTestUser("مدیر فروش");
+      createdUserIds.push(manager.id);
+      const username = uniqueTestUsername("test_ceo");
+      createdUsernames.push(username);
+
+      const res = await request(app)
+        .post("/api/users")
+        .set("Authorization", `Bearer ${tokenFor(manager)}`)
+        .send({
+          username,
+          password: "StrongPassword123!",
+          name: "مدیرعامل تازه",
+          role: "مدیر عامل",
+        });
+
+      expect(res.status).toBe(403);
+      const rows = await db.select().from(usersTable).where(eq(usersTable.username, username));
+      expect(rows).toHaveLength(0);
+    });
+
     it("handles concurrent duplicate POST /api/users cleanly ([201, 400], zero 500s)", async () => {
       const username = uniqueTestUsername("test_race");
       createdUsernames.push(username);
@@ -521,6 +573,56 @@ describe("Users API Routes (Real PostgreSQL)", () => {
       const [row] = await db.select().from(usersTable).where(eq(usersTable.id, salesManager.id));
       expect(row!.role).toBe("مدیر فروش");
     });
+
+    it("allows مدیر فروش to promote نماینده فروش to مدیر فروش (200)", async () => {
+      const manager = await createTestUser("مدیر فروش");
+      const target = await createTestUser("نماینده فروش");
+      createdUserIds.push(manager.id, target.id);
+
+      const res = await request(app)
+        .patch(`/api/users/${target.id}`)
+        .set("Authorization", `Bearer ${tokenFor(manager)}`)
+        .send({ role: "مدیر فروش" });
+
+      expect(res.status).toBe(200);
+      expect(res.body.role).toBe("مدیر فروش");
+
+      const [row] = await db.select().from(usersTable).where(eq(usersTable.id, target.id));
+      expect(row!.role).toBe("مدیر فروش");
+    });
+
+    it("returns 403 when مدیر فروش tries to promote a user to مدیر عامل", async () => {
+      const manager = await createTestUser("مدیر فروش");
+      const target = await createTestUser("نماینده فروش");
+      createdUserIds.push(manager.id, target.id);
+
+      const res = await request(app)
+        .patch(`/api/users/${target.id}`)
+        .set("Authorization", `Bearer ${tokenFor(manager)}`)
+        .send({ role: "مدیر عامل" });
+
+      expect(res.status).toBe(403);
+
+      const [row] = await db.select().from(usersTable).where(eq(usersTable.id, target.id));
+      expect(row!.role).toBe("نماینده فروش");
+    });
+
+    it("allows مدیر فروش to edit another مدیر فروش profile (200)", async () => {
+      const manager = await createTestUser("مدیر فروش");
+      const peer = await createTestUser("مدیر فروش");
+      createdUserIds.push(manager.id, peer.id);
+
+      const res = await request(app)
+        .patch(`/api/users/${peer.id}`)
+        .set("Authorization", `Bearer ${tokenFor(manager)}`)
+        .send({ name: "نام تازه" });
+
+      expect(res.status).toBe(200);
+      expect(res.body.name).toBe("نام تازه");
+
+      const [row] = await db.select().from(usersTable).where(eq(usersTable.id, peer.id));
+      expect(row!.name).toBe("نام تازه");
+    });
   });
 
   describe("DELETE /api/users/:id", () => {
@@ -559,6 +661,36 @@ describe("Users API Routes (Real PostgreSQL)", () => {
       expect(res.body.error).toContain("امکان حذف حساب کاربری خودتان وجود ندارد");
 
       const [row] = await db.select().from(usersTable).where(eq(usersTable.id, adminUser.id));
+      expect(row!.deletedAt).toBeNull();
+    });
+
+    it("allows مدیر فروش to soft-delete another مدیر فروش (204)", async () => {
+      const manager = await createTestUser("مدیر فروش");
+      const peer = await createTestUser("مدیر فروش");
+      createdUserIds.push(manager.id, peer.id);
+
+      const res = await request(app)
+        .delete(`/api/users/${peer.id}`)
+        .set("Authorization", `Bearer ${tokenFor(manager)}`);
+
+      expect(res.status).toBe(204);
+
+      const [row] = await db.select().from(usersTable).where(eq(usersTable.id, peer.id));
+      expect(row!.deletedAt).not.toBeNull();
+    });
+
+    it("returns 403 when مدیر فروش tries to delete مدیر عامل", async () => {
+      const manager = await createTestUser("مدیر فروش");
+      const ceo = await createTestUser("مدیر عامل");
+      createdUserIds.push(manager.id, ceo.id);
+
+      const res = await request(app)
+        .delete(`/api/users/${ceo.id}`)
+        .set("Authorization", `Bearer ${tokenFor(manager)}`);
+
+      expect(res.status).toBe(403);
+
+      const [row] = await db.select().from(usersTable).where(eq(usersTable.id, ceo.id));
       expect(row!.deletedAt).toBeNull();
     });
 
