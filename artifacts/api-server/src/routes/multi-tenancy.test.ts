@@ -79,9 +79,12 @@ describe("Multi-tenancy leak tests (PR-1)", () => {
     adminA = await createTestUser("مدیر عامل");
     createdUserIds.push(adminA.id);
     tokenA = tokenFor(adminA);
+    // قفل تایید دولوپر: مدیر عامل تستی در allowlist است تا تست موجود افزودن عضو (ORG_PLAN_LIMIT) همچنان به هندلر برسد.
+    process.env["DEV_ADMIN_USERNAMES"] = adminA.username;
   });
 
   afterEach(async () => {
+    delete process.env["DEV_ADMIN_USERNAMES"];
     await cleanup({
       visitIds: createdVisitIds.splice(0),
       orderIds: createdOrderIds.splice(0),
@@ -286,5 +289,34 @@ describe("Multi-tenancy leak tests (PR-1)", () => {
       .send({ userId: userU.id, role: "rep" });
     expect(res.status).toBe(403);
     expect(res.body.code).toBe("ORG_PLAN_LIMIT");
+  });
+
+  it("قفل تایید دولوپر در افزودن عضو: مدیر غیرتوسعه‌دهنده 403 می‌گیرد", async () => {
+    const orgX = await makeOrg(`TEST-ORG-X-${crypto.randomUUID()}`);
+    const mgrX = await makeOrgUser(orgX.id, `mgr_x_${crypto.randomBytes(3).toString("hex")}`, "manager");
+    const tokenX = tokenFor(mgrX, orgX.id);
+
+    const res = await request(app)
+      .post(`/api/organizations/${orgX.id}/members`)
+      .set("Authorization", `Bearer ${tokenX}`)
+      .send({ userId: adminA.id, role: "rep" });
+    expect(res.status).toBe(403);
+  });
+
+  it("قفل تایید دولوپر در افزودن عضو: مدیر در allowlist عضو را اضافه می‌کند (201)", async () => {
+    const orgY = await makeOrg(`TEST-ORG-Y-${crypto.randomUUID()}`);
+    const devY = await makeOrgUser(orgY.id, `dev_y_${crypto.randomBytes(3).toString("hex")}`, "manager");
+    process.env["DEV_ADMIN_USERNAMES"] = devY.username;
+    const tokenY = tokenFor(devY, orgY.id);
+    const target = await createTestUser("نماینده فروش");
+    createdUserIds.push(target.id);
+
+    const res = await request(app)
+      .post(`/api/organizations/${orgY.id}/members`)
+      .set("Authorization", `Bearer ${tokenY}`)
+      .send({ userId: target.id, role: "rep" });
+    expect(res.status).toBe(201);
+    expect(res.body.role).toBe("rep");
+    expect(res.body.userId).toBe(target.id);
   });
 });

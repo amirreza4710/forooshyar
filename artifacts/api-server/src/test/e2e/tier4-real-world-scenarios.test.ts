@@ -67,6 +67,8 @@ describe("Tier 4 — Real-World Application Scenarios", () => {
 
   it("Scenario 2: Sales Representative Provisioning & First-Time Password Rotation", async () => {
     const adminToken = getAdminToken();
+    // قفل تایید دولوپر: ادمین موک (username "admin") در allowlist است تا POST /users به 201 برسد.
+    process.env["DEV_ADMIN_USERNAMES"] = "admin";
 
     // 1. Admin creates a new sales representative account
     const createUserRes = await request(app)

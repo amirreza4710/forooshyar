@@ -5,6 +5,7 @@ import { requireAuth, type JwtPayload } from "../lib/auth";
 import { requireOrg, getOrgId } from "../lib/org-scope";
 import { CreateOrganizationBody, AddOrganizationMemberBody, UpdateOrganizationBrandingBody } from "@workspace/api-zod";
 import { logAudit } from "../lib/audit";
+import { requireDevAdmin } from "../lib/dev-admin";
 import { assertValidInvoicePrefix } from "../lib/invoice-numbering";
 import { assertValidVatRate } from "../lib/vat";
 import {
@@ -308,6 +309,7 @@ router.post(
   "/organizations/:id/members",
   requireAuth,
   requireOrg,
+  requireDevAdmin,
   async (req, res): Promise<void> => {
     const orgId = Number(req.params.id);
     if (!Number.isSafeInteger(orgId) || orgId < 1) {
