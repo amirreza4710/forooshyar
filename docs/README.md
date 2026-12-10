@@ -16,10 +16,11 @@ Per ADR-0001, the implemented repository stack is **React 19, Vite, Express 5, P
 
 ## Current Baseline
 
-- **Checkpoint رسمی:** 1.7 — Engineering Foundation Ready (Frozen)
-- **Checkpoint بعدی:** A1 — Operational Foundation
+- **Checkpoint رسمی:** A1 — Operational Foundation (Approved & Frozen)
+- **Checkpoint فعال:** A2 — Sales & Field Core
+- **وضعیت جاری:** A2 فعال؛ A5 و Design Partner آمادهٔ پایلوت؛ چندمستأجری پیاده‌شده (PR #96)
+- **دموی زنده:** https://forooshyar.gerdoo.app (استقرار پایلوت روی Gerdoo)
 - **MVP Backlog فعال:** 14 Epic و 41 Feature (ADR-010)
-- **Current Work:** A1 Operational Foundation
 - **Frozen baseline:** v2.4 با 11 Epic و 32 Feature
 
 ## Folder Map

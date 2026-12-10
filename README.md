@@ -1,14 +1,22 @@
+<!-- FOROOSHYAR-BANNER:START -->
 <div align="center">
-  <img src="https://capsule-render.vercel.app/api?type=waving&color=0:0B0F19,50:0A84FF,100:00F0FF&height=200&section=header&text=Forooshyar%20Plus&fontSize=56&fontColor=ffffff&fontAlignY=38&desc=Sales%20%26%20Distribution%20Operating%20Platform%20%7C%20Powered%20by%20Hydra%20ACP&descAlignY=58&descSize=16" alt="Forooshyar Plus Banner" width="100%" />
 
-  <p>
-    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-00F0FF.svg?style=flat-square" alt="License: MIT" /></a>
-    <img src="https://img.shields.io/badge/Stack-React%2019%20%7C%20Express%205%20%7C%20Drizzle%20ORM-0A84FF.svg?style=flat-square" alt="Tech Stack" />
-    <a href="https://github.com/amirreza4710/forooshyar-core"><img src="https://img.shields.io/badge/Core-forooshyar--core-00F0FF.svg?style=flat-square" alt="Forooshyar Core" /></a>
-  </p>
+# فروشیار پلاس — Forooshyar Plus
+
+**پلتفرم عملیات فروش و توزیع** — مدیریت عملیات میدانی، مشتریان، محصولات، سفارش‌ها، وصول و کنترل مدیریتی شرکت‌های پخش
+
+<p>
+  <a href="https://github.com/amirreza4710/forooshyar/actions/workflows/ai-pr-check.yml"><img src="https://github.com/amirreza4710/forooshyar/actions/workflows/ai-pr-check.yml/badge.svg" alt="CI: AI PR Safety &amp; Test Check" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT" /></a>
+  <img src="https://img.shields.io/badge/Stack-React%2019%20%7C%20Express%205%20%7C%20Drizzle%20ORM-blue.svg" alt="Tech Stack" />
+</p>
+
+<p>
+  <strong>دموی زنده:</strong> <a href="https://forooshyar.gerdoo.app">https://forooshyar.gerdoo.app</a>
+</p>
+
 </div>
-
-# فروشیار پلاس — پلتفرم عملیات فروش و توزیع
+<!-- FOROOSHYAR-BANNER:END -->
 
 فروشیار پلاس یک **Sales & Distribution Operating Platform** برای مدیریت عملیات میدانی، مشتریان، محصولات، سفارش‌ها، وصول و کنترل مدیریتی شرکت‌های پخش است. قابلیت‌های بازارک در لایه‌های Field Operations و Automation این محصول ادغام شده‌اند. چشم‌انداز داخلی محصول، تبدیل تدریجی به **Domain-Driven Business Operating Platform** است؛ این چشم‌انداز مجوز افزودن قابلیت‌های خارج از MVP نیست.
 
@@ -18,11 +26,13 @@
 |---|---|
 | Checkpoint رسمی | **A1 — Operational Foundation (Approved & Frozen)** |
 | Checkpoint فعال | **A2 — Sales & Field Core (Visits, Orders Credit Link, Targets)** |
+| چندمستأجری | **پیاده‌شده** — دیتابیس مشترک + `organization_id` روی همهٔ جدول‌های مستأجر (PR #96) |
+| دموی زنده | **[forooshyar.gerdoo.app](https://forooshyar.gerdoo.app)** — استقرار پایلوت روی Gerdoo |
 | MVP Scope | Frozen |
 | MVP Backlog فعال | 14 Epic و 41 Feature |
 | Frozen baseline | v2.4: 11 Epic و 32 Feature |
-| معماری اجرایی | Modular Monolith با Bounded Contextهای روشن + Hydra ACP (`forooshyar-core`) |
-| کار جاری | Phase A2 (Sales & Field Core) + `TASK-004` (Hydra Senate Engine) |
+| معماری اجرایی | Modular Monolith با Bounded Contextهای روشن + چندمستأجری shared-DB |
+| کار جاری | Phase A2 (Sales & Field Core)؛ A5 و Design Partner آمادهٔ پایلوت |
 
 ## مرجعیت اسناد (Source of Truth) و از کجا شروع کنیم؟
 
@@ -140,9 +150,11 @@ pnpm run test
 | `api` | `127.0.0.1:3000` | اسکریپت‌های Sprint 0 (health، login) مستقیماً از روی هاست به آن نیاز دارند |
 | `db` | `127.0.0.1:5432` | `drizzle-kit push` و تست‌های integration از روی هاست به آن نیاز دارند |
 
-`api` و `db` فقط روی loopback منتشر می‌شوند، نه روی شبکهٔ بیرونی. برای استقرار تولیدی (Coolify) یک Compose جدا ساخته می‌شود که در آن فقط `web` عمومی است.
+`api` و `db` فقط روی loopback منتشر می‌شوند، نه روی شبکهٔ بیرونی. استقرار تولیدی (پایلوت) روی **Gerdoo** انجام می‌شود: ایمیج `api` فرانت‌اند را سرو می‌کند و مایگریشن دیتابیس را در استارتاپ اجرا می‌کند (PR #94)؛ دموی زنده: https://forooshyar.gerdoo.app.
 
-## Sprint 0 Freeze Gate
+## Sprint 0 Freeze Gate (تاریخی — Checkpoint 1.7 فریز شده است)
+
+این گیت مربوط به فریز Checkpoint 1.7 بود و اکنون تاریخی محسوب می‌شود؛ اسکریپت‌های زیر همچنان در مخزن موجودند و برای راستی‌آزمایی محیط هدف به‌کار می‌روند:
 
 برای ارتقای Candidate به Checkpoint 1.7 باید روی محیط هدف ثبت شود:
 

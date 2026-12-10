@@ -7,9 +7,11 @@
 
 ## Current Position
 
-Checkpoint 1.7 frozen است و A1 تنها Workstream فعال است. بستهٔ v2.4 با 11 Epic و 32 Feature به‌عنوان baseline تاریخی حفظ می‌شود. ADR-010 نه Feature عملیاتی بازارک را در فروشیار پلاس پذیرفته و backlog فعال را به 14 Epic و 41 Feature رسانده است.
+Checkpoint 1.7 و A1 فریز شده‌اند؛ **A2 تنها Workstream فعال** است و A5 و Design Partner آمادهٔ پایلوت‌اند. بستهٔ v2.4 با 11 Epic و 32 Feature به‌عنوان baseline تاریخی حفظ می‌شود. ADR-010 نه Feature عملیاتی بازارک را در فروشیار پلاس پذیرفته و backlog فعال را به 14 Epic و 41 Feature رسانده است. چندمستأجری (زیرساخت اجباری) در PR #96 پیاده شده (shared-DB + `organization_id`) و دموی زندهٔ پایلوت روی Gerdoo است: https://forooshyar.gerdoo.app.
 
-**Current active workstream: A1 Operational Foundation.**
+> توجه: روایت‌های فاز در ادامهٔ این سند، طرح تاریخی v2.5 هستند؛ وضعیت جاری در جدول «Phase Status Board» پایین و `PROJECT_STATUS.md` نگهداری می‌شود.
+
+**Current active workstream: A2 Sales & Field Core.**
 
 ## Governance Pre-Implementation Gate
 
@@ -29,6 +31,8 @@ Farakhorasan Platform
 **Multi-tenancy زیرساخت اجباری معماری است.** این موضوع نباید به‌عنوان یک Feature اختیاری Post-MVP یا یک refactor آینده تلقی شود.
 
 با این حال، implementation جزئیات schema/API/access-control فقط پس از ADR و Scope Review مجاز است. این Roadmap به‌تنهایی مجوز تغییر schema یا API نیست.
+
+**وضعیت جاری (۲۰۲۶-۱۲-۱۰):** چندمستأجری در PR #96 بر پایه ADR-0001 (shared-DB + `organization_id`) پیاده و در `main` مرج شده است.
 
 ### بازاردان
 
@@ -101,7 +105,7 @@ Per ADR-0001, the implemented repository stack is **React 19, Vite, Express 5, P
 
 ## Phase A1 — Days 4–10: Operational Foundation
 
-**Status: ACTIVE**
+**Status: FROZEN**
 
 فقط:
 
@@ -114,7 +118,7 @@ Exit Gate: کاربر مجاز بتواند وارد شود، تنظیمات پ�
 
 ## Phase A2 — Days 11–18: Sales & Field Core
 
-**Status: NOT STARTED**
+**Status: ACTIVE**
 
 - ORD-F01 تا ORD-F03
 - TAR-F01 تا TAR-F02
@@ -124,7 +128,7 @@ Exit Gate: مسیر Sales Rep Check-in → Customer → Order → Visit/Order Li
 
 ## Phase A3 — Days 19–24: Performance and Cash
 
-**Status: NOT STARTED**
+**Status: DONE**
 
 - KPI-F01 تا KPI-F03
 - COM-F01 تا COM-F03
@@ -136,7 +140,7 @@ Exit Gate: KPI و Commission از داده ردیابی‌پذیر محاسبه 
 
 ## Phase A4 — Days 25–27: Decision Layer
 
-**Status: NOT STARTED**
+**Status: DONE**
 
 - DASH-F01 تا DASH-F03
 - REP-F01 تا REP-F03
@@ -145,7 +149,7 @@ Exit Gate: Dashboard و گزارش‌های محدود عملیاتی از Sourc
 
 ## Phase A5 — Days 28–30: Stabilization
 
-**Status: NOT STARTED**
+**Status: READY FOR PILOT**
 
 - رفع خطاهای Critical و High
 - Permission review
@@ -157,7 +161,7 @@ Exit Gate: Dashboard و گزارش‌های محدود عملیاتی از Sourc
 
 ## Phase DP — Design Partner Pilot
 
-**Status: NOT STARTED**
+**Status: READY FOR PILOT**
 
 پس از MVP Release:
 
@@ -179,12 +183,12 @@ Exit Gate: Dashboard و گزارش‌های محدود عملیاتی از Sourc
 | 1.6 | FROZEN | — | PM / Architecture |
 | S0 | FROZEN | — | DevOps / QA |
 | 1.7 | FROZEN | — | PM / QA / DevOps |
-| A1 | ACTIVE | — | Backend / Frontend / QA |
-| A2 | NOT STARTED | A1 | Backend / Frontend / QA |
-| A3 | NOT STARTED | A2 | Backend / QA / BA |
-| A4 | NOT STARTED | A3 | Frontend / Backend / UX / QA |
-| A5 | NOT STARTED | A4 | QA / DevOps / PM |
-| DP | NOT STARTED | MVP Release | PM / BA / Customer-facing team |
+| A1 | FROZEN | — | Backend / Frontend / QA |
+| A2 | ACTIVE | — | Backend / Frontend / QA |
+| A3 | DONE | — | Backend / QA / BA |
+| A4 | DONE | — | Frontend / Backend / UX / QA |
+| A5 | READY FOR PILOT | DP | QA / DevOps / PM |
+| DP | READY FOR PILOT | MVP Release | PM / BA / Customer-facing team |
 
 ## Agent Coordination Protocol
 

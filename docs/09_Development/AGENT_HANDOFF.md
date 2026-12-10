@@ -1,6 +1,8 @@
 # 🤝 AGENT HANDOFF & DUAL-AGENT HARDENED PROTOCOL
 **Forooshyar Plus — Antigravity (Backend & Core) + VSCode Codex (Frontend) Collaboration**
 
+> **وضعیت جاری — ۲۰۲۶-۱۲-۱۰ (PR-B):** این سند یک لاگ تاریخی (نوامبر ۲۰۲۶) است؛ ورودی‌های پایین بازنویسی نشده‌اند. Antigravity از چرخهٔ توسعه خارج شده و Muse جایگزین آن است؛ Kiri هم از مسیر بحرانی خارج است (اجرای کانتینر روی این VM ممکن نیست) و استقرار زندهٔ پایلوت روی **Gerdoo** است: https://forooshyar.gerdoo.app. مالکیت مسیرها و قوانین AGENTS.md هنوز به‌روز نشده‌اند و در PR جداگانه پیگیری می‌شوند.
+
 این سند مرجع هماهنگی زنده، مدیریت وضعیت تسک‌ها، قفل مسیرها و بازبینی متقابل کدهای فاز **A2 (Sales & Field Core)** بین بازوی اجرایی Antigravity و افزونه VSCode Codex است.
 
 ---
