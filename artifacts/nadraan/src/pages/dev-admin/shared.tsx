@@ -1,7 +1,9 @@
-// اجزای مشترک صفحات پنل دولوپر (/dev-admin) — فاز ۱، فقط‌خواندنی.
+// اجزای مشترک صفحات پنل دولوپر (/dev-admin) — فقط‌خواندنی.
+// پنل از شل اپ جداست (لی‌اوت مینیمال DevAdminLayout) و دامنه‌اش فقط نمای کلی
+// (شمارنده‌های تجمیعی) + خطاهای سرور است؛ صفحات سازمان‌ها/کاربران و ممیزی
+// اقدامات مشتری به دستور مهندس جان (۲۰۲۶-۱۲-۱۰) حذف شده‌اند.
 // گیت واقعی دسترسی سمت سرور است (requireDevAdmin)؛ این فایل فقط UX است:
 // خطای 403 سرور به‌صورت کارت «دسترسی غیرمجاز» نشان داده می‌شود، نه داشبورد خالی.
-import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -62,9 +64,7 @@ export function DevAdminSkeleton({ className }: { className: string }) {
 
 const TABS = [
   { href: "/dev-admin", label: "نمای کلی" },
-  { href: "/dev-admin/organizations", label: "سازمان‌ها" },
-  { href: "/dev-admin/users", label: "کاربران" },
-  { href: "/dev-admin/errors", label: "خطاها و ممیزی" },
+  { href: "/dev-admin/errors", label: "خطاها" },
 ] as const;
 
 export function DevAdminTabs() {
@@ -132,16 +132,6 @@ export function formatDateTime(value: string | null | undefined): string {
     hour: "2-digit",
     minute: "2-digit",
   })}`;
-}
-
-/** جستجوی زنده با debounce (۱۵۰–۲۵۰ms) تا هر کلید یک رندر تازه نسازد. */
-export function useDebouncedValue<T>(value: T, delayMs = 200): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delayMs);
-    return () => clearTimeout(timer);
-  }, [value, delayMs]);
-  return debounced;
 }
 
 /** صفحه‌بندی offset/limit سرور: «نمایش ۱ تا ۵۰» + قبلی/بعدی. */
