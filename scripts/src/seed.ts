@@ -105,6 +105,49 @@ async function seed() {
       .onConflictDoNothing();
   }
 
+  // ۱ب. مدیر عامل سازمان پیش‌فرض (سطح ۱) — فقط از مسیر سید.
+  // چرا سید: API ساخت اولین مدیر عامل را قفل کرده است — قانون سلسله‌مراتب
+  // در POST /users ساخت سطح ۱ را فقط برای مدیر عامل ممکن می‌داند و روی
+  // سیستم زنده هیچ مدیر عاملی نیست؛ POST /organizations/:id/members هم
+  // فقط عضویت کاربر موجود را اضافه می‌کند و کاربر نمی‌سازد. سید تنها مسیر
+  // insert-only است (onConflictDoNothing روی username یکتا).
+  // عمداً بعد از عضویت ۶ نماینده اضافه می‌شود تا seededUsers دقیقاً همان
+  // ۶ نماینده بماند و منطق ویزیت/هدف که روی آن‌ها حساب می‌کند عوض نشود.
+  // رمز اولیه همان هش دموی سید است (1234) — مدیر عامل بعد از اولین ورود
+  // رمزش را از طریق API عوض می‌کند؛ هیچ رمز واقعی‌ای در کد نیست.
+  await db
+    .insert(usersTable)
+    .values({
+      username: "ceo",
+      password: hash,
+      name: "مدیر عامل",
+      role: "مدیر عامل",
+      organizationId: defaultOrgId,
+      createdAt: daysAgo(60, 1),
+    })
+    .onConflictDoNothing();
+
+  const [ceoUser] = await db
+    .select({ id: usersTable.id })
+    .from(usersTable)
+    .where(eq(usersTable.username, "ceo"));
+
+  if (ceoUser) {
+    // نقش عضویت از defaultMembershipRole("مدیر عامل") می‌آید:
+    // سطح ۱ ≤ ۳ پس "manager" (organizations.ts:288-290).
+    const ceoApproverId = seededUsers.find((u) => u.username === "امیررضا")?.id ?? ceoUser.id;
+    await db
+      .insert(userOrganizationsTable)
+      .values({
+        userId: ceoUser.id,
+        organizationId: defaultOrgId,
+        role: "manager",
+        approvedBy: ceoApproverId,
+        approvedAt: new Date(),
+      })
+      .onConflictDoNothing();
+  }
+
   // ۲. مشتریان با مختصات GPS فعال در مشهد و تهران + سقف اعتبار و مانده حساب
   // شماره‌ها واقعی‌به‌نظر و غیرمتوالی‌اند؛ تاریخ ثبت هر مشتری متفاوت است (PR-3j).
   const pilotCustomers = [
@@ -547,7 +590,7 @@ async function seed() {
     }
   }
 
-  console.log("Pilot seed completed successfully (6 reps, 8 GPS customers, 200 FMCG products, visits & ledger histories; second demo org seeded)!");
+  console.log("Pilot seed completed successfully (6 reps + CEO, 8 GPS customers, 200 FMCG products, visits & ledger histories; second demo org seeded)!");
   process.exit(0);
 }
 
