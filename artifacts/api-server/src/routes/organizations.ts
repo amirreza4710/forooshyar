@@ -76,6 +76,7 @@ router.post("/organizations", requireAuth, async (req, res): Promise<void> => {
       });
       await logAudit(tx, {
         userId: user.id,
+        organizationId: created.id,
         actorName: user.name,
         action: "ORG_CREATE",
         entity: "organization",
@@ -223,6 +224,7 @@ router.patch(
       if (!row) return null;
       await logAudit(tx, {
         userId: user.id,
+        organizationId: orgId,
         actorName: user.name,
         action: "ORG_BRANDING_UPDATE",
         entity: "organization",
@@ -330,6 +332,7 @@ router.post(
         });
         await logAudit(tx, {
           userId: user.id,
+          organizationId: orgId,
           actorName: user.name,
           action: "ORG_MEMBER_ADD",
           entity: "organization",

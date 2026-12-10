@@ -270,6 +270,7 @@ router.post(
 
     await logAudit(tx, {
       userId: user.id,
+      organizationId: orgId,
       actorName: user.name,
       action: "DELIVERY_ASSIGN",
       entity: "delivery",
@@ -597,6 +598,7 @@ router.patch("/deliveries/:id", requireAuth, requireOrg, async (req, res): Promi
 
     await logAudit(tx, {
       userId: user.id,
+      organizationId: orgId,
       actorName: user.name,
       action: "DELIVERY_UPDATE",
       entity: "delivery",

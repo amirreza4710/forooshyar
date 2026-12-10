@@ -195,6 +195,7 @@ describe("Tier 2 — Boundary & Corner Cases", () => {
           entityId: String(i),
           details: {},
           ipAddress: "127.0.0.1",
+          organizationId: 1,
           createdAt: new Date(Date.now() + i * 1000),
         });
       }
@@ -221,6 +222,7 @@ describe("Tier 2 — Boundary & Corner Cases", () => {
           entityId: String(i),
           details: {},
           ipAddress: "127.0.0.1",
+          organizationId: 1,
           createdAt: new Date(Date.now() + i * 1000),
         });
       }
@@ -246,6 +248,7 @@ describe("Tier 2 — Boundary & Corner Cases", () => {
         entityId: "1",
         details: {},
         ipAddress: "127.0.0.1",
+        organizationId: 1,
         createdAt: new Date(),
       });
 
@@ -271,6 +274,7 @@ describe("Tier 2 — Boundary & Corner Cases", () => {
         entityId: null,
         details: { reason: "User not found" },
         ipAddress: "192.168.1.100",
+        organizationId: 1,
         createdAt: new Date(),
       });
 

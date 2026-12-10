@@ -140,6 +140,7 @@ router.post("/sync/batch", requireAuth, requireOrg, async (req: Request, res: Re
 
         await logAudit(tx, {
           userId: user.id,
+          organizationId: orgId,
           actorName: user.name,
           action: "SYNC_OFFLINE_VISIT",
           entity: "visit",
@@ -417,6 +418,7 @@ router.post("/sync/batch", requireAuth, requireOrg, async (req: Request, res: Re
 
         await logAudit(tx, {
           userId: user.id,
+          organizationId: orgId,
           actorName: user.name,
           action: "SYNC_OFFLINE_ORDER",
           entity: "order",

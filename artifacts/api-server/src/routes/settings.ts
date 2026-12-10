@@ -69,6 +69,7 @@ router.put(
 
       await logAudit(tx, {
         userId: user.id,
+        organizationId: user.orgId ?? null,
         actorName: user.name,
         action: "SETTINGS_UPDATE",
         entity: "settings",

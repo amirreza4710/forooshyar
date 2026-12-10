@@ -383,6 +383,7 @@ router.post("/orders", requireAuth, requireOrg, async (req, res): Promise<void> 
 
     await logAudit(tx, {
       userId: user.id,
+      organizationId: orgId,
       actorName: user.name,
       action: "ORDER_CREATE",
       entity: "order",
@@ -616,6 +617,7 @@ router.patch("/orders/:id", requireAuth, requireOrg, async (req, res): Promise<v
 
     await logAudit(tx, {
       userId: user.id,
+      organizationId: orgId,
       actorName: user.name,
       action: "ORDER_UPDATE",
       entity: "order",
@@ -724,6 +726,7 @@ router.delete("/orders/:id", requireAuth, requireOrg, async (req, res): Promise<
 
     await logAudit(tx, {
       userId: user.id,
+      organizationId: orgId,
       actorName: user.name,
       action: "ORDER_DELETE",
       entity: "order",

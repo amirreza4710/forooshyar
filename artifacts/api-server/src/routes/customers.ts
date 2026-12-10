@@ -75,6 +75,7 @@ router.post("/customers", requireAuth, requireOrg, async (req, res): Promise<voi
 
     await logAudit(tx, {
       userId: user.id,
+      organizationId: orgId,
       actorName: user.name,
       action: "CUSTOMER_CREATE",
       entity: "customer",
@@ -152,6 +153,7 @@ router.patch("/customers/:id", requireAuth, requireOrg, async (req, res): Promis
 
     await logAudit(tx, {
       userId: user.id,
+      organizationId: orgId,
       actorName: user.name,
       action: "CUSTOMER_UPDATE",
       entity: "customer",
@@ -195,6 +197,7 @@ router.delete(
 
     await logAudit(tx, {
       userId: user.id,
+      organizationId: orgId,
       actorName: user.name,
       action: "CUSTOMER_DELETE",
       entity: "customer",

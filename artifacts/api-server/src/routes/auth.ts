@@ -74,6 +74,7 @@ router.post("/auth/login", loginLimiter, async (req, res): Promise<void> => {
     req.log?.warn({ ip: req.ip, username, reason: "User not found or deleted" }, "Failed login attempt");
     await logAudit(db, {
       userId: null,
+      organizationId: null,
       actorName: username,
       action: "LOGIN_FAILURE",
       entity: "auth",
@@ -89,6 +90,7 @@ router.post("/auth/login", loginLimiter, async (req, res): Promise<void> => {
     req.log?.warn({ ip: req.ip, username, reason: "Invalid password" }, "Failed login attempt");
     await logAudit(db, {
       userId: user.id,
+      organizationId: user.organizationId ?? null,
       actorName: user.name,
       action: "LOGIN_FAILURE",
       entity: "auth",
@@ -132,6 +134,7 @@ router.post("/auth/login", loginLimiter, async (req, res): Promise<void> => {
 
     await logAudit(tx, {
       userId: user.id,
+      organizationId: orgId,
       actorName: user.name,
       action: "LOGIN_SUCCESS",
       entity: "auth",
@@ -231,6 +234,7 @@ router.post("/auth/switch-org", requireAuth, async (req, res): Promise<void> => 
 
   await logAudit(db, {
     userId: user.id,
+    organizationId: organizationId,
     actorName: user.name,
     action: "ORG_SWITCH",
     entity: "organization",
@@ -275,6 +279,7 @@ router.post("/auth/change-password", requireAuth, async (req, res): Promise<void
   if (!valid) {
     await logAudit(db, {
       userId: dbUser.id,
+      organizationId: dbUser.organizationId ?? currentUser.orgId ?? null,
       actorName: dbUser.name,
       action: "PASSWORD_CHANGE_FAILURE",
       entity: "auth",
@@ -311,6 +316,7 @@ router.post("/auth/change-password", requireAuth, async (req, res): Promise<void
 
     await logAudit(tx, {
       userId: dbUser.id,
+      organizationId: dbUser.organizationId ?? currentUser.orgId ?? null,
       actorName: dbUser.name,
       action: "PASSWORD_CHANGE",
       entity: "user",

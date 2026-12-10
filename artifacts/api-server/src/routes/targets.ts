@@ -275,6 +275,7 @@ router.post(
 
     await logAudit(db, {
       userId: admin.id,
+      organizationId: orgId,
       actorName: admin.name,
       action: "CREATE_TARGET",
       entity: "target",
@@ -378,6 +379,7 @@ router.patch(
 
     await logAudit(db, {
       userId: admin.id,
+      organizationId: orgId,
       actorName: admin.name,
       action: "UPDATE_TARGET",
       entity: "target",
@@ -424,6 +426,7 @@ router.delete(
 
     await logAudit(db, {
       userId: admin.id,
+      organizationId: orgId,
       actorName: admin.name,
       action: "DELETE_TARGET",
       entity: "target",

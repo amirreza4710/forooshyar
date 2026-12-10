@@ -8,6 +8,8 @@ export interface AuditLogEntry {
   entityId?: string | number | null;
   details?: Record<string, unknown> | string | null;
   ipAddress?: string | null;
+  /** سازمان مالک رکورد؛ null یعنی نامشخص (تاریخی یا پیش از ورود). */
+  organizationId?: number | null;
 }
 
 export async function logAudit(
@@ -28,5 +30,6 @@ export async function logAudit(
     entityId: entry.entityId != null ? String(entry.entityId) : null,
     details: detailsStr,
     ipAddress: entry.ipAddress ?? null,
+    organizationId: entry.organizationId ?? null,
   });
 }

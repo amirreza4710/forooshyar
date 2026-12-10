@@ -47,6 +47,7 @@ router.post("/products", requireAuth, requireOrg, requireRole(...PRODUCT_MANAGER
 
     await logAudit(tx, {
       userId: user.id,
+      organizationId: orgId,
       actorName: user.name,
       action: "PRODUCT_CREATE",
       entity: "product",
@@ -94,6 +95,7 @@ router.patch("/products/:id", requireAuth, requireOrg, requireRole(...PRODUCT_MA
 
     await logAudit(tx, {
       userId: user.id,
+      organizationId: orgId,
       actorName: user.name,
       action: "PRODUCT_UPDATE",
       entity: "product",
@@ -132,6 +134,7 @@ router.delete("/products/:id", requireAuth, requireOrg, requireRole(...PRODUCT_M
 
     await logAudit(tx, {
       userId: user.id,
+      organizationId: orgId,
       actorName: user.name,
       action: "PRODUCT_DELETE",
       entity: "product",
