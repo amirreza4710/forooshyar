@@ -19,29 +19,9 @@ jobs:
     name: Audit Agent Changes
     runs-on: ubuntu-latest
 
-    services:
-      postgres:
-        image: postgres:15-alpine
-        env:
-          POSTGRES_USER: farakhorasan
-          POSTGRES_PASSWORD: farakhorasan_password
-          POSTGRES_DB: farakhorasan_db
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U farakhorasan -d farakhorasan_db"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
-    env:
-      # Loopback-only credentials for the CI service container — not production values.
-      DATABASE_URL: postgresql://farakhorasan:farakhorasan_password@127.0.0.1:5432/farakhorasan_db
-      SESSION_SECRET: ci-only-session-secret-not-a-production-value
-
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
@@ -433,6 +413,38 @@ jobs:
           const violations = [];
           const warnings = [];
 
+          // F17 (warn-only): PR diff size in lines, excluding generated code.
+          // A warning, never a violation — a big PR is a smell, not a crime.
+          const GENERATED_PREFIXES = [
+            'lib/api-zod/src/generated/',
+            'lib/api-client-react/src/generated/',
+          ];
+          let diffLines = 0;
+          try {
+            const numstatOut = execFileSync(
+              'git',
+              ['diff', '--numstat', `${baseRef}...HEAD`],
+              { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 }
+            );
+            for (const line of numstatOut.split('\n')) {
+              if (!line.trim()) continue;
+              const parts = line.split('\t');
+              if (parts.length < 3) continue;
+              const file = parts[2].replace(/\\/g, '/');
+              if (GENERATED_PREFIXES.some((p) => file.startsWith(p))) continue;
+              const added = parseInt(parts[0], 10);
+              const deleted = parseInt(parts[1], 10);
+              diffLines += (Number.isNaN(added) ? 0 : added) + (Number.isNaN(deleted) ? 0 : deleted);
+            }
+          } catch (err) {
+            console.log(`::warning::Could not compute PR diff size for the size warning: ${err.message}`);
+          }
+          if (diffLines > 300) {
+            warnings.push(
+              `PR diff is ${diffLines} lines (excluding generated code), above the ~300-line guideline (Preamble v2) — consider splitting it into smaller PRs.`
+            );
+          }
+
           const secretHits = amrcFiles.filter(isForbiddenSecret);
           if (secretHits.length > 0) {
             violations.push(`Forbidden secret or private key file(s) modified/added: ${secretHits.join(', ')}`);
@@ -732,15 +744,55 @@ jobs:
             const mixedAppOrPkg = allFiles.filter((f) => appOrPkgPattern.test(f));
             const otherNonDoc = allFiles.filter((f) => !isAllowedWithGithub(f) && !appOrPkgPattern.test(f));
 
-            if (mixedAppOrPkg.length > 0) {
+            // F4 (narrow exemption): a matched file is exempt ONLY when
+            // every added/removed line in its diff is a version pin
+            // (pnpm@X.Y.Z or a `version: X.Y.Z` pin). The real case is a
+            // pnpm upgrade: the pin lives in 3 places that must change
+            // together (artifacts/api-server/Dockerfile, both workflows'
+            // `version:`, package.json `packageManager`). Anything else —
+            // e.g. a Dockerfile RUN line or a lockfile regeneration —
+            // still violates, because `every` fails on the first non-pin line.
+            const VERSION_PIN_LINE = /^(?:\s*version:\s*['"]?\d+\.\d+\.\d+['"]?,?\s*(?:#.*)?|\s*"packageManager":\s*"pnpm@\d+\.\d+\.\d+",?\s*|\s*RUN\s+npm\s+install\s+-g\s+pnpm@\d+\.\d+\.\d+\s*)$/;
+            function isVersionPinOnlyDiff(filePath) {
+              let diff;
+              try {
+                diff = execFileSync(
+                  'git',
+                  ['diff', `${baseRef}...HEAD`, '--', filePath],
+                  { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 }
+                );
+              } catch {
+                return false;
+              }
+              const changed = diff
+                .split('\n')
+                .filter((l) => (l.startsWith('+') || l.startsWith('-')) && !l.startsWith('+++') && !l.startsWith('---'));
+              if (changed.length === 0) return false;
+              return changed.every((l) => {
+                const content = l.slice(1);
+                if (content.trim() === '') return true;
+                return VERSION_PIN_LINE.test(content);
+              });
+            }
+            const versionPinExempt = mixedAppOrPkg.filter(isVersionPinOnlyDiff);
+            const remainingMixed = mixedAppOrPkg.filter((f) => !versionPinExempt.includes(f));
+
+            if (remainingMixed.length > 0) {
               violations.push(
-                `Protected .github/ changes cannot be mixed with app/lib/package files: ${mixedAppOrPkg.join(', ')}`
+                `Protected .github/ changes cannot be mixed with app/lib/package files: ${remainingMixed.join(', ')}`
               );
-            } else if (otherNonDoc.length > 0) {
+            }
+            if (versionPinExempt.length > 0) {
+              warnings.push(
+                `Version-pin-only change exempted from the .github/ mixing rule: ${versionPinExempt.join(', ')} (every changed line is a pnpm version pin).`
+              );
+            }
+            if (otherNonDoc.length > 0) {
               violations.push(
                 `Protected .github/ changes may only accompany docs (*.md, docs/); disallowed co-changes: ${otherNonDoc.join(', ')}`
               );
-            } else {
+            }
+            if (remainingMixed.length === 0 && otherNonDoc.length === 0) {
               warnings.push(
                 `Protected .github/ files modified (${githubFiles.join(', ')}) — human/CODEOWNER review required.`
               );
@@ -752,6 +804,7 @@ jobs:
             protected_workflow_changed: protectedWorkflowChanged,
             changed_files_count: allFiles.length,
             amrc_files_count: amrcFiles.length,
+            diff_lines: diffLines,
             violations,
             warnings,
           };
@@ -780,73 +833,12 @@ jobs:
           console.log(`Scope check passed (${allFiles.length} changed files inspected).`);
           EOF
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 11.21.0
-          run_install: false
-
-      - name: Set up Node.js Environment
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'pnpm'
-
-      - name: Install dependencies (frozen lockfile)
-        id: install
-        run: pnpm install --frozen-lockfile
-
-      - name: Push database schema
-        id: db_push
-        run: pnpm --filter @workspace/db run push
-
-      - name: Typecheck workspace
-        id: typecheck
-        continue-on-error: true
-        run: pnpm run typecheck
-
-      - name: Run library unit tests
-        id: test_libs
-        continue-on-error: true
-        run: pnpm run test:libs
-
-      - name: Run API server Vitest suite (sequential)
-        id: test_api
-        continue-on-error: true
-        run: pnpm --filter @workspace/api-server exec vitest run --fileParallelism=false
-
-      - name: Run Nadraan web Vitest suite
-        id: test_web
-        continue-on-error: true
-        run: pnpm --filter @workspace/nadraan test
-
-      - name: Build API server
-        id: build_api
-        continue-on-error: true
-        run: pnpm --filter @workspace/api-server run build
-
-      - name: Build Nadraan web app
-        id: build_web
-        continue-on-error: true
-        env:
-          PORT: '3000'
-          BASE_PATH: '/'
-        run: pnpm --filter @workspace/nadraan run build
-
       - name: Build Structured Feedback and Step Summary
         id: feedback
         if: always()
         env:
           EVENT_NAME: ${{ github.event_name }}
           OUTCOME_SCOPE_CHECK: ${{ steps.scope_check.outcome }}
-          OUTCOME_INSTALL: ${{ steps.install.outcome }}
-          OUTCOME_DB_PUSH: ${{ steps.db_push.outcome }}
-          OUTCOME_TYPECHECK: ${{ steps.typecheck.outcome }}
-          OUTCOME_TEST_LIBS: ${{ steps.test_libs.outcome }}
-          OUTCOME_TEST_API: ${{ steps.test_api.outcome }}
-          OUTCOME_TEST_WEB: ${{ steps.test_web.outcome }}
-          OUTCOME_BUILD_API: ${{ steps.build_api.outcome }}
-          OUTCOME_BUILD_WEB: ${{ steps.build_web.outcome }}
         run: |
           node - <<'EOF'
           const fs = require('fs');
@@ -859,16 +851,12 @@ jobs:
           const commentPath = path.join(runnerTemp, 'pr-comment.md');
 
           const eventName = process.env.EVENT_NAME || 'unknown';
+          // The Audit job runs scope checks only: install, tests and builds
+          // live in ai-pr-check.yml (required checks) and are not repeated
+          // here. The buckets stay generic over `outcomes` so a future step
+          // is classified correctly without changing this code.
           const outcomes = {
             scope_check: process.env.OUTCOME_SCOPE_CHECK || 'skipped',
-            install: process.env.OUTCOME_INSTALL || 'skipped',
-            db_push: process.env.OUTCOME_DB_PUSH || 'skipped',
-            typecheck: process.env.OUTCOME_TYPECHECK || 'skipped',
-            test_libs: process.env.OUTCOME_TEST_LIBS || 'skipped',
-            test_api: process.env.OUTCOME_TEST_API || 'skipped',
-            test_web: process.env.OUTCOME_TEST_WEB || 'skipped',
-            build_api: process.env.OUTCOME_BUILD_API || 'skipped',
-            build_web: process.env.OUTCOME_BUILD_WEB || 'skipped',
           };
 
           let scopeResult = null;
@@ -885,23 +873,20 @@ jobs:
               ? outcomes.scope_check === 'success' && Boolean(scopeResult && scopeResult.passed === true)
               : outcomes.scope_check === 'success' || outcomes.scope_check === 'skipped';
 
-          const requiredSteps = [
-            'install',
-            'db_push',
-            'typecheck',
-            'test_libs',
-            'test_api',
-            'test_web',
-            'build_api',
-            'build_web',
-          ];
+          // Buckets (F5): only a genuinely failed step is "failed".
+          // 'cancelled' counts as skipped: with cancel-in-progress a run is
+          // superseded by a newer push, not failed.
+          const bucketOf = (outcome) =>
+            outcome === 'success' ? 'passed' : outcome === 'failure' ? 'failed' : 'skipped';
+          const buckets = { failed: [], skipped: [], passed: [] };
+          for (const [name, outcome] of Object.entries(outcomes)) {
+            buckets[bucketOf(outcome)].push(name);
+          }
 
           const failedChecks = [];
           if (!scopeValid) failedChecks.push('scope_check');
-          for (const stepName of requiredSteps) {
-            if (outcomes[stepName] !== 'success') {
-              failedChecks.push(stepName);
-            }
+          for (const stepName of buckets.failed) {
+            if (!failedChecks.includes(stepName)) failedChecks.push(stepName);
           }
 
           const status = failedChecks.length === 0 ? 'passed' : 'failed';
@@ -911,6 +896,8 @@ jobs:
             protected_workflow_changed: Boolean(scopeResult && scopeResult.protected_workflow_changed),
             checks: outcomes,
             failed_checks: failedChecks,
+            skipped_checks: buckets.skipped,
+            passed_checks: buckets.passed,
             scope: scopeResult || {
               passed: eventName !== 'pull_request',
               protected_workflow_changed: false,
@@ -933,7 +920,9 @@ jobs:
             rows,
             '',
             `- **Protected \`.github/\` changed:** \`${payload.protected_workflow_changed}\``,
-            `- **Failed checks:** ${failedChecks.length > 0 ? failedChecks.map((c) => `\`${c}\``).join(', ') : 'none'}`,
+            `- **Failed checks:** ${buckets.failed.length > 0 ? buckets.failed.map((c) => `\`${c}\``).join(', ') : 'none'}`,
+            `- **Skipped checks:** ${buckets.skipped.length > 0 ? buckets.skipped.map((c) => `\`${c}\``).join(', ') : 'none'}`,
+            `- **Passed checks:** ${buckets.passed.length > 0 ? buckets.passed.map((c) => `\`${c}\``).join(', ') : 'none'}`,
           ];
 
           if (payload.scope.warnings && payload.scope.warnings.length > 0) {
@@ -948,7 +937,11 @@ jobs:
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown, 'utf8');
           }
 
+          // Stable marker (F6): the comment step finds the previous bot
+          // comment by this marker and updates it in place instead of
+          // posting a new comment on every run.
           const commentBody = [
+            '<!-- agent-microtask-gate-feedback -->',
             markdown,
             '<details>',
             '<summary>Structured Feedback JSON</summary>',
@@ -968,8 +961,25 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          gh pr comment "${{ github.event.pull_request.number }}" --body-file "${{ runner.temp }}/pr-comment.md"
+          set -euo pipefail
+          BODY_FILE="${{ runner.temp }}/pr-comment.md"
+          MARKER='<!-- agent-microtask-gate-feedback -->'
+          # Update the previous bot comment in place (found by its stable
+          # marker); post a new comment only if none exists yet, and only
+          # once if the update itself fails.
+          EXISTING_ID="$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
+            --jq "[.[] | select(.body | contains(\"${MARKER}\")) | .id] | last" 2>/dev/null || true)"
+          if [ -n "${EXISTING_ID:-}" ] && [ "$EXISTING_ID" != "null" ]; then
+            if gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${EXISTING_ID}" \
+              -f body="$(cat "$BODY_FILE")"; then
+              echo "Updated existing feedback comment ${EXISTING_ID}."
+              exit 0
+            fi
+            echo "::warning::Could not update existing feedback comment; posting a new one."
+          fi
+          gh pr comment "${PR_NUMBER}" --body-file "$BODY_FILE"
 
       - name: Final Assertion Check
         id: final_gate
@@ -977,14 +987,6 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           OUTCOME_SCOPE_CHECK: ${{ steps.scope_check.outcome }}
-          OUTCOME_INSTALL: ${{ steps.install.outcome }}
-          OUTCOME_DB_PUSH: ${{ steps.db_push.outcome }}
-          OUTCOME_TYPECHECK: ${{ steps.typecheck.outcome }}
-          OUTCOME_TEST_LIBS: ${{ steps.test_libs.outcome }}
-          OUTCOME_TEST_API: ${{ steps.test_api.outcome }}
-          OUTCOME_TEST_WEB: ${{ steps.test_web.outcome }}
-          OUTCOME_BUILD_API: ${{ steps.build_api.outcome }}
-          OUTCOME_BUILD_WEB: ${{ steps.build_web.outcome }}
         run: |
           node - <<'EOF'
           const fs = require('fs');
@@ -1000,24 +1002,14 @@ jobs:
               ? scopeOutcome === 'success'
               : scopeOutcome === 'success' || scopeOutcome === 'skipped';
 
-          const requiredOutcomes = {
-            install: process.env.OUTCOME_INSTALL,
-            db_push: process.env.OUTCOME_DB_PUSH,
-            typecheck: process.env.OUTCOME_TYPECHECK,
-            test_libs: process.env.OUTCOME_TEST_LIBS,
-            test_api: process.env.OUTCOME_TEST_API,
-            test_web: process.env.OUTCOME_TEST_WEB,
-            build_api: process.env.OUTCOME_BUILD_API,
-            build_web: process.env.OUTCOME_BUILD_WEB,
-          };
-
+          // The Audit job asserts scope only: install, tests and builds are
+          // verified by ai-pr-check.yml (required checks), not repeated here.
+          // scopeOk already encodes the rule: on a PR, scope_check must
+          // succeed; on workflow_dispatch the scope step is skipped and
+          // that is fine (do NOT re-check the raw outcome here — a
+          // 'skipped' scope_check on dispatch is not a failure).
           const failed = [];
           if (!scopeOk) failed.push(`scope_check=${scopeOutcome}`);
-          for (const [name, outcome] of Object.entries(requiredOutcomes)) {
-            if (outcome !== 'success') {
-              failed.push(`${name}=${outcome || 'missing'}`);
-            }
-          }
 
           if (!fs.existsSync(feedbackPath)) {
             console.log('::error::agent-feedback.json was not generated.');
