@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>فروشیار پلاس — پلتفرم عملیات فروش و توزیع</title>
+  <meta name="description" content="فروشیار پلاس عملیات میدانی، سفارش، موجودی، وصول و پورسانت شرکت‌های پخش را در یک جریان واحد به هم وصل می‌کند؛ آفلاین در جاده، همگام با دفتر." />
+  <meta name="theme-color" content="#0b0b16" />
+  <meta property="og:title" content="فروشیار پلاس — پلتفرم عملیات فروش و توزیع" />
+  <meta property="og:description" content="ویزیت، سفارش، بارگیری، تحویل، وصول، پورسانت — چرخه کامل پخش مویرگی در یک سیستم." />
+  <meta property="og:type" content="website" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@100..900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">پرش به محتوای اصلی</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="./" aria-label="فروشیار پلاس — صفحه اصلی">
+        <span class="brand-mark" aria-hidden="true">ف</span>
+        <span class="brand-name">فروشیار <b>پلاس</b></span>
+      </a>
+      <nav class="site-nav" aria-label="ناوبری اصلی">
+        <a href="#features">امکانات</a>
+        <a href="#cycle">چرخه کاری</a>
+        <a href="#security">امنیت مالی</a>
+        <a href="#faq">پرسش‌ها</a>
+      </nav>
+      <a class="btn btn-primary btn-sm" href="https://forooshyar.gerdoo.app">ورود به دموی زنده</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="top">
+      <div class="hero-scene" aria-hidden="true">
+        <div class="hero-poster"></div>
+        <canvas id="hero-canvas" class="hero-canvas" tabindex="-1"></canvas>
+      </div>
+      <div class="container hero-inner">
+        <p class="eyebrow">پلتفرم عملیات فروش و توزیع</p>
+        <h1>ویزیت، سفارش، وصول —<br />پخش مویرگی در یک سیستم</h1>
+        <p class="lede">فروشیار پلاس عملیات میدانی، سفارش، موجودی، وصول و پورسانت شرکت‌های پخش را در یک جریان واحد به هم وصل می‌کند؛ آفلاین در جاده، همگام با دفتر.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="https://forooshyar.gerdoo.app">ورود به دموی زنده</a>
+          <a class="btn btn-ghost" href="./demo/">مشاهده نسخه نمایشی</a>
+        </div>
+        <p class="hero-note">دموی زنده روی Gerdoo با داده نمایشی اجرا می‌شود؛ نسخه نمایشی همین صفحه بدون نیاز به سرور است.</p>
+        <ul class="stat-strip" aria-label="نمای کلی محصول">
+          <li><strong>۱۴</strong><span>اپیک در MVP</span></li>
+          <li><strong>۴۱</strong><span>قابلیت فعال</span></li>
+          <li><strong>۶</strong><span>گام چرخه کاری</span></li>
+          <li><strong>۱۰۰٪</strong><span>جریان قابل‌ممیزی</span></li>
+        </ul>
+      </div>
+      <div class="scroll-hint" aria-hidden="true"><span></span>اسکرول کنید</div>
+    </section>
+
+    <!-- Cycle -->
+    <section class="section" id="cycle">
+      <div class="container">
+        <p class="eyebrow reveal">چرخه کاری</p>
+        <h2 class="reveal">از ویزیت صبح تا وصول شب، بدون گم‌شدن هیچ سفارش</h2>
+        <p class="section-lede reveal">هر قدم روی قدم قبلی سوار است؛ ویزیت به سفارش وصل می‌شود، سفارش به بارگیری و تحویل، و تحویل به وصول و پورسانت.</p>
+        <ol class="cycle">
+          <li class="reveal">
+            <span class="cycle-num" aria-hidden="true">۱</span>
+            <h3>ویزیت</h3>
+            <p>ثبت ویزیت مشتری با نتیجه مشخص — سفارش، بدون سفارش، پیگیری یا بسته — و لینک مستقیم به سفارش همان ویزیت.</p>
+          </li>
+          <li class="reveal">
+            <span class="cycle-num" aria-hidden="true">۲</span>
+            <h3>سفارش</h3>
+            <p>ثبت سریع سفارش از کاتالوگ، با اعتبارسنجی موجودی در لحظه ثبت و اسنپ‌شات قیمت و نام کالا.</p>
+          </li>
+          <li class="reveal">
+            <span class="cycle-num" aria-hidden="true">۳</span>
+            <h3>بارگیری</h3>
+            <p>آماده‌سازی و بارگیری سفارش‌ها برای توزیع روزانه، با وضعیت مشخص هر سفارش در مسیر.</p>
+          </li>
+          <li class="reveal">
+            <span class="cycle-num" aria-hidden="true">۴</span>
+            <h3>تحویل</h3>
+            <p>تحویل به مشتری و ثبت وضعیت؛ تاریخچه سفارش حتی بعد از تغییر مشتری یا کالا سالم می‌ماند.</p>
+          </li>
+          <li class="reveal">
+            <span class="cycle-num" aria-hidden="true">۵</span>
+            <h3>وصول</h3>
+            <p>ثبت وصول نقد و چک صیاد، پیگیری سررسیدها و هشدار وصول‌های نزدیک؛ وصول تسویه‌شده، مبنای همه‌چیز است.</p>
+          </li>
+          <li class="reveal">
+            <span class="cycle-num" aria-hidden="true">۶</span>
+            <h3>پورسانت</h3>
+            <p>محاسبه پلکانی پورسانت فقط روی وصول تسویه‌شده؛ نه روی سفارش ثبت‌شده.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section class="section section-alt" id="features">
+      <div class="container">
+        <p class="eyebrow reveal">امکانات اصلی</p>
+        <h2 class="reveal">هر قابلیت، یک جواب به یک درد واقعی در پخش</h2>
+        <p class="section-lede reveal">نه فهرست بلندبالا؛ همان چیزهایی که ویزیتور در جاده و مدیر در دفتر هر روز به آن نیاز دارند.</p>
+        <div class="bento">
+          <article class="card card-wide reveal">
+            <span class="card-icon" aria-hidden="true">◉</span>
+            <h3>ویزیت میدانی</h3>
+            <p>شروع و پایان ویزیت، ثبت نتیجه، موقعیت مسیر و لینک سفارش؛ نرخ تبدیل — سفارش‌ها تقسیم بر ویزیت‌های تکمیل‌شده — همیشه جلوی چشم مدیر است.</p>
+          </article>
+          <article class="card reveal">
+            <span class="card-icon" aria-hidden="true">▣</span>
+            <h3>ثبت سفارش سریع</h3>
+            <p>جست‌وجو در کاتالوگ، انتخاب مشتری، تخفیف و روش پرداخت؛ موجودی قبل از ثبت چک می‌شود تا فروش بیش از موجودی رخ ندهد.</p>
+          </article>
+          <article class="card reveal">
+            <span class="card-icon" aria-hidden="true">⬡</span>
+            <h3>مشتری و محصول</h3>
+            <p>مدیریت مشتریان و کالاها با تاریخچه کامل؛ غیرفعال‌سازی به‌جای حذف، تا سفارش‌های قدیمی هیچ‌وقت خراب نشوند.</p>
+          </article>
+          <article class="card reveal">
+            <span class="card-icon" aria-hidden="true">◎</span>
+            <h3>تارگت و KPI</h3>
+            <p>تارگت فروش به‌ازای هر ویزیتور، داشبورد مدیریتی و گزارش فروش به‌تفکیک نماینده، وضعیت سفارش و روند فروش.</p>
+          </article>
+          <article class="card reveal">
+            <span class="card-icon" aria-hidden="true">♪</span>
+            <h3>هشدارها و بریفینگ صبحگاهی</h3>
+            <p>هشدار عدم فعالیت ویزیتور، پیگیری مشتری و سررسید وصول با آستانه‌های قابل‌تنظیم؛ خلاصه روزانه ثبت‌شده برای شروع روز.</p>
+          </article>
+          <article class="card card-wide reveal">
+            <span class="card-icon" aria-hidden="true">⇅</span>
+            <h3>آفلاین، همگام با دفتر</h3>
+            <p>ویزیت و سفارش بدون اینترنت هم ثبت می‌شود و با رسیدن به شبکه، دسته‌ای همگام می‌شود؛ تعارض‌ها گزارش می‌شوند، داده گم نمی‌شود.</p>
+          </article>
+          <article class="card reveal">
+            <span class="card-icon" aria-hidden="true">⎙</span>
+            <h3>چاپ حرارتی ۸۰ میلی‌متری</h3>
+            <p>فاکتور و رسید با سربرگ سازمان روی چاپگر حرارتی؛ آماده تحویل در محل مشتری.</p>
+          </article>
+          <article class="card reveal">
+            <span class="card-icon" aria-hidden="true">✦</span>
+            <h3>گزارش‌ها و خروجی</h3>
+            <p>گزارش فروش، وصول و عملکرد؛ خروجی CSV برای حسابداری و بررسی بیرون از سیستم.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Financial security -->
+    <section class="section" id="security">
+      <div class="container split">
+        <div class="split-text">
+          <p class="eyebrow reveal">امنیت مالی</p>
+          <h2 class="reveal">پول، جای شوخی نیست؛ سیستم نگهبان آن است</h2>
+          <p class="section-lede reveal">قوانین مالی در کد، سفت و قابل‌ممیزی‌اند؛ نه در حافظه آدم‌ها و نه در فایل اکسل.</p>
+          <ul class="check-list">
+            <li class="reveal"><strong>سقف اعتبار مشتری:</strong> سفارش فراتر از سقف، بدون تایید مدیر ثبت نمی‌شود؛ هر عبور از سقف در ممیزی ثبت می‌شود.</li>
+            <li class="reveal"><strong>چک برگشتی، قفل سفارش:</strong> مشتری دارای چک برگشتی تا زمان تسویه، امکان ثبت سفارش تازه ندارد.</li>
+            <li class="reveal"><strong>چک صیاد:</strong> ثبت و پیگیری چک‌های صیاد با شماره ۱۶ رقمی و وضعیت تسویه.</li>
+            <li class="reveal"><strong>پورسانت روی وصول تسویه‌شده:</strong> پلکان ۲٪ پایه؛ با تحقق ۱۰۰٪ تارگت، ۳٪. پورسانت روی سفارش ثبت‌شده حساب نمی‌شود.</li>
+            <li class="reveal"><strong>ممیزی کامل:</strong> هر اقدام مهم — ورود، ساخت کاربر، سفارش، وصول، تغییر تنظیمات — با کاربر، زمان و IP ثبت می‌شود.</li>
+          </ul>
+        </div>
+        <div class="split-visual reveal" role="img" aria-label="نمای شماتیک کارت‌های مالی: سقف اعتبار، چک برگشتی و پورسانت تسویه‌شده">
+          <div class="mock-card">
+            <p class="mock-title">سقف اعتبار مشتری</p>
+            <p class="mock-big">۴۸٬۰۰۰٬۰۰۰ <span>ریال</span></p>
+            <p class="mock-bar"><span style="--w: 62%"></span></p>
+            <p class="mock-note">۶۲٪ سقف مصرف شده — سفارش تازه نیازمند تایید مدیر است</p>
+          </div>
+          <div class="mock-card mock-card-small">
+            <p class="mock-title">چک برگشتی</p>
+            <p class="mock-alert">ثبت سفارش مسدود است تا تسویه</p>
+          </div>
+          <div class="mock-card mock-card-small">
+            <p class="mock-title">پورسانت این ماه</p>
+            <p class="mock-big mock-green">۳٪ <span>پلکان تارگت محقق‌شده</span></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Multi-org -->
+    <section class="section section-alt" id="multi-org">
+      <div class="container split split-reverse">
+        <div class="split-text">
+          <p class="eyebrow reveal">چندسازمانی</p>
+          <h2 class="reveal">هر شرکت، دنیای خودش؛ در یک دیتابیس مشترک</h2>
+          <p class="section-lede reveal">داده هر سازمان با شناسه سازمان جدا می‌شود؛ مدیر یک سازمان، داده سازمان دیگر را نمی‌بیند.</p>
+          <ul class="check-list">
+            <li class="reveal"><strong>سربرگ اختصاصی:</strong> لوگو، نام، آدرس، تلفن و شناسه اقتصادی هر سازمان روی فاکتورش چاپ می‌شود.</li>
+            <li class="reveal"><strong>شماره فاکتور اختصاصی:</strong> هر سازمان پیشوند شماره فاکتور خودش را دارد؛ سری شماره‌ها قاطی نمی‌شوند.</li>
+            <li class="reveal"><strong>مالیات بر ارزش افزوده:</strong> نرخ مالیات به‌ازای هر سازمان در تنظیمات وارد می‌شود و روی سفارش و فاکتور اعمال می‌شود؛ فاکتورهای قدیمی با نرخ زمان خودشان می‌مانند.</li>
+            <li class="reveal"><strong>عضویت با تایید مدیرعامل:</strong> کاربر فقط با تایید مدیرعامل سازمان، عضو آن سازمان می‌شود.</li>
+          </ul>
+        </div>
+        <div class="split-visual reveal" role="img" aria-label="نمای شماتیک دو سربرگ فاکتور متفاوت برای دو سازمان">
+          <div class="mock-invoice">
+            <p class="mock-invoice-brand">پخش مواد غذایی خراسان</p>
+            <p class="mock-invoice-no" dir="ltr">ORD-1284</p>
+            <p class="mock-invoice-row"><span>مالیات بر ارزش افزوده (۰٪)</span><span>۰ ریال</span></p>
+            <p class="mock-invoice-row"><span>جمع کل</span><span>۱۲٬۴۰۰٬۰۰۰ ریال</span></p>
+          </div>
+          <div class="mock-invoice">
+            <p class="mock-invoice-brand">پخش مواد غذایی نمونه دوم</p>
+            <p class="mock-invoice-no" dir="ltr">ORD2-0311</p>
+            <p class="mock-invoice-row"><span>مالیات بر ارزش افزوده (۱۰٪)</span><span>۱٬۲۴۰٬۰۰۰ ریال</span></p>
+            <p class="mock-invoice-row"><span>جمع کل</span><span>۱۳٬۶۴۰٬۰۰۰ ریال</span></p>
+          </div>
+          <p class="mock-caption">دو سازمان، دو سربرگ و دو سری شماره فاکتور — اعداد نمونه‌اند.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dashboard / reports -->
+    <section class="section" id="reports">
+      <div class="container">
+        <p class="eyebrow reveal">داشبورد و گزارش‌ها</p>
+        <h2 class="reveal">مدیر، صبح روز را با عدد شروع می‌کند، نه با حدس</h2>
+        <p class="section-lede reveal">فروش امروز، سفارش‌ها، نرخ تبدیل ویزیت و وصول — همه از داده ثبت‌شده، نه از گزارش شفاهی.</p>
+        <div class="dash-mock reveal" role="img" aria-label="نمای شماتیک داشبورد: فروش امروز، سفارش‌ها، نرخ تبدیل و نمودار هفتگی فروش">
+          <div class="dash-kpis">
+            <div class="dash-kpi"><span>فروش امروز</span><strong>۱۲٬۴۰۰٬۰۰۰ ریال</strong></div>
+            <div class="dash-kpi"><span>سفارش‌های امروز</span><strong>۱۸ سفارش</strong></div>
+            <div class="dash-kpi"><span>نرخ تبدیل ویزیت</span><strong>۶۷٪</strong></div>
+            <div class="dash-kpi"><span>وصول امروز</span><strong>۹٬۸۰۰٬۰۰۰ ریال</strong></div>
+          </div>
+          <div class="dash-chart" aria-hidden="true">
+            <span style="--h: 34%"></span><span style="--h: 52%"></span><span style="--h: 44%"></span><span style="--h: 68%"></span><span style="--h: 58%"></span><span style="--h: 82%"></span><span style="--h: 100%"></span>
+          </div>
+          <p class="mock-caption">نمای شماتیک — اعداد نمونه‌اند، نه داده واقعی.</p>
+        </div>
+        <div class="cta-row cta-center reveal">
+          <a class="btn btn-primary" href="https://forooshyar.gerdoo.app">ورود به دموی زنده</a>
+          <a class="btn btn-ghost" href="./demo/">مشاهده نسخه نمایشی</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section section-alt" id="faq">
+      <div class="container narrow">
+        <p class="eyebrow reveal">پرسش‌های پرتکرار</p>
+        <h2 class="reveal">پیش از آن‌که بپرسید</h2>
+        <div class="faq">
+          <details class="reveal">
+            <summary>آیا بدون اینترنت هم کار می‌کند؟</summary>
+            <p>بله. ویزیت و سفارش در جاده بدون اینترنت ثبت می‌شوند و با رسیدن به شبکه، دسته‌ای همگام می‌شوند؛ نتیجه همگام‌سازی و تعارض‌ها گزارش می‌شود.</p>
+          </details>
+          <details class="reveal">
+            <summary>چند شرکت می‌توانند هم‌زمان از سیستم استفاده کنند؟</summary>
+            <p>سیستم چندسازمانی است؛ هر سازمان داده، کاربران، سربرگ و شماره فاکتور خودش را دارد و مدیر یک سازمان به داده سازمان دیگر دسترسی ندارد.</p>
+          </details>
+          <details class="reveal">
+            <summary>فاکتور رسمی و مالیات بر ارزش افزوده چطور؟</summary>
+            <p>هر سازمان سربرگ اختصاصی (لوگو، نام، آدرس، تلفن، شناسه اقتصادی) و پیشوند شماره فاکتور خودش را دارد؛ نرخ مالیات بر ارزش افزوده به‌ازای هر سازمان تنظیم می‌شود و در سفارش و فاکتور لحاظ می‌شود.</p>
+          </details>
+          <details class="reveal">
+            <summary>دسترسی‌ها و امنیت داده چگونه است؟</summary>
+            <p>نقش‌های مدیر عامل، مدیر فروش، سرپرست، حسابدار، انباردار، ویزیتور و موزع؛ ورود با JWT؛ و ثبت ممیزی همه اقدامات مهم با کاربر و زمان.</p>
+          </details>
+          <details class="reveal">
+            <summary>چاپ فاکتور در محل مشتری ممکن است؟</summary>
+            <p>بله؛ فاکتور و رسید روی چاپگر حرارتی ۸۰ میلی‌متری با سربرگ سازمان چاپ می‌شود.</p>
+          </details>
+          <details class="reveal">
+            <summary>برای شروع چه چیزی لازم است؟</summary>
+            <p>نسخه وب بدون نصب است؛ دموی زنده را با داده نمایشی امتحان کنید یا نسخه نمایشی همین صفحه را ببینید.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Final CTA -->
+    <section class="final-cta">
+      <div class="container narrow">
+        <h2 class="reveal">همین حالا دموی زنده را ببینید</h2>
+        <p class="reveal">بدون نصب، بدون ثبت‌نام؛ با داده نمایشی وارد شوید و چرخه کامل را لمس کنید.</p>
+        <div class="cta-row cta-center reveal">
+          <a class="btn btn-primary btn-lg" href="https://forooshyar.gerdoo.app">ورود به دموی زنده</a>
+          <a class="btn btn-ghost btn-lg" href="./demo/">مشاهده نسخه نمایشی</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <p class="footer-brand">فروشیار <b>پلاس</b></p>
+        <p class="footer-tag">پلتفرم عملیات فروش و توزیع — ویزیت، سفارش، وصول، پورسانت.</p>
+      </div>
+      <nav aria-label="پیوندهای پایین صفحه">
+        <a href="https://github.com/amirreza4710/forooshyar">گیت‌هاب</a>
+        <a href="https://forooshyar.gerdoo.app">دموی زنده</a>
+        <a href="./demo/">نسخه نمایشی</a>
+        <a href="https://github.com/amirreza4710/forooshyar#readme">مستندات</a>
+      </nav>
+      <p class="footer-meta">متن‌باز (MIT) — React 19 · Express 5 · PostgreSQL · Drizzle</p>
+    </div>
+  </footer>
+
+  <div class="mobile-cta" id="mobile-cta" hidden>
+    <a class="btn btn-primary btn-block" href="https://forooshyar.gerdoo.app">ورود به دموی زنده</a>
+  </div>
+
+  <script src="./main.js" defer></script>
+</body>
+</html>

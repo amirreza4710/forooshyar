@@ -1,6 +1,15 @@
 # Changelog
 
 
+## Unreleased — 2026-12-10 — لندینگ‌پیج GitHub Pages (PR-1: فایل‌های لندینگ)
+
+- **لندینگ استاتیک فارسی (RTL) در `landing/`:** `index.html` + `styles.css` + `main.js` + `hero-scene.js` — بدون بیلد، بدون وابستگی تازه در `package.json`. سکشن‌ها: هیرو + CTA، چرخه کاری ۶ گامه (ویزیت ← سفارش ← بارگیری ← تحویل ← وصول ← پورسانت)، امکانات اصلی، امنیت مالی (سقف اعتبار، چک برگشتی/صیاد، پورسانت روی وصول تسویه‌شده، ممیزی)، چندسازمانی (سربرگ و پیشوند فاکتور اختصاصی + VAT به‌ازای هر سازمان)، داشبورد و گزارش‌ها (نمای شماتیک با اعداد نمونه)، پرسش‌ها، CTA پایانی. CTA اصلی → دموی زنده Gerdoo (`https://forooshyar.gerdoo.app`)، CTA فرعی → `./demo/` (نسخه نمایشی Pages). پنل دولوپر و قیمت‌گذاری در لندینگ نیست (داخلی‌اند).
+- **هیرو سه‌بعدی با Three.js:** صحنه رویه‌ای (بسته‌های شناور + مسیر تحویل + ذرات) از CDN با import map پین‌شده (`three@0.160.0`)؛ بارگذاری تنبل با `requestIdleCallback` + `IntersectionObserver`، سقف DPR ‏۱٫۵، بدون سایه real-time، توقف رندر بیرون دید یا تب مخفی؛ fallback تمیز (پوستر گرادیانی CSS) وقتی WebGL نیست، `prefers-reduced-motion` یا `save-data` فعال است، یا لود CDN شکست می‌خورد. همه متن‌ها و CTAها HTML واقعی‌اند (SEO و دسترس‌پذیری).
+- **تایپوگرافی فارسی:** وزیرمتن (Google Fonts، variable ‏۱۰۰–۹۰۰)؛ ارتفاع خط ۱٫۹ برای متن، `letter-spacing: 0` در همه‌جا، خصوصیات منطقی CSS و `dir="rtl"` + `lang="fa"`.
+- **اعتبارسنجی (محلی):** سرو استاتیک لندینگ + `curl` — ‏`/`، ‏`styles.css`‏، ‏`main.js`‏، ‏`hero-scene.js`‏ همه 200؛ هیچ ارجاع محلی خرابی نیست (ارجاع `./demo/` را اسمبل کامل artifact در PR-2 وریفای می‌کند). بیلد nadraan با `BASE_PATH=/forooshyar/demo/` سبز (۸٫۲۸ ثانیه؛ همه assetها با پیشوند `/forooshyar/demo/`) و اسمبل artifact صفحات (لندینگ در روت + اپ در `demo/` + ‏`demo/404.html`‏) با `curl` وریفای شد (‏`/`، ‏`/demo/`‏، ‏`/demo/404.html`‏، assetها — همه 200). تایپ‌چک ریشه سبز؛ اسکریپت انحراف مستندات محلی سبز.
+- **UX-first (منابع در گزارش PR):** ساختار لندینگ و CTA از OutOfBox و DesignHQ و InBuild؛ عملکرد و fallback سه‌بعدی از TOSS و GoodHandover؛ تایپوگرافی فارسی/RTL از eymim.ir و OminiCorp.
+- **تفکیک PR به‌خاطر گاردریل scope:** تغییر ورک‌فلو (`.github/workflows/deploy-pages.yml`) با فایل‌های غیر-markdown در یک PR نمی‌گنجد — گاردریل `agent-microtask-gate.yml` هر ترکیب `.github/` + فایل غیرمستندات را violation می‌کند. پس دیپلوی لندینگ در PR-2 جدا (شاخه `feat/pages-landing-deploy`، بیس `feat/landing-pages`) می‌آید؛ تا PR-2 مرج نشود، Pages همچنان دمو را در روت سرو می‌کند (هیچ‌چیز نمی‌شکند).
+
 ## Unreleased — 2026-12-10 — قفل تایید کاربر فقط توسط توسعه‌دهنده
 
 - **قفل نرم‌افزاری تایید کاربر تازه:** ساخت کاربر فقط توسط دولوپر مجاز است — گارد `requireDevAdmin` (allowlist نام‌کاربری `DEV_ADMIN_USERNAMES` + سطح نقش ≤ ۲) روی هر دو مسیر ساخت کاربر گذاشته شد: `POST /users` و `POST /organizations/:id/members`. مدیر غیرتوسعه‌دهنده در هر دو مسیر 403 می‌گیرد؛ بقیه مدیریت کاربر (ویرایش/حذف هم‌سطح، خواندن) دست نخورده است.
