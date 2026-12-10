@@ -166,10 +166,5 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Check Mandatory Status & Architecture Docs
-        run: |
-          echo "Verifying documentation files exist..."
-          test -f PROJECT_STATE.md || (echo "❌ Error: PROJECT_STATE.md is missing!" && false)
-          test -f ARCHITECTURE_GRAPH.md || (echo "❌ Error: ARCHITECTURE_GRAPH.md is missing!" && false)
-          test -f docs/README.md || (echo "❌ Error: docs/README.md is missing!" && false)
-          test -f AGENTS.md || (echo "❌ Error: AGENTS.md is missing!" && false)
-          echo "✅ All required documentation and architecture graphs are present."
+        # Existence checks live in the script (check (d)) so local runs match CI.
+        run: bash scripts/ci-docs-drift.sh
