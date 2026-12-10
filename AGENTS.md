@@ -1,7 +1,7 @@
 # AGENTS.md — Forooshyar Plus / فروشیار پلاس
-**Universal Agent Directives & Multi-Harness Collaboration Standard**
+**Universal Agent Directives — Muse Execution Path**
 
-این دستورالعمل حاکمیتی برای همهٔ دستیارهای هوش مصنوعی و هارنس‌ها (Google Antigravity, OpenAI Codex, OpenCode, Claude Code, Cursor) در کل مخزن اعمال می‌شود.
+این دستورالعمل حاکمیتی برای همهٔ ایجنت‌های هوش مصنوعی فعال در این مخزن اعمال می‌شود. مسیر توسعه و اجرا منحصراً **Muse** است (ماشین مجازی Muse جایگزین Antigravity شده است)؛ Antigravity و Codex دیگر در چرخهٔ توسعه نیستند.
 
 ---
 
@@ -30,13 +30,13 @@
 
 | مسیر | مسئولیت و دامنه کار | مالک انحصاری (Author) | بازبین (Reviewer) |
 |---|---|---|---|
-| `lib/db/` | PostgreSQL/Drizzle schema و migrations | **Antigravity** | Codex |
-| `lib/api-spec/openapi.yaml` | قرارداد canonical API | **Antigravity** | Codex |
-| `lib/api-zod/`, `lib/api-client-react/` | Zod validators و React Query hooks (تولید با codegen) | **Antigravity** | Codex |
-| `artifacts/api-server/` | Express 5 API، routeها، middleware و تست‌های Vitest | **Antigravity** | Codex |
-| `artifacts/nadraan/` | React 19 + Vite frontend، صفحات، layout، کامپوننت‌ها و استایل RTL | **Codex** | Antigravity |
-| `docs/` | مستندات canonical و ADRها | **Antigravity** | Codex |
-| `scripts/` | seed، backup/restore و verification | **Antigravity** | — |
+| `lib/db/` | PostgreSQL/Drizzle schema و migrations | **Muse** | بازبینی نهایی دیف با قوی‌ترین مدل در پاس جداگانه |
+| `lib/api-spec/openapi.yaml` | قرارداد canonical API | **Muse** | بازبینی نهایی دیف با قوی‌ترین مدل در پاس جداگانه |
+| `lib/api-zod/`, `lib/api-client-react/` | Zod validators و React Query hooks (تولید با codegen) | **Muse** | بازبینی نهایی دیف با قوی‌ترین مدل در پاس جداگانه |
+| `artifacts/api-server/` | Express 5 API، routeها، middleware و تست‌های Vitest | **Muse** | بازبینی نهایی دیف با قوی‌ترین مدل در پاس جداگانه |
+| `artifacts/nadraan/` | React 19 + Vite frontend، صفحات، layout، کامپوننت‌ها و استایل RTL | **Muse** | بازبینی نهایی دیف با قوی‌ترین مدل در پاس جداگانه |
+| `docs/` | مستندات canonical و ADRها | **Muse** | بازبینی نهایی دیف با قوی‌ترین مدل در پاس جداگانه |
+| `scripts/` | seed، backup/restore و verification | **Muse** | — |
 
 > [!CAUTION]
 > هیچ ایجنتی حق ویرایش فایل‌های خارج از محدوده مالکیت خود را ندارد. هماهنگی صرفاً از طریق `docs/09_Development/AGENT_HANDOFF.md` انجام می‌شود.
@@ -46,7 +46,7 @@
 ## ۴. ابزارهای مجاز، ساخت و تست
 
 - **فقط از `pnpm` استفاده کنید.** `npm`، `yarn` و lockfileهای آن‌ها اکیداً ممنوع هستند.
-- کانتینرها و دیتابیس محلی روی **Kiri** (موتور کانتینر سبک Rust روی WSL2) اجرا می‌شوند.
+- دیتابیس محلی = **PostgreSQL 16 میزبان** (روی پورت 5432)؛ در CI = سرویس‌کانتینر `postgres:15-alpine`. اجرای کانتینر روی این ماشین مجازی ممکن نیست (بدون `CAP_SYS_ADMIN`).
 - دستورات اصلی:
   ```bash
   pnpm install
@@ -58,9 +58,11 @@
 
 ---
 
-## ۵. گاردریل‌های هم‌افزایی دو ایجنت (Antigravity + VSCode Codex)
+## ۵. گاردریل‌های چرخهٔ توسعه (مسیر توسعه و اجرا: Muse)
 
-1. **Section-Locked Handoff:** هر ایجنت در `docs/09_Development/AGENT_HANDOFF.md` فقط در بخش و ستون اختصاصی خود وضعیت را ثبت می‌کند. وضعیت‌های مجاز:
+1. **Section-Locked Handoff:** هر ایجنت/ساب‌ایجنت در `docs/09_Development/AGENT_HANDOFF.md` فقط در بخش و ستون اختصاصی خود وضعیت را ثبت می‌کند. وضعیت‌های مجاز:
    `🟡 IN_PROGRESS` ──→ `🟢 READY_FOR_REVIEW` ──→ `✅ APPROVED`
-2. **Contract-First:** کدکس فقط و فقط از کلاینت تولیدشده React Query استفاده می‌کند و هرگز fetch دستی یا تایپ موازی نمی‌سازد.
-3. **Commit & Push Guardrail:** دستورات `git commit`، `git push` و ساخت branch منحصراً با درخواست صریح مهندس جان و توسط بازوی اجرایی Antigravity انجام می‌شود.
+2. **Contract-First:** فرانت‌اند فقط و فقط از کلاینت تولیدشده React Query استفاده می‌کند و هرگز fetch دستی یا تایپ موازی نمی‌سازد.
+3. **Commit & Push Guardrail:** دستورات `git commit`، `git push` و ساخت branch منحصراً با درخواست صریح مهندس جان انجام می‌شود. هیچ ایجنتی خودسرانه مرج (auto-merge) نمی‌کند؛ مرج فقط با تایید مهندس جان.
+4. **یک ایجنت روی یک مخزن/شاخه:** هیچ دو ایجنتی هم‌زمان روی یک مخزن یا یک شاخه کار نمی‌کنند؛ کار موازی فقط روی شاخه‌های جدا و با هماهنگی از طریق `AGENT_HANDOFF.md`.
+5. **بازبینی نهایی جداگانه:** بازبینی نهایی هر دیف (diff) در یک پاس جداگانه و با قوی‌ترین مدل در دسترس انجام می‌شود، نه در همان پاس پیاده‌سازی.
