@@ -11,8 +11,10 @@
 #       `PROJECT_STATUS.md` و نه `CHANGELOG.md` را به‌روز کرده باشد → FAIL.
 #       مبنای مقایسه: `git diff --name-only <merge-base> HEAD` با بیس PR
 #       (`$GITHUB_BASE_REF` در CI، پیش‌فرض `main`؛ آرگومان اول اسکریپت هم
-#       می‌تواند بیس را بدهد). اگر بیس قابل حل نباشد (مثلاً اجرای محلی بدون
-#       رفرنس)، هشدار می‌دهد و چک (a) را SKIP می‌کند، نه FAIL.
+#       می‌تواند بیس را بدهد). اگر بیس قابل حل نباشد: اجرای محلی هشدار
+#       می‌دهد و چک (a) را SKIP می‌کند، ولی در CI (متغیر `GITHUB_ACTIONS`)
+#       FAIL می‌کند — چک قرمزِ بی‌صدا بدتر از چک قرمزِ بلند است؛ جاب
+#       docs-check برای همین با `fetch-depth: 0` چک‌اوت می‌کند.
 #   (b) `README.md` باید نشانگرهای بنر `<!-- FOROOSHYAR-BANNER:START -->` و
 #       `<!-- FOROOSHYAR-BANNER:END -->` و آدرس دموی زنده
 #       `https://forooshyar.gerdoo.app` را داشته باشد (قرارداد با PR-B).
@@ -64,7 +66,11 @@ else
 fi
 
 if [ -z "$MERGE_BASE" ]; then
-  echo "⚠️ WARNING: could not resolve base ref '$BASE_REMOTE_REF'; SKIPPING check (a) (product-code vs docs check)."
+  if [ -n "${GITHUB_ACTIONS:-}" ]; then
+    fail "could not resolve base ref '$BASE_REMOTE_REF' in CI; check (a) cannot run. The docs-check job's checkout must use fetch-depth: 0."
+  else
+    echo "⚠️ WARNING: could not resolve base ref '$BASE_REMOTE_REF'; SKIPPING check (a) (product-code vs docs check)."
+  fi
 else
   CHANGED="$(git diff --name-only "$MERGE_BASE" HEAD)"
   PRODUCT_TOUCHED="$(printf '%s\n' "$CHANGED" | grep -E '^(artifacts|lib)/' || true)"
