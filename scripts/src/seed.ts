@@ -33,7 +33,9 @@ async function seed() {
   // onConflictDoNothing روی نام یکتا: اجرای دوباره سید، سازمان تکراری نمی‌سازد.
   // پیشوند فاکتور هر سازمان از اول متفاوت است تا سریال‌هایشان با هم برخورد نکنند (PR-2).
   await db.insert(organizationsTable).values({ name: DEFAULT_ORG_NAME, invoicePrefix: "ORD-" }).onConflictDoNothing();
-  await db.insert(organizationsTable).values({ name: SECOND_DEMO_ORG_NAME, invoicePrefix: "ORD2-" }).onConflictDoNothing();
+  // سازمان دوم دمو با نرخ ۱۰٪ سید می‌شود تا مالیات در دمو دیده شود؛ سازمان اصلی ۰٪ می‌ماند.
+  // فقط INSERT است: سید هرگز نرخ موجود یک سازمان را بازنویسی نمی‌کند.
+  await db.insert(organizationsTable).values({ name: SECOND_DEMO_ORG_NAME, invoicePrefix: "ORD2-", vatRate: 10 }).onConflictDoNothing();
   // اگر سازمان‌ها از سید قبلی بدون پیشوند ساخته شده‌اند، پیشوند پیش‌فرض را بده.
   await db.update(organizationsTable).set({ invoicePrefix: "ORD-" }).where(and(eq(organizationsTable.name, DEFAULT_ORG_NAME), isNull(organizationsTable.invoicePrefix)));
   await db.update(organizationsTable).set({ invoicePrefix: "ORD2-" }).where(and(eq(organizationsTable.name, SECOND_DEMO_ORG_NAME), isNull(organizationsTable.invoicePrefix)));
