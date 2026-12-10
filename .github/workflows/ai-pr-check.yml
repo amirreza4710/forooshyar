@@ -167,4 +167,4 @@ jobs:
 
       - name: Check Mandatory Status & Architecture Docs
         # Existence checks live in the script (check (d)) so local runs match CI.
-        run: bash scripts/ci-docs-drift.sh
+        run: bash .github/scripts/ci-docs-drift.sh

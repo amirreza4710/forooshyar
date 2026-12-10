@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ci-docs-drift.sh — چک قطعی انحراف مستندات (docs-drift) برای CI
+# ci-docs-drift.sh (.github/scripts) — چک قطعی انحراف مستندات (docs-drift) برای CI
 #
 # چرا این اسکریپت هست: قانون «عدم انحراف مستندات» (AGENTS.md §۱ بند ۶) می‌گوید
 # هیچ تغییر فنی کامل نیست مگر اینکه اسناد هم‌زمان به‌روز شوند. این اسکریپت همان
@@ -27,7 +27,7 @@
 #       به این اسکریپت منتقل شده‌اند تا اجرای محلی و CI یکسان باشد.
 #
 # استفاده:
-#   bash scripts/ci-docs-drift.sh [base-ref]
+#   bash .github/scripts/ci-docs-drift.sh [base-ref]
 # خروج ۰ = همه چک‌ها سبز؛ خروج ۱ = دست‌کم یک چک FAIL.
 set -uo pipefail
 
