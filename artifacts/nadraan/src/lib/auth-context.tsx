@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getUser, getToken, clearAuth, type AuthUser } from "./auth";
+import { clearOrderDraft, ORDER_DRAFT_CLEAR_EVENT } from "@/pages/new-order/OrderDraftContext";
 
 export interface AuthContextType {
   user: AuthUser | null;
@@ -41,6 +42,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   function logout() {
     clearAuth();
+    clearOrderDraft();
+    window.dispatchEvent(new Event(ORDER_DRAFT_CLEAR_EVENT));
     setUser(null);
     setToken(null);
     queryClient.clear();

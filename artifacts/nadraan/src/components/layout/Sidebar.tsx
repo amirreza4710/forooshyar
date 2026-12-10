@@ -83,7 +83,7 @@ export default function Sidebar({ onNavClick }: { onNavClick?: () => void }) {
       <OrgSwitcher />
 
       {/* Nav groups filtered by Role */}
-      <nav className="flex-1 py-3 overflow-y-auto custom-scrollbar">
+      <nav className="flex-1 py-3 overflow-y-auto scrollbar-none">
         {NAV_GROUPS.map(group => {
           // Filter items based on user's authorized role permissions
           const authorizedItems = group.items.filter(item => canAccessRoute(user?.role, item.href));

@@ -267,7 +267,7 @@ export default function UsersPage() {
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex items-center gap-1.5 bg-background/80 p-1.5 rounded-xl border border-card-border overflow-x-auto custom-scrollbar">
+        <div className="flex items-center gap-1.5 bg-background/80 p-1.5 rounded-xl border border-card-border overflow-x-auto scrollbar-none">
           <button
             onClick={() => setActiveTab("users")}
             className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap ${
@@ -476,7 +476,7 @@ export default function UsersPage() {
               </p>
             </div>
 
-            <div className="overflow-x-auto custom-scrollbar">
+            <div className="overflow-x-auto scrollbar-none">
               <table className="w-full text-right text-xs">
                 <thead className="bg-muted/40 text-muted-foreground border-b border-border">
                   <tr>
