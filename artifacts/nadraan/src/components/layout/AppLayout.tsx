@@ -4,7 +4,7 @@ import Sidebar from "./Sidebar";
 import MobileBottomNav from "./MobileBottomNav";
 import NotificationBell from "../NotificationBell";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { Menu } from "lucide-react";
+import { Menu, Plus, ShoppingCart, UserCircle } from "lucide-react";
 import { useNetworkStatus } from "@/hooks/use-network-status";
 
 function useIsMobile() {
@@ -41,7 +41,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const online = useNetworkStatus();
   const menuButton = useRef<HTMLButtonElement>(null);
   const [sidebarOpen, setSidebarOpen] = useState(!isMobile);
-  const [location] = useLocation();
+  const [location, navigate] = useLocation();
 
   useEffect(() => { setSidebarOpen(!isMobile); }, [isMobile]);
 
@@ -86,6 +86,32 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               weekday: "long", year: "numeric", month: "long", day: "numeric",
             })}
           </span>
+
+          {/* Quick actions: cart / new order / profile (icon-only) */}
+          <button
+            onClick={() => navigate("/new-order")}
+            className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors shrink-0 min-w-12 min-h-12 flex items-center justify-center"
+            aria-label="سبد خرید"
+            title="سبد خرید"
+          >
+            <ShoppingCart size={18} />
+          </button>
+          <button
+            onClick={() => navigate("/new-order")}
+            className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors shrink-0 min-w-12 min-h-12 flex items-center justify-center"
+            aria-label="ثبت سفارش جدید"
+            title="ثبت سفارش جدید"
+          >
+            <Plus size={18} />
+          </button>
+          <button
+            onClick={() => navigate("/profile")}
+            className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors shrink-0 min-w-12 min-h-12 flex items-center justify-center"
+            aria-label="پروفایل من"
+            title="پروفایل من"
+          >
+            <UserCircle size={18} />
+          </button>
 
           <NotificationBell />
         </div>
