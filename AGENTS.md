@@ -56,6 +56,20 @@
   pnpm --filter @workspace/api-spec codegen
   ```
 
+### ۴.۱ ماتریس ساخت و تست هر پکیج (Build & Test Matrix)
+
+| پکیج | ساخت (Build) | تایپ‌چک (Typecheck) | تست (Test) | یادداشت |
+|---|---|---|---|---|
+| ریشه (root) | `pnpm run build` | `pnpm run typecheck` | `pnpm test` | `build` فقط اگر خروجی `artifacts/nadraan/dist/public/index.html` نباشد بیلد می‌کند |
+| `lib/*` | — | `pnpm run typecheck:libs` (`tsc --build`) | `pnpm run test:libs` | کتابخانه‌های مشترک |
+| `@workspace/api-server` | `pnpm --filter @workspace/api-server build` | `pnpm --filter @workspace/api-server typecheck` | `pnpm --filter @workspace/api-server test --fileParallelism=false` | Vitest؛ تست‌های یکپارچه به PostgreSQL واقعی نیاز دارند |
+| `@workspace/nadraan` | `pnpm --filter @workspace/nadraan build` | `pnpm --filter @workspace/nadraan typecheck` | `pnpm --filter @workspace/nadraan test` | Vitest + jsdom + Testing Library |
+| `@workspace/db` | — | — | — | فقط schema؛ سینک با `push` (بخش ۷) |
+| `@workspace/api-spec` | — | — | — | فقط `codegen` (بخش ۷) |
+
+> [!IMPORTANT]
+> تست‌های `api-server` با `--fileParallelism=false` اجرا می‌شوند چون به یک دیتابیس مشترک می‌نویسند؛ اجرای موازی باعث تداخل داده (data race) می‌شود.
+
 ---
 
 ## ۵. گاردریل‌های چرخهٔ توسعه (مسیر توسعه و اجرا: Muse)
@@ -66,6 +80,109 @@
 3. **Commit & Push Guardrail:** دستورات `git commit`، `git push` و ساخت branch منحصراً با درخواست صریح مهندس جان انجام می‌شود. هیچ ایجنتی خودسرانه مرج (auto-merge) نمی‌کند؛ مرج فقط با تایید مهندس جان.
 4. **یک ایجنت روی یک مخزن/شاخه:** هیچ دو ایجنتی هم‌زمان روی یک مخزن یا یک شاخه کار نمی‌کنند؛ کار موازی فقط روی شاخه‌های جدا و با هماهنگی از طریق `AGENT_HANDOFF.md`.
 5. **بازبینی نهایی جداگانه:** بازبینی نهایی هر دیف (diff) در یک پاس جداگانه و با قوی‌ترین مدل در دسترس انجام می‌شود، نه در همان پاس پیاده‌سازی.
+
+---
+
+## ۶. ساختار مونو‌ریپو (Monorepo Structure)
+
+```
+forooshyar/
+├─ artifacts/
+│  ├─ api-server/     # Express 5 API (ESM) — routes, middleware, lib, test
+│  └─ nadraan/        # React 19 + Vite 7 + Tailwind 4 (RTL) — pages, components, lib
+├─ lib/
+│  ├─ db/             # Drizzle ORM schema (push-based, بدون migrations)
+│  ├─ api-spec/       # openapi.yaml + Orval codegen
+│  ├─ api-zod/        # Zod validators تولیدشده (generated/)
+│  └─ api-client-react/ # React Query hooks تولیدشده (generated/)
+├─ scripts/           # seed, backup/restore, preview, watchdog
+├─ docs/              # مستندات canonical و ADRها
+├─ .github/           # CI workflows و scripts (محافظت‌شده)
+└─ docker-compose.yml # db, db-migrate, api, web
+```
+
+**نقاط ورود مهم:**
+- API: `artifacts/api-server/src/index.ts` → بیلد با `build.mjs` به `dist/index.mjs`.
+- `artifacts/api-server/src/lib/` شامل: `auth.ts` (JWT/`requireAuth`/`requireRole`)، `org-scope.ts` (`requireOrg`/`orgEq`)، `ledger.ts` (مانده و اعتبار مشتری)، `audit.ts` (`logAudit`)، `inventory.ts`، `vat.ts`، `invoice-numbering.ts`.
+- فرانت‌اند: `artifacts/nadraan/src/lib/permissions.ts` (آینهٔ RBAC سمت کلاینت).
+
+---
+
+## ۷. جریان دیتابیس و کدجن (DB & Codegen Workflow)
+
+- **Schema = push-based:** پوشهٔ migrations وجود ندارد. تغییر schema در `lib/db/src/schema/*.ts` و سپس سینک با دیتابیس:
+  ```bash
+  pnpm --filter @workspace/db push        # نیازمند DATABASE_URL
+  pnpm --filter @workspace/db push-force  # فقط در صورت نیاز به override
+  ```
+- **Contract-First:** قرارداد API در `lib/api-spec/openapi.yaml` است. پس از تغییر قرارداد:
+  ```bash
+  pnpm --filter @workspace/api-spec codegen
+  ```
+  این دستور `lib/api-zod/generated/` و `lib/api-client-react/generated/` را بازتولید می‌کند (`clean: true`).
+- **هرگز فایل‌های `generated/` را دستی ویرایش نکنید** — با هر codegen پاک و بازنویسی می‌شوند.
+
+---
+
+## ۸. قراردادهای کد (Code Conventions)
+
+### ۸.۱ احراز هویت و چند-مستأجری (Auth & Multi-Tenancy)
+- JWT با عمر ۱۵ دقیقه؛ `SESSION_SECRET` الزامی است (حداقل ۱۶ کاراکتر).
+- زنجیرهٔ middleware: `requireAuth` → `requireOrg`. `orgId` **فقط** از JWT خوانده می‌شود، هرگز از body/query.
+- هر کوئری روی جداول مستأجری **باید** `orgEq(table, orgId)` داشته باشد؛ نشت بین سازمان‌ها (cross-tenant leak) باگ امنیتی بحرانی است.
+
+### ۸.۲ کنترل دسترسی مبتنی بر نقش (RBAC)
+- از `requireRole(...roles)` استفاده کنید؛ نقش‌ها با `normalizeRole` نرمال می‌شوند.
+- سلسله‌مراتب نقش‌ها: مدیر عامل (۱)، مدیر فروش (۲)، سرپرست فروش (۳)، حسابدار/مدیر مالی (۴)، انباردار (۴)، ویزیتور/نماینده فروش (۵)، موزع/راننده (۶). `ROLE_ALIASES` نام‌های قدیمی را نگاشت می‌کند.
+- آینهٔ کلاینت در `artifacts/nadraan/src/lib/permissions.ts` (`canAccessRoute`, `canManage*`) باید با سرور هم‌خوان بماند.
+- هر endpoint حساس باید تست منفی `403` داشته باشد.
+
+### ۸.۳ پول و دفتر (Money & Ledger)
+- واحد پول فقط **ریال** است؛ از `Money`/`formatMoney` استفاده کنید، نه float خام.
+- منطق مانده/اعتبار در `artifacts/api-server/src/lib/ledger.ts`: `assertCustomerEligibleForOrder`، `syncCustomerBalance`، `deferredOrderCondition` (فقط `CREDIT`/`CHEQUE` بدهی می‌سازند؛ `CASH`/`CARD` از محاسبهٔ مانده/هشدار کنار گذاشته می‌شوند).
+- تغییر ماندهٔ مشتری باید داخل `db.transaction` و با قفل ردیف (`SELECT ... FOR UPDATE`) انجام شود تا نوشتن‌های هم‌زمان سریال شوند.
+
+### ۸.۴ قرارداد فرانت‌اند (Frontend Contract)
+- فرانت‌اند فقط از hookهای تولیدشدهٔ React Query استفاده می‌کند؛ fetch دستی یا تایپ موازی ممنوع است.
+- استک: React 19، Vite 7، Tailwind 4، wouter، TanStack Query، Radix UI. استایل RTL الزامی است.
+
+### ۸.۵ لاگ و حسابرسی (Logging & Audit)
+- لاگ ساخت‌یافته با pino (`logger.ts`).
+- عملیات حساس باید با `logAudit` و **داخل همان تراکنش** ثبت شود.
+
+---
+
+## ۹. متغیرهای محیطی (Environment Variables)
+
+نمونهٔ کامل در `.env.example` است. کلیدها:
+
+| متغیر | کاربرد |
+|---|---|
+| `DATABASE_URL` | رشتهٔ اتصال PostgreSQL (الزامی برای db/api و تست‌های یکپارچه) |
+| `SESSION_SECRET` | امضای JWT (حداقل ۱۶ کاراکتر، الزامی) |
+| `CORS_ORIGIN` | مبدأ مجاز CORS |
+| `SEED_TOKEN`, `SEED_ADMIN_USERNAME`, `SEED_ADMIN_PASSWORD` | seed اولیهٔ ادمین |
+| `API_PORT`, `WEB_PORT` | پورت‌های سرویس |
+| `LOG_LEVEL` | سطح لاگ pino |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT` | تنظیمات کانتینر دیتابیس |
+
+> [!CAUTION]
+> فایل‌های `.env*` (به‌جز `.env.example`) نباید commit شوند؛ ورک‌فلوی `agent-microtask-gate` آن‌ها را بلاک می‌کند.
+
+---
+
+## ۱۰. دروازه‌های CI (CI Gates)
+
+- **`ai-pr-check.yml`:** تایپ‌چک، gitleaks (اسکن راز)، تست `lib/*`، تست `api-server` روی `postgres:15-alpine` + `db push`، تست+بیلد فرانت‌اند، چک مستندات، و audit وابستگی‌ها.
+- **`ci-docs-drift.sh` (چک مستندات):**
+  - (a) تغییر کد محصول (`artifacts/`، `lib/`، `scripts/`، `package.json` ریشه، `pnpm-workspace.yaml`) بدون به‌روزرسانی `PROJECT_STATUS.md` یا `CHANGELOG.md` → FAIL.
+  - (b) `README.md` باید نشانگرهای `<!-- FOROOSHYAR-BANNER:START/END -->` و `https://forooshyar.gerdoo.app` را داشته باشد.
+  - (c) `AGENTS.md` نباید نام ابزارهای بازنشستهٔ چرخهٔ توسعه را به‌عنوان ابزار جاری ذکر کند (فقط داخل بخش «تاریخچه» مجاز است).
+  - (d) وجود فایل‌های الزامی: `PROJECT_STATE.md`، `ARCHITECTURE_GRAPH.md`، `docs/README.md`، `AGENTS.md`.
+- **`agent-microtask-gate.yml`:** بلاک `.env*` (به‌جز `.env.example`)، lockfileهای ممنوع (`package-lock.json`، `yarn.lock` و مشابه)، و تغییرات محافظت‌شدهٔ `.github/`.
+- **`deploy-pages.yml`:** دموی GitHub Pages با `VITE_DEMO_MODE=true` و `BASE_PATH=/forooshyar/demo/`.
+
+**قبل از تحویل هر تغییر:** `pnpm run typecheck` و تست‌های مربوطه را اجرا کنید و خروجی سبز را گزارش دهید.
 
 ---
 
