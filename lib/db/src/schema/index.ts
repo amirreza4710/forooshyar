@@ -9,3 +9,4 @@ export * from "./collections";
 export * from "./deliveries";
 export * from "./settings";
 export * from "./audit";
+export * from "./error-events";

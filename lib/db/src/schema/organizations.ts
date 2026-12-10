@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, real, timestamp, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, real, boolean, timestamp, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -40,6 +40,12 @@ export const organizationsTable = pgTable("organizations", {
    * ردیف‌های موجود پر می‌کند، پس مهاجرت idempotent است.
    */
   vatRate: real("vat_rate").notNull().default(0),
+  /**
+   * سازمان دمو است یا واقعی (پنل DEVELOPER، فاز ۱) — nullable یعنی
+   * «نامشخص»؛ فقط برای سازمان‌های جدید/شناخته‌شده پر می‌شود، هیچ
+   * backfill روی ردیف‌های موجود انجام نمی‌شود.
+   */
+  isDemo: boolean("is_demo"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
   nameIdx: index("organizations_name_idx").on(table.name),

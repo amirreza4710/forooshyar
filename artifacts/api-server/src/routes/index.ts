@@ -21,6 +21,7 @@ import reportsRouter from "./reports";
 import syncRouter from "./sync";
 import automationRouter from "./automation";
 import devSeedRouter from "./dev-seed";
+import devAdminRouter from "./dev-admin";
 
 const router: IRouter = Router();
 
@@ -45,6 +46,7 @@ router.use(hydraRouter);
 router.use(reportsRouter);
 router.use(syncRouter);
 router.use(automationRouter);
+router.use(devAdminRouter);
 if (process.env.NODE_ENV !== "production") router.use(devSeedRouter);
 
 export default router;

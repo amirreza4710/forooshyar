@@ -6,6 +6,7 @@ import fs from "node:fs";
 import router from "./routes";
 import { requestId } from "./middleware/request-id";
 import { logger } from "./lib/logger";
+import { db, errorEventsTable } from "@workspace/db";
 
 const app: Express = express();
 
@@ -99,6 +100,27 @@ const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     req.log?.warn({ err: { message: (err as Error)?.message || "Client error", status } }, "Client error");
   } else {
     req.log?.error({ err }, "Unhandled error");
+    // ثبت خطای 5xx در error_events برای پنل DEVELOPER. درج هرگز نباید
+    // پاسخ را بشکند یا به تعویق بیندازد: fire-and-forget + try/catch.
+    try {
+      void (async () => {
+        try {
+          await db.insert(errorEventsTable).values({
+            method: req.method ?? null,
+            path: req.path ?? req.url?.split("?")[0] ?? null,
+            status,
+            message: (err as Error)?.message?.slice(0, 1000) ?? null,
+            requestId: (req as { id?: string }).id ?? null,
+            userId: (req as { user?: { id?: number } }).user?.id ?? null,
+            ipAddress: req.ip ?? null,
+          });
+        } catch {
+          // ثبت خطا نباید درخواست را بشکند.
+        }
+      })();
+    } catch {
+      // ثبت خطا نباید درخواست را بشکند.
+    }
   }
 
   res.status(status).json({
