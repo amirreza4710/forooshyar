@@ -39,15 +39,25 @@ jobs:
         working-directory: artifacts/nadraan
         env:
           PORT: 4173
-          BASE_PATH: /forooshyar/
+          BASE_PATH: /forooshyar/demo/
           NODE_ENV: production
           VITE_DEMO_MODE: true
         run: pnpm build
 
+      # لندینگ در روت artifact، دمو اپ در demo/ — دیپلوی با PR-1 (landing/) جفت است.
+      - name: Assemble Pages artifact
+        run: |
+          rm -rf pages-dist
+          mkdir -p pages-dist/demo
+          cp -r landing/. pages-dist/
+          cp -r artifacts/nadraan/dist/public/. pages-dist/demo/
+          cp pages-dist/demo/index.html pages-dist/demo/404.html
+          touch pages-dist/.nojekyll
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
-          path: artifacts/nadraan/dist/public
+          path: pages-dist
 
   deploy:
     environment:
