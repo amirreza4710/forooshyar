@@ -8,7 +8,7 @@
  * (TEST-ORG-<RUN_TAG>) هستند و کاربر تستی عضویت تاییدشده آن سازمان را
  * دارد؛ توکن تستی هم orgId همان سازمان را حمل می‌کند تا requireOrg رد نکند.
  */
-import { db, usersTable, refreshTokensTable, customersTable, productsTable, ordersTable, visitsTable, targetsTable, collectionsTable, deliveriesTable, organizationsTable, userOrganizationsTable } from "@workspace/db";
+import { db, usersTable, refreshTokensTable, customersTable, productsTable, ordersTable, visitsTable, targetsTable, collectionsTable, deliveriesTable, organizationsTable, userOrganizationsTable, auditLogsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { signToken } from "../lib/auth";
 import { defaultMembershipRole } from "../lib/organizations";
@@ -153,6 +153,9 @@ export async function cleanup(opts: {
     await db.delete(usersTable).where(eq(usersTable.id, id));
   }
   for (const id of opts.organizationIds ?? []) {
+    // ردیف‌های audit آن سازمان اول پاک شوند، وگرنه حذف سازمان به‌خاطر
+    // FK audit_logs.organization_id قفل می‌کند (خطای 23503 در CI).
+    await db.delete(auditLogsTable).where(eq(auditLogsTable.organizationId, id));
     await db.delete(userOrganizationsTable).where(eq(userOrganizationsTable.organizationId, id));
     await db.delete(organizationsTable).where(eq(organizationsTable.id, id));
   }
