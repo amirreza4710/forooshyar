@@ -12,4 +12,16 @@ export interface UserOrganization {
   name: string;
   role: UserOrganizationRole;
   isActive: boolean;
+  /**
+     * Company logo URL (branding); null when not set
+     * @nullable
+     */
+  logoUrl: string | null;
+  /**
+     * Per-organization invoice prefix; null when not set
+     * @nullable
+     */
+  invoicePrefix: string | null;
+  /** Approved membership (true) or pending CEO approval (false) */
+  isApproved: boolean;
 }

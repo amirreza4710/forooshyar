@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { customFetch, ApiError, ResponseParseError, setAuthTokenGetter } from './custom-fetch';
+import { customFetch, ApiError, ResponseParseError, setAuthTokenGetter, setTokenRefreshHandler } from './custom-fetch';
 
 describe('customFetch', () => {
   const originalFetch = global.fetch;
@@ -7,6 +7,7 @@ describe('customFetch', () => {
   beforeEach(() => {
     global.fetch = vi.fn();
     setAuthTokenGetter(null); // Reset global auth token getter
+    setTokenRefreshHandler(null); // Reset global token refresh handler
   });
 
   afterEach(() => {
@@ -199,6 +200,53 @@ describe('customFetch', () => {
       const callArgs = (global.fetch as any).mock.calls[0];
       const headers = callArgs[1].headers as Headers;
       expect(headers.get('authorization')).toBe('Bearer my-test-token');
+    });
+  });
+
+  describe('401 refresh retry', () => {
+    it('retries once with the refreshed token after a 401', async () => {
+      setAuthTokenGetter(async () => 'old-token');
+      const refreshHandler = vi.fn().mockResolvedValue('new-token');
+      setTokenRefreshHandler(refreshHandler);
+
+      (global.fetch as any)
+        .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, statusText: 'Unauthorized', headers: { 'Content-Type': 'application/json' } }))
+        .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+
+      const result = await customFetch('https://api.example.com/data');
+
+      expect(result).toEqual({ ok: true });
+      expect(refreshHandler).toHaveBeenCalledTimes(1);
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+      const retryHeaders = (global.fetch as any).mock.calls[1][1].headers as Headers;
+      expect(retryHeaders.get('authorization')).toBe('Bearer new-token');
+    });
+
+    it('throws the original 401 when the refresh handler returns null', async () => {
+      setAuthTokenGetter(async () => 'old-token');
+      const refreshHandler = vi.fn().mockResolvedValue(null);
+      setTokenRefreshHandler(refreshHandler);
+
+      (global.fetch as any).mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, statusText: 'Unauthorized', headers: { 'Content-Type': 'application/json' } }),
+      );
+
+      await expect(customFetch('https://api.example.com/data')).rejects.toBeInstanceOf(ApiError);
+      expect(refreshHandler).toHaveBeenCalledTimes(1);
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not retry 401s from the auth endpoints themselves', async () => {
+      const refreshHandler = vi.fn().mockResolvedValue('new-token');
+      setTokenRefreshHandler(refreshHandler);
+
+      (global.fetch as any).mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, statusText: 'Unauthorized', headers: { 'Content-Type': 'application/json' } }),
+      );
+
+      await expect(customFetch('https://api.example.com/api/auth/login', { method: 'POST' })).rejects.toBeInstanceOf(ApiError);
+      expect(refreshHandler).not.toHaveBeenCalled();
+      expect(global.fetch).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -6,6 +6,10 @@ const USER_KEY =
   import.meta.env.VITE_DEMO_MODE === "true"
     ? "forooshyar_demo_user"
     : "nadraan_user";
+const REFRESH_TOKEN_KEY =
+  import.meta.env.VITE_DEMO_MODE === "true"
+    ? "forooshyar_demo_refresh_token"
+    : "nadraan_refresh_token";
 
 export interface AuthUser {
   id: number;
@@ -13,7 +17,7 @@ export interface AuthUser {
   name: string;
   role: string;
   /** سازمان فعال کاربر (PR-1 multi-tenancy) — در login و switch-org پر می‌شود. */
-  organization?: { id: number; name: string } | null;
+  organization?: { id: number; name: string; logoUrl?: string | null } | null;
 }
 
 export function getToken(): string | null {
@@ -30,14 +34,26 @@ export function getUser(): AuthUser | null {
   }
 }
 
-export function saveAuth(token: string, user: AuthUser): void {
+export function saveAuth(token: string, user: AuthUser, refreshToken?: string | null): void {
   localStorage.setItem(TOKEN_KEY, token);
   localStorage.setItem(USER_KEY, JSON.stringify(user));
+  // refreshToken: undefined = دست‌نخورده بماند؛ null = توکن قبلی پاک شود (مثلاً logout).
+  if (refreshToken === null) {
+    localStorage.removeItem(REFRESH_TOKEN_KEY);
+  } else if (refreshToken !== undefined) {
+    localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+  }
+}
+
+/** Refresh token دریافتی در login؛ در حالت نمایشی صادر نمی‌شود (null). */
+export function getRefreshToken(): string | null {
+  return localStorage.getItem(REFRESH_TOKEN_KEY);
 }
 
 export function clearAuth(): void {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
+  localStorage.removeItem(REFRESH_TOKEN_KEY);
 }
 
 export function isAuthenticated(): boolean {

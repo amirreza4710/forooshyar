@@ -1603,6 +1603,9 @@ components:
           type: string
         user:
           $ref: "#/components/schemas/User"
+        organization:
+          $ref: "#/components/schemas/OrganizationSummary"
+          description: Active organization after refresh (same org as the refresh record, unless membership was revoked)
 
     LoginInput:
       type: object
@@ -1628,12 +1631,15 @@ components:
 
     OrganizationSummary:
       type: object
-      required: [id, name]
+      required: [id, name, logoUrl]
       properties:
         id:
           type: integer
         name:
           type: string
+        logoUrl:
+          type: ["string", "null"]
+          description: Company logo URL (branding); null when not set
 
     Organization:
       type: object
@@ -1759,7 +1765,7 @@ components:
 
     UserOrganization:
       type: object
-      required: [id, name, role, isActive]
+      required: [id, name, role, isActive, logoUrl, invoicePrefix, isApproved]
       properties:
         id:
           type: integer
@@ -1770,6 +1776,15 @@ components:
           enum: ["manager", "rep"]
         isActive:
           type: boolean
+        logoUrl:
+          type: ["string", "null"]
+          description: Company logo URL (branding); null when not set
+        invoicePrefix:
+          type: ["string", "null"]
+          description: Per-organization invoice prefix; null when not set
+        isApproved:
+          type: boolean
+          description: Approved membership (true) or pending CEO approval (false)
 
     SwitchOrgInput:
       type: object

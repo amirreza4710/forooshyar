@@ -1,29 +1,70 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { useLogin } from "@workspace/api-client-react";
+import {
+  useListMyOrganizations,
+  useLogin,
+  useSwitchOrganization,
+} from "@workspace/api-client-react";
 import { useAuth } from "@/lib/auth-context";
-import { saveAuth } from "@/lib/auth";
+import { getRefreshToken, saveAuth } from "@/lib/auth";
 import { useToast } from "@/hooks/use-toast";
+import OrgPickerDialog from "@/components/OrgPickerDialog";
 
+/**
+ * صفحه ورود + پاپ‌آپ انتخاب سازمان.
+ *
+ * جریان: نام کاربری و رمز عبور ← ورود موفق ← خواندن عضویت‌ها
+ * (GET /auth/my-orgs) ← اگر بیش از یک سازمان تاییدشده: پاپ‌آپ انتخاب
+ * سازمان؛ اگر دقیقاً یکی: مستقیم به داشبورد؛ اگر هیچ‌کدام: پیام صریح
+ * «هنوز عضو هیچ سازمانی نیستید» به‌جای داشبوردی پر از 403.
+ * بستن پاپ‌آپ (X / پس‌زمینه / Escape) یعنی ورود به سازمان پیش‌فرض
+ * (قدیمی‌ترین عضویت تاییدشده — همان سازمانِ پاسخ login).
+ * دکمه‌های ورود سریع (quick-login) حذف شده‌اند؛ فقط نام کاربری + رمز عبور.
+ */
 export default function LoginPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const { setAuth } = useAuth();
+  const { setAuth, logout } = useAuth();
   const [, navigate] = useLocation();
   const { toast } = useToast();
+
+  // بعد از ورود موفق، عضویت‌ها برای پاپ‌آپ خوانده می‌شوند.
+  const [awaitingOrgChoice, setAwaitingOrgChoice] = useState(false);
+  const [noOrg, setNoOrg] = useState(false);
+
+  // retry: false — این یک گیت یک‌باره است؛ اگر my-orgs خطا داد (مثلاً حالت
+  // نمایشی بدون بک‌اند) بلافاصله با سازمانِ پاسخ login به داشبورد می‌رویم.
+  const orgsQuery = useListMyOrganizations({
+    query: { enabled: awaitingOrgChoice, retry: false },
+  });
+
+  const switchMut = useSwitchOrganization({
+    mutation: {
+      onSuccess(res) {
+        const updatedUser = { ...res.user, organization: res.organization ?? null };
+        saveAuth(res.token, updatedUser, res.refreshToken ?? null);
+        setAuth(updatedUser, res.token);
+        navigate("/");
+      },
+      onError() {
+        toast({
+          title: "خطای ورود به سازمان",
+          description: "ورود به سازمان انتخاب‌شده ناموفق بود — دوباره تلاش کنید.",
+          variant: "destructive",
+        });
+      },
+    },
+  });
 
   const loginMut = useLogin({
     mutation: {
       onSuccess(data) {
-        const d = data as {
-          token: string;
-          user: { id: number; username: string; name: string; role: string };
-          organization?: { id: number; name: string } | null;
-        };
-        const userWithOrg = { ...d.user, organization: d.organization ?? null };
-        saveAuth(d.token, userWithOrg);
-        setAuth(userWithOrg, d.token);
-        navigate("/");
+        const userWithOrg = { ...data.user, organization: data.organization ?? null };
+        // refresh token را ذخیره کن تا نشست بعد از ۱۵ دقیقه با /auth/refresh
+        // زنده بماند و سازمانِ انتخاب‌شده حفظ شود.
+        saveAuth(data.token, userWithOrg, data.refreshToken ?? null);
+        setAuth(userWithOrg, data.token);
+        setAwaitingOrgChoice(true);
       },
       onError() {
         toast({
@@ -35,10 +76,42 @@ export default function LoginPage() {
     },
   });
 
+  useEffect(() => {
+    if (!awaitingOrgChoice) return;
+    // خطا در خواندن عضویت‌ها → با سازمانِ پاسخ login به داشبورد برو.
+    if (orgsQuery.isError) {
+      navigate("/");
+      return;
+    }
+    const orgs = orgsQuery.data;
+    if (!orgs) return;
+    const approved = orgs.filter((o) => o.isApproved);
+    if (approved.length === 0) {
+      setNoOrg(true);
+      return;
+    }
+    if (approved.length === 1) {
+      // فقط یک سازمان تاییدشده — همان سازمانِ پیش‌فرضِ پاسخ login است.
+      navigate("/");
+    }
+    // بیش از یکی → پاپ‌آپ باز می‌شود (showPicker در رندر محاسبه می‌شود).
+  }, [awaitingOrgChoice, orgsQuery.data, orgsQuery.isError, navigate]);
+
+  const approvedOrgs = (orgsQuery.data ?? []).filter((o) => o.isApproved);
+  const showPicker =
+    awaitingOrgChoice && !noOrg && approvedOrgs.length > 1 && !orgsQuery.isError;
+  const defaultOrgId = approvedOrgs[0]?.id ?? null;
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!username || !password) return;
     loginMut.mutate({ data: { username, password } });
+  }
+
+  function handleLogout() {
+    logout();
+    setAwaitingOrgChoice(false);
+    setNoOrg(false);
   }
 
   return (
@@ -65,69 +138,79 @@ export default function LoginPage() {
             ورود به سیستم
           </h2>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium mb-1.5">
-                نام کاربری
-              </label>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="نام کاربری را وارد کنید"
-                className="w-full px-3 py-2.5 rounded-lg border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition"
-                dir="ltr"
-                autoComplete="username"
-              />
+          {noOrg ? (
+            <div className="space-y-4 text-center">
+              <p className="text-sm leading-6 text-foreground">
+                هنوز عضو هیچ سازمانی نیستید — از مدیر سازمان بخواهید شما را
+                اضافه کند.
+              </p>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full py-3 rounded-lg border border-border font-semibold text-sm hover:border-primary hover:text-primary transition min-h-[48px]"
+              >
+                خروج و ورود با کاربر دیگر
+              </button>
             </div>
-            <div>
-              <label className="block text-sm font-medium mb-1.5">
-                رمز عبور
-              </label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="رمز عبور را وارد کنید"
-                className="w-full px-3 py-2.5 rounded-lg border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition"
-                dir="ltr"
-                autoComplete="current-password"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={loginMut.isPending}
-              className="w-full py-3 rounded-lg bg-primary text-primary-foreground font-semibold text-sm hover:opacity-90 transition disabled:opacity-60 shadow-sm min-h-[48px]"
-            >
-              {loginMut.isPending ? "در حال ورود..." : "ورود"}
-            </button>
-          </form>
-
-          {import.meta.env.VITE_DEMO_MODE === "true" && <div className="mt-5 pt-4 border-t border-border">
-            <p className="text-xs text-muted-foreground text-center mb-2">
-              کاربران نمایشی:
-            </p>
-            <div className="grid grid-cols-4 gap-1.5">
-              {["admin", "امیررضا", "امیرمحمد", "حسام"].map((u) => (
-                <button
-                  key={u}
-                  type="button"
-                  onClick={() => {
-                    setUsername(u);
-                    setPassword(u === "admin" ? "admin" : "1234");
-                  }}
-                  className="text-xs py-1.5 px-2 rounded-lg border border-border text-muted-foreground hover:border-primary hover:text-primary transition"
-                >
-                  {u}
-                </button>
-              ))}
-            </div>
-            <p className="text-xs text-muted-foreground text-center mt-2">
-              رمز عبور همه: ۱۲۳۴
-            </p>
-          </div>}
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium mb-1.5">
+                  نام کاربری
+                </label>
+                <input
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="نام کاربری را وارد کنید"
+                  className="w-full px-3 py-2.5 rounded-lg border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition"
+                  dir="ltr"
+                  autoComplete="username"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1.5">
+                  رمز عبور
+                </label>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="رمز عبور را وارد کنید"
+                  className="w-full px-3 py-2.5 rounded-lg border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition"
+                  dir="ltr"
+                  autoComplete="current-password"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={loginMut.isPending || awaitingOrgChoice}
+                className="w-full py-3 rounded-lg bg-primary text-primary-foreground font-semibold text-sm hover:opacity-90 transition disabled:opacity-60 shadow-sm min-h-[48px]"
+              >
+                {loginMut.isPending
+                  ? "در حال ورود..."
+                  : awaitingOrgChoice
+                    ? "در حال بررسی سازمان‌ها..."
+                    : "ورود"}
+              </button>
+            </form>
+          )}
         </div>
       </div>
+
+      <OrgPickerDialog
+        open={showPicker}
+        orgs={orgsQuery.data ?? []}
+        defaultOrgId={defaultOrgId}
+        isPending={switchMut.isPending}
+        onSelect={(org) => {
+          // refresh token را بفرست تا رکورد refresh سازمان جدید را دنبال کند.
+          switchMut.mutate({
+            data: { organizationId: org.id, refreshToken: getRefreshToken() ?? undefined },
+          });
+        }}
+        onDismiss={() => navigate("/")}
+      />
     </div>
   );
 }
