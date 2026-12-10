@@ -1,19 +1,19 @@
 # وضعیت پروژه — فروشیار پلاس
 
-## اصلاح حاکمیتی AGENTS.md (T4 / PR-A) — 2026-12-10 (بدون مرج؛ در انتظار تایید مهندس جان)
+## اصلاح حاکمیتی AGENTS.md (T4 / PR-A) — 2026-12-10 (مرج‌شده در main — a18c66c، ‏PR #102)
 
-- **وضعیت مأموریت:** ✅ آماده بازبینی — فقط `AGENTS.md` (+ این یادداشت در `PROJECT_STATUS.md`)؛ مالکیت انحصاری `lib/db/`، `lib/api-spec/`، `lib/api-zod/`، `lib/api-client-react/`، `artifacts/api-server/`، `docs/` و `scripts/` از Antigravity به **Muse** منتقل شد؛ مالک `artifacts/nadraan/` از Codex به **Muse**؛ بازبین همهٔ مسیرها «بازبینی نهایی دیف با قوی‌ترین مدل در پاس جداگانه» است. §۴: دیتابیس محلی = PostgreSQL 16 میزبان، در CI = سرویس‌کانتینر `postgres:15-alpine`؛ اجرای کانتینر روی این VM ممکن نیست (بدون `CAP_SYS_ADMIN`). §۵ برای چرخهٔ پسا-Antigravity بازنویسی شد (Muse مسیر توسعه و اجرا؛ بدون دو ایجنت هم‌زمان روی یک مخزن/شاخه؛ بدون auto-merge).
+- **وضعیت مأموریت:** ✅ مرج‌شده — فقط `AGENTS.md` (+ این یادداشت در `PROJECT_STATUS.md`)؛ مالکیت انحصاری `lib/db/`، `lib/api-spec/`، `lib/api-zod/`، `lib/api-client-react/`، `artifacts/api-server/`، `docs/` و `scripts/` از Antigravity به **Muse** منتقل شد؛ مالک `artifacts/nadraan/` از Codex به **Muse**؛ بازبین همهٔ مسیرها «بازبینی نهایی دیف با قوی‌ترین مدل در پاس جداگانه» است. §۴: دیتابیس محلی = PostgreSQL 16 میزبان، در CI = سرویس‌کانتینر `postgres:15-alpine`؛ اجرای کانتینر روی این VM ممکن نیست (بدون `CAP_SYS_ADMIN`). §۵ برای چرخهٔ پسا-Antigravity بازنویسی شد (Muse مسیر توسعه و اجرا؛ بدون دو ایجنت هم‌زمان روی یک مخزن/شاخه؛ بدون auto-merge).
 - **بدون تغییر:** ارکان §۱ مگامن و سقف ۲ راند مناظره (HYDRA) و قانون دوزبانه‌سازی فنی دست نخورده‌اند؛ بدون تغییر منطق محصول، بدون تغییر اسکیما، بدون وابستگی جدید.
-- **شواهد:** `grep -i kiri AGENTS.md` ‏۰ مورد؛ `grep -i antigravity AGENTS.md` ‏۱ مورد — فقط یادداشت تاریخی عمدی در خط ۴ («دیگر در چرخهٔ توسعه نیستند»)؛ `git diff --stat` فقط ۲ فایل.
+- **شواهد:** `grep -i kiri AGENTS.md` ‏۰ مورد؛ `grep -i antigravity AGENTS.md` ‏۱ مورد — فقط یادداشت تاریخی عمدی در بخش «تاریخچه» در انتهای سند؛ `git diff --stat` فقط ۲ فایل.
 - **ریسک:** نسخهٔ `PROJECT_STATUS.md` در checkout اصلی تغییرات ثبت‌نشده دارد — هنگام مرج این شاخه، این یادداشت ممکن است با آن تغییرات تداخل کند و نیازمند حل دستی باشد.
 
-## دروازه CI و مسیر توسعه پایدار (PR-1) — 2026-12-10 (بدون مرج؛ در انتظار تایید مهندس جان)
+## دروازه CI و مسیر توسعه پایدار (PR-1) — 2026-12-10 (مرج‌شده در main — a06442a، ‏PR #101)
 
-- **وضعیت مأموریت:** ✅ آماده بازبینی — ورک‌فلو `ai-pr-check.yml` به ۵ جاب جدا تقسیم شد (`Typecheck`، `Library Tests (no database)`، `API Server Tests`، `Frontend Tests & Build`، `Mandatory Docs Check`)؛ `permissions: contents: read`، `concurrency` با لغو ران قدیمی، و پین اکشن‌ها به SHA کامیت اضافه شد. بدون تغییر منطق محصول و بدون تغییر اسکیما.
+- **وضعیت مأموریت:** ✅ مرج‌شده — ورک‌فلو `ai-pr-check.yml` به ۵ جاب جدا تقسیم شد (`Typecheck`، `Library Tests (no database)`، `API Server Tests`، `Frontend Tests & Build`، `Mandatory Docs Check`)؛ `permissions: contents: read`، `concurrency` با لغو ران قدیمی، و پین اکشن‌ها به SHA کامیت اضافه شد. بدون تغییر منطق محصول و بدون تغییر اسکیما.
 - **شواهد سبز:** `pnpm run test:libs` بدون `DATABASE_URL` خروج ۰ — **۳۵/۳۵** (‏`api-client-react` ‏۱۴، ‏`api-zod` ‏۲۱)؛ YAML ورک‌فلو معتبر؛ نصب frozen با pnpm ‏۱۱٫۲۱٫۰ (نسخه CI) خروج ۰؛ هر چهار فایل `docs-check` موجودند.
 - **یافته‌های T3 (فقط گزارش، رفع نشده):** ‏gitleaks ‏۸٫۲۷٫۰ روی درخت کاری ۴ مورد (همه `generic-api-key`، همه مقدار تستی: ‏`vitest.config.ts:13`، ‏`auth.test.ts:21`، ‏`tier1-feature-coverage.test.ts:183`، ‏`tests/test_failure_modes.py:43`) و روی تاریخچه ۹ مورد (۵ مورد اضافه: ‏`SESSION_SECRET` هاردکدشده در `docker-compose.yml:27` و `.replit:28` در کامیت‌های قدیمی)؛ ‏`pnpm audit --prod` اجرا نشد (ریجستری پروکسی، خطای ۴۰۳ روی endpoint ممیزی).
-- **اجرا نشده (صریحاً):** تست‌های `api-server` روی این VM اجرا نشد (PostgreSQL روی ۵۴۳۲ در دسترس نیست — `ECONNREFUSED`)؛ ران سبز CI روی این PR هنوز رخ نداده (پوش نشده). دروازه نهایی = CI.
-- **باقی‌مانده:** اعمال Branch Protection روی `main` در تنظیمات گیت‌هاب (با مهندس جان)؛ اصلاح `AGENTS.md` (مالک‌ها و Kiri) فقط به‌صورت پیشنهاد در توضیح PR آمده و اعمال نشده.
+- **اجرا نشده (صریحاً):** تست‌های `api-server` روی این VM اجرا نشد (PostgreSQL روی ۵۴۳۲ در دسترس نیست — `ECONNREFUSED`)؛ دروازه نهایی = CI.
+- **باقی‌مانده:** Branch Protection روی `main` اعمال شد (۶ چک الزامی؛ `enforce_admins` خاموش)؛ اصلاح `AGENTS.md` (مالک‌ها و Kiri) فقط به‌صورت پیشنهاد در توضیح PR آمده و اعمال نشده.
 - **یادداشت:** `postgres:15-alpine` عمداً نگه داشته شد (نسخه وریفای‌شده در CI)؛ `pnpm install` در CI از این پس `--frozen-lockfile` است.
 
 ## تکمیل E2E و یکسان‌سازی sync/batch — 2026-12-08 (با تایید مهندس جان)
@@ -223,6 +223,8 @@
 
 **آخرین آپدیت:** ۲۵ نوامبر ۲۰۲۶ — تکمیل کامل و تست‌شده بک‌اند و قراردادهای **موج ۱ (`Phase A2.5`)** و **موج ۲ (`Phase A3`)** پخش مویرگی (`collections`, `deliveries`, `commissions`, `alerts` + سخت‌سازی سفارش/انبار/ویزیت/دفترکل) با **۲۵۰ تست سبز در کل مونو‌ریپو** (`۱۸۰` api-server + `۳۵` nadraan + `۳۵` libs) و تحویل هوک‌های React Query v5 به Codex
 
+**به‌روزرسانی ۱۰ دسامبر ۲۰۲۶ (PR-B، مستندات):** جدول §6 با واقعیت همسو شد (A1 فریز، A2 فعال، A3/A4 تکمیل، A5 و Design Partner آمادهٔ پایلوت) و وضعیت بخش PR-1 در بالای فایل از «بدون مرج؛ در انتظار تایید» به «مرج‌شده در main (a06442a، ‏PR #101)» اصلاح شد. بدنهٔ تاریخی §1 تا §9 دست نخورده باقی مانده است.
+
 ---
 
 ## 1. خلاصه اجرایی
@@ -396,12 +398,12 @@ Exit Gate: Dashboard/Reports عملیاتی با RBAC.
 | 1.6 MVP Delivery Ready | FROZEN | — |
 | S0 Target Verification | FROZEN | — |
 | 1.7 Engineering Foundation Ready | FROZEN | — |
-| A1 Operational Foundation | ACTIVE | تکمیل 12 Feature + Exit Gate |
-| A2 Sales Core | NOT STARTED | بعد از A1 |
-| A3 Performance & Cash | NOT STARTED | بعد از A2 |
-| A4 Decision Layer | NOT STARTED | بعد از A3 |
-| A5 Stabilization | NOT STARTED | بعد از A4 |
-| Design Partner | NOT STARTED | بعد از MVP Release |
+| A1 Operational Foundation | FROZEN | — |
+| A2 Sales Core | ACTIVE | تکمیل Exit Gate و ورود به پایلوت |
+| A3 Performance & Cash | DONE | — |
+| A4 Decision Layer | DONE | — |
+| A5 Stabilization | READY FOR PILOT | پایلوت Design Partner |
+| Design Partner | READY FOR PILOT | اجرای پایلوت (یک سازمان، حداکثر ۶ کاربر میدانی) |
 
 ---
 
