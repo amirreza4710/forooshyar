@@ -38,20 +38,27 @@ export interface User {
   createdAt?: string;
 }
 
+export interface OrganizationSummary {
+  id: number;
+  name: string;
+  /**
+     * Company logo URL (branding); null when not set
+     * @nullable
+     */
+  logoUrl: string | null;
+}
+
 export interface RefreshResponse {
   token: string;
   refreshToken: string;
   user: User;
+  /** Active organization after refresh (same org as the refresh record, unless membership was revoked) */
+  organization?: OrganizationSummary;
 }
 
 export interface LoginInput {
   username: string;
   password: string;
-}
-
-export interface OrganizationSummary {
-  id: number;
-  name: string;
 }
 
 export interface AuthResponse {
@@ -307,6 +314,18 @@ export interface UserOrganization {
   name: string;
   role: UserOrganizationRole;
   isActive: boolean;
+  /**
+     * Company logo URL (branding); null when not set
+     * @nullable
+     */
+  logoUrl: string | null;
+  /**
+     * Per-organization invoice prefix; null when not set
+     * @nullable
+     */
+  invoicePrefix: string | null;
+  /** Approved membership (true) or pending CEO approval (false) */
+  isApproved: boolean;
 }
 
 export interface SwitchOrgInput {

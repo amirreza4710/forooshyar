@@ -61,15 +61,38 @@ export interface UserOrgSummary {
   name: string;
   role: string;
   isActive: boolean;
+  logoUrl: string | null;
+  invoicePrefix: string | null;
+  isApproved: boolean;
 }
 
-/** سازمان‌های تاییدشده کاربر + نام سازمان، برای سوئیچر فرانت‌اند. */
+/** همهٔ عضویت‌های کاربر (تاییدشده + در انتظار) برای پاپ‌آپ انتخاب سازمان در ورود. */
+export async function listMemberships(
+  executor: OrgExecutor,
+  userId: number,
+): Promise<Array<typeof userOrganizationsTable.$inferSelect>> {
+  const rows =
+    (await executor
+      .select()
+      .from(userOrganizationsTable)
+      .where(eq(userOrganizationsTable.userId, userId))) ?? [];
+  // قدیمی‌ترین عضویت اول = سازمان فعال پیش‌فرض در login
+  return [...rows].sort(
+    (a, b) =>
+      new Date(a.approvedAt ?? a.createdAt).getTime() -
+      new Date(b.approvedAt ?? b.createdAt).getTime(),
+  );
+}
+
+/** سازمان‌های کاربر + نام سازمان، برای پاپ‌آپ ورود و سوئیچر فرانت‌اند.
+ * عضویت‌های در انتظار هم برمی‌گردند (isApproved: false) تا پاپ‌آپ آن‌ها را
+ * خاکستری و غیرقابل‌کلیک نشان دهد؛ سوئیچر فقط تاییدشده‌ها را نشان می‌دهد. */
 export async function listUserOrganizations(
   executor: OrgExecutor,
   userId: number,
   activeOrgId?: number | null,
 ): Promise<UserOrgSummary[]> {
-  const memberships = await listApprovedMemberships(executor, userId);
+  const memberships = await listMemberships(executor, userId);
   if (memberships.length === 0) return [];
   const orgs =
     (await executor
@@ -92,6 +115,9 @@ export async function listUserOrganizations(
         name: org.name,
         role: m.role,
         isActive: activeOrgId !== undefined && activeOrgId !== null && org.id === activeOrgId,
+        logoUrl: org.logoUrl ?? null,
+        invoicePrefix: org.invoicePrefix ?? null,
+        isApproved: m.approvedAt !== null,
       };
     })
     .filter((o): o is UserOrgSummary => o !== null);

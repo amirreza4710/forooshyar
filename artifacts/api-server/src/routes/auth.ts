@@ -52,13 +52,13 @@ function serializeAuthUser(user: typeof usersTable.$inferSelect) {
 
 async function loadActiveOrganization(
   orgId: number | null | undefined,
-): Promise<{ id: number; name: string } | null> {
+): Promise<{ id: number; name: string; logoUrl: string | null } | null> {
   if (!orgId) return null;
   const [org] = (await db
-    .select({ id: organizationsTable.id, name: organizationsTable.name })
+    .select({ id: organizationsTable.id, name: organizationsTable.name, logoUrl: organizationsTable.logoUrl })
     .from(organizationsTable)
     .where(eq(organizationsTable.id, orgId))) ?? [];
-  return org ? { id: org.id, name: org.name } : null;
+  return org ? { id: org.id, name: org.name, logoUrl: org.logoUrl ?? null } : null;
 }
 
 router.post("/auth/login", loginLimiter, async (req, res): Promise<void> => {

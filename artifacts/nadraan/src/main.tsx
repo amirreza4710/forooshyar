@@ -1,8 +1,9 @@
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
-import { setAuthTokenGetter } from "@workspace/api-client-react";
+import { setAuthTokenGetter, setTokenRefreshHandler } from "@workspace/api-client-react";
 import { getToken } from "./lib/auth";
+import { refreshAccessToken } from "./lib/auth-refresh";
 
 document.documentElement.classList.add("dark");
 document.documentElement.setAttribute("dir", "rtl");
@@ -16,5 +17,9 @@ if (saved === "light") {
 }
 
 setAuthTokenGetter(() => getToken());
+
+// بعد از 401 (انقضای JWT پس از ۱۵ دقیقه) یک‌بار توکن را تازه می‌کند تا نشست
+// و سازمانِ انتخاب‌شده حفظ شود؛ اگر refresh ناموفق بود، همان 401 برمی‌گردد.
+setTokenRefreshHandler(() => refreshAccessToken());
 
 createRoot(document.getElementById("root")!).render(<App />);

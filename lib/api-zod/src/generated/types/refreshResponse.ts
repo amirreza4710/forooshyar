@@ -5,10 +5,13 @@
  * نادران‌گستر - پلتفرم مدیریت پخش و فروش
  * OpenAPI spec version: 0.1.0
  */
+import type { OrganizationSummary } from './organizationSummary';
 import type { User } from './user';
 
 export interface RefreshResponse {
   token: string;
   refreshToken: string;
   user: User;
+  /** Active organization after refresh (same org as the refresh record, unless membership was revoked) */
+  organization?: OrganizationSummary;
 }

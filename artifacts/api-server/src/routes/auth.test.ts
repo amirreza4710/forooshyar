@@ -39,6 +39,21 @@ vi.mock("@workspace/db", () => {
       details: "details",
       ipAddress: "ip_address",
       createdAt: "created_at"
+    },
+    userOrganizationsTable: {
+      id: "id",
+      userId: "user_id",
+      organizationId: "organization_id",
+      role: "role",
+      approvedAt: "approved_at",
+      approvedBy: "approved_by",
+      createdAt: "created_at"
+    },
+    organizationsTable: {
+      id: "id",
+      name: "name",
+      logoUrl: "logo_url",
+      invoicePrefix: "invoice_prefix"
     }
   };
 });
@@ -230,6 +245,117 @@ describe("Auth Routes", () => {
 
       expect(res.status).toBe(401);
       expect(res.body.error).toBe("Invalid or expired refresh token");
+    });
+  });
+
+  describe("login org picker: logoUrl + my-orgs + switch/refresh org", () => {
+    const logoUrl = "https://cdn.example.com/logo.png";
+
+    it("login response includes the active organization logoUrl", async () => {
+      const mockUser = { id: 1, username: "testuser", password: "hashed_password", name: "Test", role: "نماینده فروش", createdAt: new Date() };
+      const membership = { organizationId: 7, approvedAt: new Date(), createdAt: new Date() };
+      const org = { id: 7, name: "شرکت نمونه", logoUrl };
+
+      const whereMock = vi.fn()
+        .mockResolvedValueOnce([mockUser])
+        .mockResolvedValueOnce([membership])
+        .mockResolvedValueOnce([org]);
+      (db.select as any).mockReturnValue({
+        from: vi.fn().mockReturnThis(),
+        where: whereMock,
+      });
+
+      vi.spyOn(bcrypt, "compare").mockResolvedValue(true as never);
+
+      const res = await request(app)
+        .post("/api/auth/login")
+        .send({ username: "testuser", password: "Admin123!" });
+
+      expect(res.status).toBe(200);
+      expect(res.body.organization).toEqual({ id: 7, name: "شرکت نمونه", logoUrl });
+    });
+
+    it("GET /auth/my-orgs returns approved + pending orgs with logoUrl, invoicePrefix, isApproved", async () => {
+      const token = (await import("../lib/auth")).signToken({ id: 1, username: "testuser", name: "Test", role: "نماینده فروش", orgId: 7 });
+      const memberships = [
+        { organizationId: 7, role: "manager", approvedAt: new Date("2026-01-01"), createdAt: new Date("2026-01-01") },
+        { organizationId: 8, role: "rep", approvedAt: null, createdAt: new Date("2026-02-01") },
+      ];
+      const orgs = [
+        { id: 7, name: "شرکت اول", logoUrl, invoicePrefix: "ORD-" },
+        { id: 8, name: "شرکت دوم", logoUrl: null, invoicePrefix: "ORD2-" },
+      ];
+
+      const whereMock = vi.fn()
+        .mockResolvedValueOnce(memberships)
+        .mockResolvedValueOnce(orgs);
+      (db.select as any).mockReturnValue({
+        from: vi.fn().mockReturnThis(),
+        where: whereMock,
+      });
+
+      const res = await request(app)
+        .get("/api/auth/my-orgs")
+        .set("Authorization", `Bearer ${token}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body).toHaveLength(2);
+      expect(res.body[0]).toEqual({ id: 7, name: "شرکت اول", role: "manager", isActive: true, logoUrl, invoicePrefix: "ORD-", isApproved: true });
+      expect(res.body[1]).toEqual({ id: 8, name: "شرکت دوم", role: "rep", isActive: false, logoUrl: null, invoicePrefix: "ORD2-", isApproved: false });
+    });
+
+    it("switch-org with refreshToken rotates the token and returns the new org with logoUrl", async () => {
+      const token = (await import("../lib/auth")).signToken({ id: 1, username: "testuser", name: "Test", role: "نماینده فروش", orgId: 7 });
+      const membership = { organizationId: 8, approvedAt: new Date(), createdAt: new Date() };
+      const org = { id: 8, name: "شرکت دوم", logoUrl };
+      const dbUser = { id: 1, username: "testuser", name: "Test", role: "نماینده فروش", createdAt: new Date() };
+      const record = { id: 5, userId: 1, organizationId: 7, revokedAt: null, expiresAt: new Date(Date.now() + 100000) };
+
+      const whereMock = vi.fn()
+        .mockResolvedValueOnce([membership])
+        .mockResolvedValueOnce([org])
+        .mockResolvedValueOnce([dbUser])
+        .mockResolvedValueOnce([record]);
+      (db.select as any).mockReturnValue({
+        from: vi.fn().mockReturnThis(),
+        where: whereMock,
+      });
+
+      const res = await request(app)
+        .post("/api/auth/switch-org")
+        .set("Authorization", `Bearer ${token}`)
+        .send({ organizationId: 8, refreshToken: "oldrefreshtoken" });
+
+      expect(res.status).toBe(200);
+      expect(res.body.organization).toEqual({ id: 8, name: "شرکت دوم", logoUrl });
+      expect(res.body.refreshToken).toBeDefined();
+      expect(res.body.refreshToken).not.toBe("oldrefreshtoken");
+    });
+
+    it("refresh keeps the organization from the refresh record (no silent revert to the oldest org)", async () => {
+      const record = { id: 9, userId: 1, organizationId: 8, revokedAt: null, expiresAt: new Date(Date.now() + 100000) };
+      const dbUser = { id: 1, username: "testuser", name: "Test", role: "نماینده فروش", createdAt: new Date() };
+      const membership = { organizationId: 8, approvedAt: new Date(), createdAt: new Date() };
+      const org = { id: 8, name: "شرکت دوم", logoUrl };
+
+      const whereMock = vi.fn()
+        .mockResolvedValueOnce([record])
+        .mockResolvedValueOnce([dbUser])
+        .mockResolvedValueOnce([membership])
+        .mockResolvedValueOnce([org]);
+      (db.select as any).mockReturnValue({
+        from: vi.fn().mockReturnThis(),
+        where: whereMock,
+      });
+
+      const res = await request(app)
+        .post("/api/auth/refresh")
+        .send({ refreshToken: "somerandomtoken" });
+
+      expect(res.status).toBe(200);
+      expect(res.body.organization).toEqual({ id: 8, name: "شرکت دوم", logoUrl });
+      const { verifyToken } = await import("../lib/auth");
+      expect(verifyToken(res.body.token).orgId).toBe(8);
     });
   });
 

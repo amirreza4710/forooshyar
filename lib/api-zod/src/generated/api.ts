@@ -50,7 +50,8 @@ export const LoginResponse = zod.object({
 }),
   "organization": zod.object({
   "id": zod.int(),
-  "name": zod.string()
+  "name": zod.string(),
+  "logoUrl": zod.string().nullable().describe('Company logo URL (branding); null when not set')
 }).optional()
 })
 
@@ -73,7 +74,12 @@ export const RefreshResponse = zod.object({
   "role": zod.string(),
   "assignedZone": zod.string().nullish(),
   "createdAt": zod.string().optional()
-})
+}),
+  "organization": zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "logoUrl": zod.string().nullable().describe('Company logo URL (branding); null when not set')
+}).optional().describe('Active organization after refresh (same org as the refresh record, unless membership was revoked)')
 })
 
 
@@ -118,7 +124,10 @@ export const ListMyOrganizationsResponseItem = zod.object({
   "id": zod.int(),
   "name": zod.string(),
   "role": zod.enum(['manager', 'rep']),
-  "isActive": zod.boolean()
+  "isActive": zod.boolean(),
+  "logoUrl": zod.string().nullable().describe('Company logo URL (branding); null when not set'),
+  "invoicePrefix": zod.string().nullable().describe('Per-organization invoice prefix; null when not set'),
+  "isApproved": zod.boolean().describe('Approved membership (true) or pending CEO approval (false)')
 })
 export const ListMyOrganizationsResponse = zod.array(ListMyOrganizationsResponseItem)
 
@@ -145,7 +154,8 @@ export const SwitchOrganizationResponse = zod.object({
 }),
   "organization": zod.object({
   "id": zod.int(),
-  "name": zod.string()
+  "name": zod.string(),
+  "logoUrl": zod.string().nullable().describe('Company logo URL (branding); null when not set')
 })
 })
 

@@ -9,6 +9,14 @@ export type BodyType<T> = T;
 
 export type AuthTokenGetter = () => Promise<string | null> | string | null;
 
+/**
+ * Refresh handler: called once when a request comes back 401, to obtain a
+ * fresh access token (e.g. via the stored refresh token). Returning null
+ * means the session is over and the original 401 is thrown.
+ * Registered by the app (main.tsx); null by default.
+ */
+export type TokenRefreshHandler = () => Promise<string | null>;
+
 const NO_BODY_STATUS = new Set([204, 205, 304]);
 const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
 
@@ -18,6 +26,15 @@ const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
 
 let _baseUrl: string | null = null;
 let _authTokenGetter: AuthTokenGetter | null = null;
+let _tokenRefreshHandler: TokenRefreshHandler | null = null;
+
+/** Endpoints that must never trigger a refresh retry (they ARE the auth flow). */
+const TOKEN_AUTH_ENDPOINTS = ["/auth/login", "/auth/refresh", "/auth/logout"];
+
+function isTokenAuthEndpoint(url: string): boolean {
+  const path = url.split("?")[0].replace(/\/+$/, "");
+  return TOKEN_AUTH_ENDPOINTS.some((endpoint) => path.endsWith(endpoint));
+}
 
 /**
  * Set a base URL that is prepended to every relative request URL
@@ -43,6 +60,14 @@ export function setBaseUrl(url: string | null): void {
  */
 export function setAuthTokenGetter(getter: AuthTokenGetter | null): void {
   _authTokenGetter = getter;
+}
+
+/**
+ * Register the handler that recovers from a 401 by refreshing the access
+ * token. Pass `null` to clear the handler.
+ */
+export function setTokenRefreshHandler(handler: TokenRefreshHandler | null): void {
+  _tokenRefreshHandler = handler;
 }
 
 function isRequest(input: RequestInfo | URL): input is Request {
@@ -441,6 +466,22 @@ export async function customFetch<T = unknown>(
       }
     }
     throw netErr;
+  }
+
+  // 401 recovery: exactly one retry with a refreshed token. Auth endpoints
+  // themselves never retry (that would loop the login/refresh flow).
+  if (
+    !response.ok &&
+    response.status === 401 &&
+    _tokenRefreshHandler &&
+    !isTokenAuthEndpoint(requestInfo.url)
+  ) {
+    const newToken = await _tokenRefreshHandler();
+    if (newToken) {
+      const retryHeaders = new Headers(headers);
+      retryHeaders.set("authorization", `Bearer ${newToken}`);
+      response = await fetch(input, { ...init, method, headers: retryHeaders });
+    }
   }
 
   if (!response.ok) {

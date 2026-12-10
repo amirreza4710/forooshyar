@@ -4,7 +4,7 @@ import { Building2, Check, ChevronDown } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useListMyOrganizations, useSwitchOrganization } from "@workspace/api-client-react";
 import { useAuth } from "@/lib/auth-context";
-import { saveAuth } from "@/lib/auth";
+import { saveAuth, getRefreshToken } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 /**
@@ -24,7 +24,8 @@ export default function OrgSwitcher() {
     mutation: {
       onSuccess(res) {
         const updatedUser = { ...(user ?? res.user), organization: res.organization };
-        saveAuth(res.token, updatedUser);
+        // refresh token چرخش‌یافته را هم ذخیره کن تا رکورد refresh سازمان جدید را دنبال کند.
+        saveAuth(res.token, updatedUser, res.refreshToken ?? null);
         setAuth(updatedUser, res.token);
         queryClient.clear();
         setOpen(false);
@@ -35,8 +36,11 @@ export default function OrgSwitcher() {
 
   // پیش از لود یا در صورت خطا (مثلاً حالت نمایشی بدون بک‌اند)، چیزی نشان نده؛
   // اگر سازمان فعال از login ذخیره شده باشد، همان را به‌صورت ثابت نشان بده.
+  // my-orgs از این PR عضویت‌های در انتظار را هم برمی‌گرداند؛ سوئیچر فقط
+  // تاییدشده‌ها را نشان می‌دهد (در انتظار، قابل ورود نیست).
+  const approvedOrgs = (orgs ?? []).filter((o) => o.isApproved);
   if (isLoading) return null;
-  if (isError || !orgs || orgs.length === 0) {
+  if (isError || !orgs || approvedOrgs.length === 0) {
     if (!user?.organization) return null;
     return (
       <div className="px-4 py-2.5 border-b border-sidebar-border">
@@ -48,8 +52,8 @@ export default function OrgSwitcher() {
     );
   }
 
-  const active = orgs.find((o) => o.isActive) ?? orgs[0]!;
-  const hasMultiple = orgs.length > 1;
+  const active = approvedOrgs.find((o) => o.isActive) ?? approvedOrgs[0]!;
+  const hasMultiple = approvedOrgs.length > 1;
 
   return (
     <div className="relative px-3 py-2.5 border-b border-sidebar-border">
@@ -80,7 +84,7 @@ export default function OrgSwitcher() {
           aria-label="سازمان‌های من"
           className="absolute right-3 left-3 top-full z-50 mt-1 rounded-xl border border-sidebar-border bg-card shadow-lg overflow-hidden"
         >
-          {orgs.map((org) => (
+          {approvedOrgs.map((org) => (
             <li key={org.id}>
               <button
                 type="button"
@@ -91,7 +95,8 @@ export default function OrgSwitcher() {
                     setOpen(false);
                     return;
                   }
-                  switchMut.mutate({ data: { organizationId: org.id } });
+                  // refresh token را بفرست تا رکورد refresh سازمان جدید را دنبال کند.
+                  switchMut.mutate({ data: { organizationId: org.id, refreshToken: getRefreshToken() ?? undefined } });
                 }}
                 className="w-full flex items-center gap-2 px-3 py-2.5 text-xs text-right hover:bg-white/5 transition-colors"
               >

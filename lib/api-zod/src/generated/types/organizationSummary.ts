@@ -9,4 +9,9 @@
 export interface OrganizationSummary {
   id: number;
   name: string;
+  /**
+     * Company logo URL (branding); null when not set
+     * @nullable
+     */
+  logoUrl: string | null;
 }
