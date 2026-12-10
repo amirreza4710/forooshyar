@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>فروشیار پلاس — پلتفرم عملیات فروش و توزیع</title>
   <meta name="description" content="فروشیار پلاس عملیات میدانی، سفارش، موجودی، وصول و پورسانت شرکت‌های پخش را در یک جریان واحد به هم وصل می‌کند؛ آفلاین در جاده، همگام با دفتر." />
-  <meta name="theme-color" content="#0b0b16" />
+  <meta name="theme-color" content="#f5f7fa" />
   <meta property="og:title" content="فروشیار پلاس — پلتفرم عملیات فروش و توزیع" />
   <meta property="og:description" content="ویزیت، سفارش، بارگیری، تحویل، وصول، پورسانت — چرخه کامل پخش مویرگی در یک سیستم." />
   <meta property="og:type" content="website" />
@@ -13,16 +13,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@100..900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
-      }
-    }
-  </script>
 </head>
 <body>
   <a class="skip-link" href="#main">پرش به محتوای اصلی</a>
+  <div class="scroll-progress" aria-hidden="true"><span></span></div>
 
   <header class="site-header">
     <div class="container header-inner">
@@ -43,10 +37,6 @@
   <main id="main">
     <!-- Hero -->
     <section class="hero" id="top">
-      <div class="hero-scene" aria-hidden="true">
-        <div class="hero-poster"></div>
-        <canvas id="hero-canvas" class="hero-canvas" tabindex="-1"></canvas>
-      </div>
       <div class="container hero-inner">
         <p class="eyebrow">پلتفرم عملیات فروش و توزیع</p>
         <h1>ویزیت، سفارش، وصول —<br />پخش مویرگی در یک سیستم</h1>
@@ -62,6 +52,48 @@
           <li><strong>۶</strong><span>گام چرخه کاری</span></li>
           <li><strong>۱۰۰٪</strong><span>جریان قابل‌ممیزی</span></li>
         </ul>
+      </div>
+      <!-- صحنه موضوعی هیرو: مسیر تحویل از انبار تا فروشگاه — SVG سبک، بدون
+           کتابخانه سه‌بعدی؛ کامیون با اسکرول صفحه حرکت می‌کند. -->
+      <div class="hero-scene" aria-hidden="true">
+        <div class="hero-poster"></div>
+        <svg class="hero-svg" viewBox="0 0 800 260" focusable="false">
+          <path class="route-line" d="M 700 118 C 520 38, 280 38, 100 118" fill="none" />
+          <g class="warehouse">
+            <rect x="640" y="92" width="140" height="120" rx="6" class="bld" />
+            <rect x="640" y="92" width="140" height="18" class="roof" />
+            <rect x="662" y="152" width="52" height="60" class="door" />
+            <rect x="726" y="120" width="34" height="26" class="window" />
+            <text x="710" y="82" text-anchor="middle" class="scene-label">انبار</text>
+          </g>
+          <g class="store">
+            <rect x="20" y="112" width="130" height="100" rx="6" class="bld" />
+            <path d="M 14 112 h 142 l -14 -22 h -114 z" class="awning" />
+            <rect x="62" y="162" width="48" height="50" class="door" />
+            <rect x="116" y="132" width="26" height="22" class="window" />
+            <text x="85" y="102" text-anchor="middle" class="scene-label">فروشگاه</text>
+          </g>
+          <g class="packages">
+            <rect x="596" y="186" width="26" height="26" rx="2" class="pkg pkg-1" />
+            <rect x="624" y="192" width="22" height="20" rx="2" class="pkg pkg-2" />
+            <rect x="600" y="162" width="20" height="18" rx="2" class="pkg pkg-3" />
+          </g>
+          <rect x="0" y="212" width="800" height="38" class="road" />
+          <line x1="0" y1="231" x2="800" y2="231" class="road-dash" />
+          <g class="truck">
+            <rect x="560" y="150" width="96" height="56" rx="6" class="cargo" />
+            <line x1="592" y1="150" x2="592" y2="206" class="cargo-line" />
+            <line x1="624" y1="150" x2="624" y2="206" class="cargo-line" />
+            <path d="M 656 162 h 34 l 14 18 v 26 h -48 z" class="cab" />
+            <rect x="662" y="168" width="20" height="14" class="window" />
+            <circle cx="586" cy="206" r="11" class="wheel" />
+            <circle cx="586" cy="206" r="4" class="hub" />
+            <circle cx="636" cy="206" r="11" class="wheel" />
+            <circle cx="636" cy="206" r="4" class="hub" />
+            <circle cx="690" cy="206" r="11" class="wheel" />
+            <circle cx="690" cy="206" r="4" class="hub" />
+          </g>
+        </svg>
       </div>
       <div class="scroll-hint" aria-hidden="true"><span></span>اسکرول کنید</div>
     </section>
