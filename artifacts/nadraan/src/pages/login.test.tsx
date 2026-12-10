@@ -93,13 +93,49 @@ it("ورود واقعی راهنمای رمز نمایشی ندارد", () => {
   vi.stubEnv("VITE_DEMO_MODE", "false");
   render(<Login />);
   expect(screen.queryByText("کاربران نمایشی:")).toBeNull();
+  expect(screen.queryByRole("button", { name: "ورود نمایشی" })).toBeNull();
+  expect(screen.queryByText("نسخه نمایشی")).toBeNull();
 });
 
-it("ورود نمایشی صریحاً مشخص است ولی دکمه ورود سریع ندارد", () => {
+it("ورود نمایشی: دکمه «ورود نمایشی» و راهنمای حساب‌ها نشان داده می‌شود", () => {
   vi.stubEnv("VITE_DEMO_MODE", "true");
   render(<Login />);
   expect(screen.getByText("نسخه نمایشی")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "ورود نمایشی" })).toBeTruthy();
+  expect(screen.getByText("کاربران نمایشی:")).toBeTruthy();
+  expect(screen.getByText("امیررضا")).toBeTruthy();
+  expect(screen.getByText("امیرمحمد")).toBeTruthy();
+  expect(screen.getByText("حسام")).toBeTruthy();
+  expect(screen.getByText("رضا")).toBeTruthy();
+  // نام‌کاربری admin و رمزش admin — دو المان با همین متن.
+  expect(screen.getAllByText("admin")).toHaveLength(2);
+});
+
+it("کلیک «ورود نمایشی» فیلدها را پر می‌کند و با امیررضا / 1234 سابمیت می‌کند", () => {
+  vi.stubEnv("VITE_DEMO_MODE", "true");
+  render(<Login />);
+  fireEvent.click(screen.getByRole("button", { name: "ورود نمایشی" }));
+
+  expect(
+    (screen.getByPlaceholderText("نام کاربری را وارد کنید") as HTMLInputElement)
+      .value,
+  ).toBe("امیررضا");
+  expect(
+    (screen.getByPlaceholderText("رمز عبور را وارد کنید") as HTMLInputElement)
+      .value,
+  ).toBe("1234");
+  expect(mocks.loginMutate).toHaveBeenCalledWith(
+    { data: { username: "امیررضا", password: "1234" } },
+    expect.anything(),
+  );
+});
+
+it("در حالت غیرنمایشی دکمه و راهنمای ورود نمایشی نیستند", () => {
+  vi.stubEnv("VITE_DEMO_MODE", "false");
+  render(<Login />);
+  expect(screen.queryByRole("button", { name: "ورود نمایشی" })).toBeNull();
   expect(screen.queryByText("کاربران نمایشی:")).toBeNull();
+  expect(screen.queryByText("امیررضا")).toBeNull();
   expect(screen.queryByText("admin")).toBeNull();
 });
 

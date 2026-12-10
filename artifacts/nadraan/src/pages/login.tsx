@@ -19,9 +19,21 @@ import OrgPickerDialog from "@/components/OrgPickerDialog";
  * «هنوز عضو هیچ سازمانی نیستید» به‌جای داشبوردی پر از 403.
  * بستن پاپ‌آپ (X / پس‌زمینه / Escape) یعنی ورود به سازمان پیش‌فرض
  * (قدیمی‌ترین عضویت تاییدشده — همان سازمانِ پاسخ login).
- * دکمه‌های ورود سریع (quick-login) حذف شده‌اند؛ فقط نام کاربری + رمز عبور.
+ * فقط در حالت نمایشی (VITE_DEMO_MODE=true) یک دکمه «ورود نمایشی»
+ * (یک‌کلیک با کاربر امیررضا / رمز 1234 — همان‌هایی که موک نمایشی قبول
+ * می‌کند) + راهنمای حساب‌های نمایشی زیر فرم نشان داده می‌شود؛ در حالت
+ * واقعی هیچ‌کدام رندر نمی‌شوند.
  */
+const DEMO_ACCOUNTS = [
+  { username: "امیررضا", role: "مدیر عامل", password: "1234" },
+  { username: "امیرمحمد", role: "ویزیتور", password: "1234" },
+  { username: "حسام", role: "مدیر فروش", password: "1234" },
+  { username: "رضا", role: "موزع / راننده", password: "1234" },
+  { username: "admin", role: "مدیر عامل", password: "admin" },
+];
+
 export default function LoginPage() {
+  const isDemoMode = import.meta.env.VITE_DEMO_MODE === "true";
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const { setAuth, logout } = useAuth();
@@ -106,6 +118,16 @@ export default function LoginPage() {
     e.preventDefault();
     if (!username || !password) return;
     loginMut.mutate({ data: { username, password } });
+  }
+
+  // ورود نمایشی (فقط حالت نمایشی): فیلدها را پر می‌کند و با همان
+  // loginMut سابمیت می‌کند — setState ناهمگام است، پس مقادیر را مستقیم
+  // به mutate می‌دهیم تا به وضعیت فیلد وابسته نباشیم.
+  function handleDemoLogin() {
+    if (loginMut.isPending || awaitingOrgChoice) return;
+    setUsername("امیررضا");
+    setPassword("1234");
+    loginMut.mutate({ data: { username: "امیررضا", password: "1234" } });
   }
 
   function handleLogout() {
@@ -194,6 +216,40 @@ export default function LoginPage() {
                     : "ورود"}
               </button>
             </form>
+          )}
+
+          {/* ورود نمایشی: فقط در حالت نمایشی؛ در حالت واقعی رندر نمی‌شود. */}
+          {isDemoMode && !noOrg && (
+            <div className="mt-5 border-t border-border pt-4">
+              <button
+                type="button"
+                onClick={handleDemoLogin}
+                disabled={loginMut.isPending || awaitingOrgChoice}
+                className="w-full py-3 rounded-lg border border-primary/40 bg-primary/5 font-semibold text-sm text-primary hover:bg-primary/10 transition disabled:opacity-60 min-h-[48px]"
+              >
+                ورود نمایشی
+              </button>
+              <p className="mt-3 text-xs font-semibold text-muted-foreground text-center">
+                کاربران نمایشی:
+              </p>
+              <ul className="mt-1 space-y-1">
+                {DEMO_ACCOUNTS.map((account) => (
+                  <li
+                    key={account.username}
+                    className="flex items-center justify-between gap-2 text-xs text-muted-foreground"
+                  >
+                    <span>
+                      <span className="text-foreground">{account.username}</span>
+                      {" — "}
+                      {account.role}
+                    </span>
+                    <span dir="ltr" className="font-mono">
+                      {account.password}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </div>
       </div>
