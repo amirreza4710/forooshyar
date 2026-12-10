@@ -4,13 +4,84 @@ on:
   pull_request:
     branches: [ main, master ]
 
+# Least-privilege default for every job in this workflow.
+permissions:
+  contents: read
+
+# One run per PR ref; a new push cancels the stale run instead of
+# queueing behind it.
+concurrency:
+  group: ai-pr-check-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  validate-and-test:
-    name: Build, Lint, Tests & Doc Check
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          # Must match the version pinned in the Dockerfiles, which is the version
+          # that generated pnpm-lock.yaml.
+          version: 11.21.0
+          run_install: false
+
+      - name: Set up Node.js Environment
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          # Matches the runtime image (node:22-slim) the API is verified in.
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint Code Architecture
+        run: if pnpm run | grep -q "lint"; then pnpm run lint; else echo "No lint script found"; fi
+
+      - name: Type Checking
+        run: pnpm run typecheck
+
+  test-libs:
+    name: Library Tests (no database)
+    runs-on: ubuntu-latest
+    # Deliberately no services block and no DATABASE_URL here: the library
+    # suites (lib/api-zod, lib/api-client-react) are pure unit tests and
+    # must stay green without a database.
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 11.21.0
+          run_install: false
+
+      - name: Set up Node.js Environment
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run Library Tests
+        run: pnpm run test:libs
+
+  api-server-tests:
+    name: API Server Tests
     runs-on: ubuntu-latest
 
     # The API suite is an integration suite against a real database (see
     # artifacts/api-server/src/test/fixtures.ts), so CI has to provide one.
+    # postgres:15-alpine is kept intentionally: it is the version this
+    # suite is verified against in CI; :16 was not validated here.
     services:
       postgres:
         image: postgres:15-alpine
@@ -33,45 +104,66 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
-          # Must match the version pinned in the Dockerfiles, which is the version
-          # that generated pnpm-lock.yaml.
           version: 11.21.0
           run_install: false
 
       - name: Set up Node.js Environment
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          # Matches the runtime image (node:22-slim) the API is verified in.
           node-version: '22'
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: npm install --no-fund --no-audit --ignore-scripts --legacy-peer-deps || pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Push database schema
         run: pnpm --filter @workspace/db run push
 
-      - name: Lint Code Architecture
-        run: if pnpm run | grep -q "lint"; then pnpm run lint; else echo "No lint script found"; fi
+      - name: Run API Server Tests
+        run: pnpm --filter @workspace/api-server run test
 
-      - name: Type Checking
-        run: pnpm run typecheck
+  frontend-tests:
+    name: Frontend Tests & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Run Automated Tests
-        # Explicit, so a missing or renamed script fails the job instead of
-        # reporting success with "No test script found".
-        run: pnpm run test
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 11.21.0
+          run_install: false
+
+      - name: Set up Node.js Environment
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run Frontend Tests
+        run: pnpm --filter @workspace/nadraan run test
 
       - name: Build
         run: pnpm run build
         env:
           PORT: 3000
           BASE_PATH: /
+
+  docs-check:
+    name: Mandatory Docs Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Check Mandatory Status & Architecture Docs
         run: |
