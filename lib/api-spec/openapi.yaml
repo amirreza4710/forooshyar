@@ -18,6 +18,7 @@ tags:
   - name: dashboard
   - name: settings
   - name: audit
+  - name: dev-admin
   - name: sync
   - name: automation
 
@@ -1268,6 +1269,191 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  # ─── DEV ADMIN (پنل توسعه‌دهنده — فقط‌خواندنی، فاز ۱) ───
+  /dev-admin/version:
+    get:
+      operationId: getDevAdminVersion
+      tags: [dev-admin]
+      summary: Developer panel version info (GIT_SHA / BUILD_TIME, or "نامشخص")
+      responses:
+        "200":
+          description: Version info
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevAdminVersion"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden (developer allowlist only)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /dev-admin/overview:
+    get:
+      operationId: getDevAdminOverview
+      tags: [dev-admin]
+      summary: Developer panel overview (DB health, uptime, counts)
+      responses:
+        "200":
+          description: Overview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DevAdminOverview"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden (developer allowlist only)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /dev-admin/organizations:
+    get:
+      operationId: listDevAdminOrganizations
+      tags: [dev-admin]
+      summary: Global organization list with per-org counts (developer only)
+      responses:
+        "200":
+          description: List of organizations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DevAdminOrganization"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden (developer allowlist only)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /dev-admin/users:
+    get:
+      operationId: listDevAdminUsers
+      tags: [dev-admin]
+      summary: Global user list (developer only, read-only; password never returned)
+      responses:
+        "200":
+          description: List of users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DevAdminUser"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden (developer allowlist only)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /dev-admin/audit-logs:
+    get:
+      operationId: listDevAdminAuditLogs
+      tags: [dev-admin]
+      summary: Global audit log (developer only, newest first)
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: List of audit logs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AuditLog"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden (developer allowlist only)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /dev-admin/errors:
+    get:
+      operationId: listDevAdminErrors
+      tags: [dev-admin]
+      summary: Error events (5xx captures, developer only, newest first)
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: List of error events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DevAdminErrorEvent"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden (developer allowlist only)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   # ─── HYDRA ACP PROTOCOL & SENATE ENGINE (TASK-004) ───
   /hydra/health:
     get:
@@ -2291,6 +2477,120 @@ components:
           type: ["string", "null"]
         details:
           type: ["string", "null"]
+        ipAddress:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    DevAdminVersion:
+      type: object
+      required: [gitSha, buildTime]
+      properties:
+        gitSha:
+          type: string
+          description: GIT_SHA env or "نامشخص" when unset
+        buildTime:
+          type: string
+          description: BUILD_TIME env or "نامشخص" when unset
+
+    DevAdminOverviewCounts:
+      type: object
+      required: [organizations, users, activeSessions24h, ordersToday, gmvToday, collectionsToday, collectionsAmountToday, failedLogins24h, errorEvents24h]
+      properties:
+        organizations:
+          type: integer
+        users:
+          type: integer
+        activeSessions24h:
+          type: integer
+          description: Unrevoked, unexpired refresh tokens created in the last 24 hours
+        ordersToday:
+          type: integer
+          description: Non-cancelled orders created today (DB clock)
+        gmvToday:
+          type: number
+          description: Sum of totals of today's non-cancelled orders, in Rials
+        collectionsToday:
+          type: integer
+        collectionsAmountToday:
+          type: number
+          description: Sum of today's collection amounts, in Rials
+        failedLogins24h:
+          type: integer
+        errorEvents24h:
+          type: integer
+          description: Count of captured error events only (no error rate — total request count is not stored)
+
+    DevAdminOverview:
+      type: object
+      required: [dbOk, uptimeSeconds, version, counts]
+      properties:
+        dbOk:
+          type: boolean
+        uptimeSeconds:
+          type: integer
+        version:
+          $ref: "#/components/schemas/DevAdminVersion"
+        counts:
+          $ref: "#/components/schemas/DevAdminOverviewCounts"
+
+    DevAdminOrganization:
+      type: object
+      required: [id, name, isDemo, createdAt, userCount, customerCount, orderCount]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        isDemo:
+          type: ["boolean", "null"]
+          description: Demo organization flag; null = unknown
+        createdAt:
+          type: string
+        userCount:
+          type: integer
+        customerCount:
+          type: integer
+        orderCount:
+          type: integer
+
+    DevAdminUser:
+      type: object
+      required: [id, username, name, role, organizationId, organizationName, createdAt]
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+        organizationId:
+          type: ["integer", "null"]
+        organizationName:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    DevAdminErrorEvent:
+      type: object
+      required: [id, method, path, status, createdAt]
+      properties:
+        id:
+          type: integer
+        method:
+          type: string
+        path:
+          type: string
+        status:
+          type: integer
+        message:
+          type: ["string", "null"]
+        requestId:
+          type: ["string", "null"]
+        userId:
+          type: ["integer", "null"]
         ipAddress:
           type: ["string", "null"]
         createdAt:

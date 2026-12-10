@@ -26,6 +26,10 @@ import UsersPage from "@/pages/users";
 import ProfilePage from "@/pages/profile";
 import BrandingPage from "@/pages/branding";
 import InvoicePage from "@/pages/invoice";
+import DevAdminOverviewPage from "@/pages/dev-admin/overview";
+import DevAdminOrganizationsPage from "@/pages/dev-admin/organizations";
+import DevAdminUsersPage from "@/pages/dev-admin/users";
+import DevAdminErrorsPage from "@/pages/dev-admin/errors";
 import AppLayout from "@/components/layout/AppLayout";
 import NotFound from "@/pages/not-found";
 
@@ -148,6 +152,22 @@ function Router() {
       <Route
         path="/profile"
         component={() => <ProtectedRoute component={ProfilePage} path="/profile" />}
+      />
+      <Route
+        path="/dev-admin"
+        component={() => <ProtectedRoute component={DevAdminOverviewPage} path="/dev-admin" />}
+      />
+      <Route
+        path="/dev-admin/organizations"
+        component={() => <ProtectedRoute component={DevAdminOrganizationsPage} path="/dev-admin" />}
+      />
+      <Route
+        path="/dev-admin/users"
+        component={() => <ProtectedRoute component={DevAdminUsersPage} path="/dev-admin" />}
+      />
+      <Route
+        path="/dev-admin/errors"
+        component={() => <ProtectedRoute component={DevAdminErrorsPage} path="/dev-admin" />}
       />
       <Route component={NotFound} />
     </Switch>

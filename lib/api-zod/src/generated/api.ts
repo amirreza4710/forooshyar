@@ -1653,6 +1653,119 @@ export const ListAuditLogsResponse = zod.array(ListAuditLogsResponseItem)
 
 
 /**
+ * @summary Developer panel version info (GIT_SHA / BUILD_TIME, or "نامشخص")
+ */
+export const GetDevAdminVersionResponse = zod.object({
+  "gitSha": zod.string().describe('GIT_SHA env or "نامشخص" when unset'),
+  "buildTime": zod.string().describe('BUILD_TIME env or "نامشخص" when unset')
+})
+
+
+/**
+ * @summary Developer panel overview (DB health, uptime, counts)
+ */
+export const GetDevAdminOverviewResponse = zod.object({
+  "dbOk": zod.boolean(),
+  "uptimeSeconds": zod.int(),
+  "version": zod.object({
+  "gitSha": zod.string().describe('GIT_SHA env or "نامشخص" when unset'),
+  "buildTime": zod.string().describe('BUILD_TIME env or "نامشخص" when unset')
+}),
+  "counts": zod.object({
+  "organizations": zod.int(),
+  "users": zod.int(),
+  "activeSessions24h": zod.int().describe('Unrevoked, unexpired refresh tokens created in the last 24 hours'),
+  "ordersToday": zod.int().describe('Non-cancelled orders created today (DB clock)'),
+  "gmvToday": zod.number().describe('Sum of totals of today\'s non-cancelled orders, in Rials'),
+  "collectionsToday": zod.int(),
+  "collectionsAmountToday": zod.number().describe('Sum of today\'s collection amounts, in Rials'),
+  "failedLogins24h": zod.int(),
+  "errorEvents24h": zod.int().describe('Count of captured error events only (no error rate — total request count is not stored)')
+})
+})
+
+
+/**
+ * @summary Global organization list with per-org counts (developer only)
+ */
+export const ListDevAdminOrganizationsResponseItem = zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "isDemo": zod.boolean().nullable().describe('Demo organization flag; null = unknown'),
+  "createdAt": zod.string(),
+  "userCount": zod.int(),
+  "customerCount": zod.int(),
+  "orderCount": zod.int()
+})
+export const ListDevAdminOrganizationsResponse = zod.array(ListDevAdminOrganizationsResponseItem)
+
+
+/**
+ * @summary Global user list (developer only, read-only; password never returned)
+ */
+export const ListDevAdminUsersResponseItem = zod.object({
+  "id": zod.int(),
+  "username": zod.string(),
+  "name": zod.string(),
+  "role": zod.string(),
+  "organizationId": zod.int().nullable(),
+  "organizationName": zod.string().nullable(),
+  "createdAt": zod.string()
+})
+export const ListDevAdminUsersResponse = zod.array(ListDevAdminUsersResponseItem)
+
+
+/**
+ * @summary Global audit log (developer only, newest first)
+ */
+export const listDevAdminAuditLogsQueryLimitDefault = 50;
+export const listDevAdminAuditLogsQueryOffsetDefault = 0;
+
+export const ListDevAdminAuditLogsQueryParams = zod.object({
+  "limit": zod.coerce.number().int().default(listDevAdminAuditLogsQueryLimitDefault),
+  "offset": zod.coerce.number().int().default(listDevAdminAuditLogsQueryOffsetDefault)
+})
+
+export const ListDevAdminAuditLogsResponseItem = zod.object({
+  "id": zod.int(),
+  "userId": zod.int().nullish(),
+  "actorName": zod.string().nullish(),
+  "action": zod.string(),
+  "entity": zod.string(),
+  "entityId": zod.string().nullish(),
+  "details": zod.string().nullish(),
+  "ipAddress": zod.string().nullish(),
+  "createdAt": zod.string()
+})
+export const ListDevAdminAuditLogsResponse = zod.array(ListDevAdminAuditLogsResponseItem)
+
+
+/**
+ * @summary Error events (5xx captures, developer only, newest first)
+ */
+export const listDevAdminErrorsQueryLimitDefault = 50;
+export const listDevAdminErrorsQueryOffsetDefault = 0;
+
+export const ListDevAdminErrorsQueryParams = zod.object({
+  "limit": zod.coerce.number().int().default(listDevAdminErrorsQueryLimitDefault),
+  "offset": zod.coerce.number().int().default(listDevAdminErrorsQueryOffsetDefault)
+})
+
+export const ListDevAdminErrorsResponseItem = zod.object({
+  "id": zod.int(),
+  "method": zod.string(),
+  "path": zod.string(),
+  "status": zod.int(),
+  "message": zod.string().nullish(),
+  "requestId": zod.string().nullish(),
+  "userId": zod.int().nullish(),
+  "ipAddress": zod.string().nullish(),
+  "createdAt": zod.string()
+})
+export const ListDevAdminErrorsResponse = zod.array(ListDevAdminErrorsResponseItem)
+
+
+/**
  * @summary Check Hydra ACP protocol status and active senate configuration
  */
 export const GetHydraHealthResponse = zod.object({

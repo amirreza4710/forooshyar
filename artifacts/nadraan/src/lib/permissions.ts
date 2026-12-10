@@ -118,6 +118,10 @@ export function canAccessRoute(userRole: string | undefined, href: string): bool
   if (!userRole) return false;
   const def = getRoleDefinition(userRole);
   if (href === "/reports") return def.level <= 3 || def.id === "حسابدار / مدیر مالی";
+  // پنل دولوپر (/dev-admin): گیت واقعی سمت سرور است (allowlist نام‌کاربری +
+  // سطح نقش ≤ ۲)؛ فرانت‌اند فقط سطح ≤ ۲ را عبور می‌دهد تا مدیر غیرتوسعه‌دهنده
+  // پیام 403 سرور را ببیند. عمداً در allowedNav نیست تا در سایدبار لینک نگیرد.
+  if (href === "/dev-admin") return def.level <= 2;
   // CEO (level 1) can access all routes
   if (def.level === 1) return true;
   return def.allowedNav.includes(href);
