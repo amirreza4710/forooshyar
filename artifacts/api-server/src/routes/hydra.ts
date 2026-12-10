@@ -92,6 +92,7 @@ router.post("/hydra/intents", requireAuth, requireHydraAdmin, async (req, res): 
   try {
     await logAudit(db, {
       userId: user.id,
+      organizationId: null,
       actorName: user.name,
       action: "HYDRA_INTENT_DECIDED",
       entity: "hydra_intent",
@@ -161,6 +162,7 @@ router.post("/hydra/intents/:intentId/escalate", requireAuth, requireHydraAdmin,
   try {
     await logAudit(db, {
       userId: user.id,
+      organizationId: null,
       actorName: user.name,
       action: "HYDRA_PRESIDENTIAL_RESOLUTION",
       entity: "hydra_intent",

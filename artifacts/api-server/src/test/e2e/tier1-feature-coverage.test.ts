@@ -236,6 +236,7 @@ describe("Tier 1 — Feature Coverage", () => {
         entityId: "1",
         details: { key: "value" },
         ipAddress: "127.0.0.1",
+        organizationId: 1,
         createdAt: new Date(),
       });
 
@@ -263,6 +264,7 @@ describe("Tier 1 — Feature Coverage", () => {
           entityId: String(i),
           details: {},
           ipAddress: "127.0.0.1",
+          organizationId: 1,
           createdAt: new Date(Date.now() + i * 1000),
         });
       }

@@ -131,6 +131,7 @@ export async function runAutomationWorkflows(
 
       await logAudit(db, {
         userId: options.actorUserId ?? null,
+        organizationId: orgId ?? null,
         actorName: options.actorName,
         action: "AUT_F01_DAILY_SUMMARY",
         entity: "automation",
@@ -202,6 +203,7 @@ export async function runAutomationWorkflows(
 
       await logAudit(db, {
         userId: options.actorUserId ?? null,
+        organizationId: orgId ?? null,
         actorName: options.actorName,
         action: "AUT_F02_REP_INACTIVITY",
         entity: "automation",
@@ -270,6 +272,7 @@ export async function runAutomationWorkflows(
 
       await logAudit(db, {
         userId: options.actorUserId ?? null,
+        organizationId: orgId ?? null,
         actorName: options.actorName,
         action: "AUT_F03_COLLECTION_REMINDER",
         entity: "automation",

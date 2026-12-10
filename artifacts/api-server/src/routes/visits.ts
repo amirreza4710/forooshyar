@@ -182,6 +182,7 @@ router.post("/visits", requireAuth, requireOrg, async (req, res): Promise<void> 
 
     await logAudit(tx, {
       userId: user.id,
+      organizationId: orgId,
       actorName: user.name,
       action: "CHECK_IN",
       entity: "visit",
@@ -377,6 +378,7 @@ router.patch("/visits/:id", requireAuth, requireOrg, async (req, res): Promise<v
 
     await logAudit(tx, {
       userId: user.id,
+      organizationId: orgId,
       actorName: user.name,
       action: auditAction,
       entity: "visit",

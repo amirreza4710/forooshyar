@@ -52,6 +52,7 @@ export interface AuditLogRow {
   entityId: string | null;
   details: any;
   ipAddress: string | null;
+  organizationId?: number | null;
   createdAt: Date;
 }
 
@@ -251,6 +252,8 @@ export function getAdminToken(): string {
     username: admin.username,
     name: admin.name,
     role: admin.role,
+    // مثل توکن واقعی login: سازمان فعال = اولین عضویت تاییدشده (سازمان ۱).
+    orgId: 1,
   });
 }
 
@@ -261,6 +264,7 @@ export function getRepToken(): string {
     username: rep.username,
     name: rep.name,
     role: rep.role,
+    orgId: 1,
   });
 }
 
@@ -271,6 +275,7 @@ export function getManagerToken(): string {
     username: mgr.username,
     name: mgr.name,
     role: mgr.role,
+    orgId: 1,
   });
 }
 
@@ -477,6 +482,13 @@ export function createDbMock() {
               }
             }
           } else if (key === "auditLogs") {
+            // رفع نشت بین‌سازمانی: فقط ردیف‌های سازمانِ شرط where.
+            // ردیف بدون organizationId (تاریخی/بدون سازمان) فیلتر می‌شود.
+            const predText = sqlToText(wherePredicate);
+            const orgMatch = predText.match(/organization_?id\s*=\s*(\d+)/i);
+            if (orgMatch) {
+              items = items.filter((l: any) => l.organizationId === parseInt(orgMatch[1], 10));
+            }
             // Ordered by created_at DESC
             items.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
           } else if (key === "invoiceSequences") {
@@ -758,6 +770,7 @@ export function createDbMock() {
       entityId: "entity_id",
       details: "details",
       ipAddress: "ip_address",
+      organizationId: "organization_id",
       createdAt: "created_at",
       tableName: "audit_logs",
       _: { name: "audit_logs" },

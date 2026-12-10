@@ -128,6 +128,7 @@ router.post("/users", requireAuth, requireOrg, requireRole(...ADMIN_ROLES), asyn
       });
       await logAudit(tx, {
         userId: admin.id,
+        organizationId: orgId,
         actorName: admin.name,
         action: "USER_CREATE",
         entity: "user",
@@ -245,6 +246,7 @@ router.patch("/users/:id", requireAuth, requireOrg, requireRole(...ADMIN_ROLES),
 
     await logAudit(tx, {
       userId: admin.id,
+      organizationId: orgId,
       actorName: admin.name,
       action: "USER_UPDATE",
       entity: "user",
@@ -298,6 +300,7 @@ router.delete("/users/:id", requireAuth, requireOrg, requireRole(...ADMIN_ROLES)
 
     await logAudit(tx, {
       userId: admin.id,
+      organizationId: orgId,
       actorName: admin.name,
       action: "USER_DELETE",
       entity: "user",

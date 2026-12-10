@@ -184,6 +184,7 @@ router.post("/collections", requireAuth, requireOrg, async (req, res): Promise<v
 
     await logAudit(tx, {
       userId: user.id,
+      organizationId: orgId,
       actorName: user.name,
       action: "COLLECTION_CREATE",
       entity: "collection",
@@ -263,6 +264,7 @@ router.patch("/collections/:id", requireAuth, requireOrg, async (req, res): Prom
 
     await logAudit(tx, {
       userId: user.id,
+      organizationId: orgId,
       actorName: user.name,
       action: "COLLECTION_UPDATE",
       entity: "collection",
@@ -330,6 +332,7 @@ router.delete("/collections/:id", requireAuth, requireOrg, async (req, res): Pro
 
     await logAudit(tx, {
       userId: user.id,
+      organizationId: orgId,
       actorName: user.name,
       action: "COLLECTION_DELETE",
       entity: "collection",
