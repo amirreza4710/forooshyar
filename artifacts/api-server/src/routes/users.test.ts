@@ -323,6 +323,8 @@ describe("Users API Routes (Real PostgreSQL)", () => {
     it("allows مدیر فروش to create another مدیر فروش (201) — hierarchy relaxed, same level permitted", async () => {
       const manager = await createTestUser("مدیر فروش");
       createdUserIds.push(manager.id);
+      // قفل تایید دولوپر: سازنده باید در allowlist باشد تا درخواست به قانون سلسله‌مراتب برسد.
+      process.env["DEV_ADMIN_USERNAMES"] = manager.username;
       const username = uniqueTestUsername("test_mgr");
       createdUsernames.push(username);
 
