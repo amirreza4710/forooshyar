@@ -1,5 +1,5 @@
 import { db, customersTable, ordersTable, collectionsTable } from "@workspace/db";
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 
 export const ROLE_ALIASES: Record<string, string> = {
   "مدیر عامل": "مدیر عامل",
@@ -183,6 +183,14 @@ export function isDeferredPaymentMethod(method?: string | null): boolean {
   );
 }
 
+/**
+ * شرط SQL: فقط سفارش‌های نسیه/اعتباری (CREDIT/CHEQUE) در مانده بدهی و سقف اعتبار
+ * لحاظ می‌شوند؛ سفارش‌های نقدی/کارتی (CASH/CARD) همان لحظه تسویه شده‌اند و بدهی نمی‌سازند.
+ */
+export function deferredOrderCondition() {
+  return inArray(ordersTable.paymentMethod, [...DEFERRED_PAYMENT_METHODS]);
+}
+
 export async function assertCustomerEligibleForOrder(
   tx: any,
   customerId: number,
@@ -244,6 +252,7 @@ export async function assertCustomerEligibleForOrder(
           eq(ordersTable.customerId, customerId),
           isNull(ordersTable.deletedAt),
           ne(ordersTable.status, "لغو شده"),
+          deferredOrderCondition(),
           ...(orgId !== undefined ? [eq(ordersTable.organizationId, orgId)] : []),
         ),
       );
@@ -291,7 +300,8 @@ export async function assertCustomerEligibleForOrder(
 
 /**
  * بازمحاسبه قطعی و تراکنشی مانده بدهی مشتری (Customer Balance Ledger Sync)
- * فرمول: مجموع سفارش‌های غیرلغوشده منهای مجموع وصولی‌های تسویه‌شده (CLEARED)
+ * فرمول: مجموع سفارش‌های نسیه/اعتباری غیرلغوشده (CREDIT/CHEQUE) منهای مجموع
+ * وصولی‌های تسویه‌شده (CLEARED). سفارش‌های نقدی/کارتی (CASH/CARD) بدهی نمی‌سازند.
  */
 export async function syncCustomerBalance(
   tx: DbLike,
@@ -308,6 +318,7 @@ export async function syncCustomerBalance(
         eq(ordersTable.customerId, customerId),
         isNull(ordersTable.deletedAt),
         ne(ordersTable.status, "لغو شده"),
+        deferredOrderCondition(),
         ...(orgId !== undefined ? [eq(ordersTable.organizationId, orgId)] : []),
       ),
     );

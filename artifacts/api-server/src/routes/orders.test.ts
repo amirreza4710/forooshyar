@@ -268,6 +268,25 @@ describe("POST /api/orders", () => {
       });
     expect(cashRes.status).toBe(201);
     createdOrderIds.push(cashRes.body.id);
+
+    // سفارش نقدی نباید مانده بدهی مشتری را افزایش دهد
+    const [afterCash] = await db
+      .select()
+      .from(customersTable)
+      .where(eq(customersTable.id, customer.id));
+    expect(afterCash?.balance).toBe(0);
+
+    // و سفارش اعتباری بعدی هنوز کل سقف ۵,۰۰۰ را در اختیار دارد
+    const creditRes = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        customerId: customer.id,
+        paymentMethod: "CREDIT",
+        items: [{ productId: product.id, productName: product.name, qty: 1, price: 5000 }],
+      });
+    expect(creditRes.status).toBe(201);
+    createdOrderIds.push(creditRes.body.id);
   });
 
   it("سفارش متصل به ویزیت ثبت میشه و ویزیت رو به ORDERED آپدیت میکنه (ORD-F01)", async () => {
