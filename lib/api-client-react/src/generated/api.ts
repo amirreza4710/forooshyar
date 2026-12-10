@@ -44,6 +44,11 @@ import type {
   Delivery,
   DeliveryAssignInput,
   DeliveryUpdate,
+  DevAdminErrorEvent,
+  DevAdminOrganization,
+  DevAdminOverview,
+  DevAdminUser,
+  DevAdminVersion,
   ErrorResponse,
   GetLoadingSheetParams,
   GetPerformanceReportParams,
@@ -60,6 +65,8 @@ import type {
   ListAutomationLogsParams,
   ListCollectionsParams,
   ListDeliveriesParams,
+  ListDevAdminAuditLogsParams,
+  ListDevAdminErrorsParams,
   ListTargetsParams,
   ListVisitsParams,
   LoadingSheetItem,
@@ -5581,6 +5588,626 @@ export function useListAuditLogs<TData = Awaited<ReturnType<typeof listAuditLogs
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getListAuditLogsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetDevAdminVersionUrl = () => {
+
+
+
+
+  return `/api/dev-admin/version`
+}
+
+/**
+ * @summary Developer panel version info (GIT_SHA / BUILD_TIME, or "نامشخص")
+ */
+export const getDevAdminVersion = async ( options?: Parameters<typeof customFetch>[1]): Promise<DevAdminVersion> => {
+
+  return customFetch<DevAdminVersion>(getGetDevAdminVersionUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDevAdminVersionQueryKey = () => {
+    return [
+    `/api/dev-admin/version`
+    ] as const;
+    }
+
+
+export const getGetDevAdminVersionQueryOptions = <TData = Awaited<ReturnType<typeof getDevAdminVersion>>, TError = ErrorType<ErrorResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDevAdminVersion>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDevAdminVersionQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDevAdminVersion>>> = ({ signal }) => getDevAdminVersion({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDevAdminVersion>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetDevAdminVersionQueryResult = NonNullable<Awaited<ReturnType<typeof getDevAdminVersion>>>
+export type GetDevAdminVersionQueryError = ErrorType<ErrorResponse>
+
+
+export function useGetDevAdminVersion<TData = Awaited<ReturnType<typeof getDevAdminVersion>>, TError = ErrorType<ErrorResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDevAdminVersion>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDevAdminVersion>>,
+          TError,
+          Awaited<ReturnType<typeof getDevAdminVersion>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetDevAdminVersion<TData = Awaited<ReturnType<typeof getDevAdminVersion>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDevAdminVersion>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDevAdminVersion>>,
+          TError,
+          Awaited<ReturnType<typeof getDevAdminVersion>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetDevAdminVersion<TData = Awaited<ReturnType<typeof getDevAdminVersion>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDevAdminVersion>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Developer panel version info (GIT_SHA / BUILD_TIME, or "نامشخص")
+ */
+
+export function useGetDevAdminVersion<TData = Awaited<ReturnType<typeof getDevAdminVersion>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDevAdminVersion>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetDevAdminVersionQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetDevAdminOverviewUrl = () => {
+
+
+
+
+  return `/api/dev-admin/overview`
+}
+
+/**
+ * @summary Developer panel overview (DB health, uptime, counts)
+ */
+export const getDevAdminOverview = async ( options?: Parameters<typeof customFetch>[1]): Promise<DevAdminOverview> => {
+
+  return customFetch<DevAdminOverview>(getGetDevAdminOverviewUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDevAdminOverviewQueryKey = () => {
+    return [
+    `/api/dev-admin/overview`
+    ] as const;
+    }
+
+
+export const getGetDevAdminOverviewQueryOptions = <TData = Awaited<ReturnType<typeof getDevAdminOverview>>, TError = ErrorType<ErrorResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDevAdminOverview>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDevAdminOverviewQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDevAdminOverview>>> = ({ signal }) => getDevAdminOverview({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDevAdminOverview>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetDevAdminOverviewQueryResult = NonNullable<Awaited<ReturnType<typeof getDevAdminOverview>>>
+export type GetDevAdminOverviewQueryError = ErrorType<ErrorResponse>
+
+
+export function useGetDevAdminOverview<TData = Awaited<ReturnType<typeof getDevAdminOverview>>, TError = ErrorType<ErrorResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDevAdminOverview>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDevAdminOverview>>,
+          TError,
+          Awaited<ReturnType<typeof getDevAdminOverview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetDevAdminOverview<TData = Awaited<ReturnType<typeof getDevAdminOverview>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDevAdminOverview>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDevAdminOverview>>,
+          TError,
+          Awaited<ReturnType<typeof getDevAdminOverview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetDevAdminOverview<TData = Awaited<ReturnType<typeof getDevAdminOverview>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDevAdminOverview>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Developer panel overview (DB health, uptime, counts)
+ */
+
+export function useGetDevAdminOverview<TData = Awaited<ReturnType<typeof getDevAdminOverview>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDevAdminOverview>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetDevAdminOverviewQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListDevAdminOrganizationsUrl = () => {
+
+
+
+
+  return `/api/dev-admin/organizations`
+}
+
+/**
+ * @summary Global organization list with per-org counts (developer only)
+ */
+export const listDevAdminOrganizations = async ( options?: Parameters<typeof customFetch>[1]): Promise<DevAdminOrganization[]> => {
+
+  return customFetch<DevAdminOrganization[]>(getListDevAdminOrganizationsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListDevAdminOrganizationsQueryKey = () => {
+    return [
+    `/api/dev-admin/organizations`
+    ] as const;
+    }
+
+
+export const getListDevAdminOrganizationsQueryOptions = <TData = Awaited<ReturnType<typeof listDevAdminOrganizations>>, TError = ErrorType<ErrorResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevAdminOrganizations>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListDevAdminOrganizationsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listDevAdminOrganizations>>> = ({ signal }) => listDevAdminOrganizations({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listDevAdminOrganizations>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListDevAdminOrganizationsQueryResult = NonNullable<Awaited<ReturnType<typeof listDevAdminOrganizations>>>
+export type ListDevAdminOrganizationsQueryError = ErrorType<ErrorResponse>
+
+
+export function useListDevAdminOrganizations<TData = Awaited<ReturnType<typeof listDevAdminOrganizations>>, TError = ErrorType<ErrorResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevAdminOrganizations>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDevAdminOrganizations>>,
+          TError,
+          Awaited<ReturnType<typeof listDevAdminOrganizations>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListDevAdminOrganizations<TData = Awaited<ReturnType<typeof listDevAdminOrganizations>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevAdminOrganizations>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDevAdminOrganizations>>,
+          TError,
+          Awaited<ReturnType<typeof listDevAdminOrganizations>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListDevAdminOrganizations<TData = Awaited<ReturnType<typeof listDevAdminOrganizations>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevAdminOrganizations>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Global organization list with per-org counts (developer only)
+ */
+
+export function useListDevAdminOrganizations<TData = Awaited<ReturnType<typeof listDevAdminOrganizations>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevAdminOrganizations>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListDevAdminOrganizationsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListDevAdminUsersUrl = () => {
+
+
+
+
+  return `/api/dev-admin/users`
+}
+
+/**
+ * @summary Global user list (developer only, read-only; password never returned)
+ */
+export const listDevAdminUsers = async ( options?: Parameters<typeof customFetch>[1]): Promise<DevAdminUser[]> => {
+
+  return customFetch<DevAdminUser[]>(getListDevAdminUsersUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListDevAdminUsersQueryKey = () => {
+    return [
+    `/api/dev-admin/users`
+    ] as const;
+    }
+
+
+export const getListDevAdminUsersQueryOptions = <TData = Awaited<ReturnType<typeof listDevAdminUsers>>, TError = ErrorType<ErrorResponse>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevAdminUsers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListDevAdminUsersQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listDevAdminUsers>>> = ({ signal }) => listDevAdminUsers({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listDevAdminUsers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListDevAdminUsersQueryResult = NonNullable<Awaited<ReturnType<typeof listDevAdminUsers>>>
+export type ListDevAdminUsersQueryError = ErrorType<ErrorResponse>
+
+
+export function useListDevAdminUsers<TData = Awaited<ReturnType<typeof listDevAdminUsers>>, TError = ErrorType<ErrorResponse>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevAdminUsers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDevAdminUsers>>,
+          TError,
+          Awaited<ReturnType<typeof listDevAdminUsers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListDevAdminUsers<TData = Awaited<ReturnType<typeof listDevAdminUsers>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevAdminUsers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDevAdminUsers>>,
+          TError,
+          Awaited<ReturnType<typeof listDevAdminUsers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListDevAdminUsers<TData = Awaited<ReturnType<typeof listDevAdminUsers>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevAdminUsers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Global user list (developer only, read-only; password never returned)
+ */
+
+export function useListDevAdminUsers<TData = Awaited<ReturnType<typeof listDevAdminUsers>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevAdminUsers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListDevAdminUsersQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListDevAdminAuditLogsUrl = (params?: ListDevAdminAuditLogsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/dev-admin/audit-logs?${stringifiedParams}` : `/api/dev-admin/audit-logs`
+}
+
+/**
+ * @summary Global audit log (developer only, newest first)
+ */
+export const listDevAdminAuditLogs = async (params?: ListDevAdminAuditLogsParams, options?: Parameters<typeof customFetch>[1]): Promise<AuditLog[]> => {
+
+  return customFetch<AuditLog[]>(getListDevAdminAuditLogsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListDevAdminAuditLogsQueryKey = (params?: ListDevAdminAuditLogsParams,) => {
+    return [
+    `/api/dev-admin/audit-logs`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListDevAdminAuditLogsQueryOptions = <TData = Awaited<ReturnType<typeof listDevAdminAuditLogs>>, TError = ErrorType<ErrorResponse>>(params?: ListDevAdminAuditLogsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevAdminAuditLogs>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListDevAdminAuditLogsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listDevAdminAuditLogs>>> = ({ signal }) => listDevAdminAuditLogs(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listDevAdminAuditLogs>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListDevAdminAuditLogsQueryResult = NonNullable<Awaited<ReturnType<typeof listDevAdminAuditLogs>>>
+export type ListDevAdminAuditLogsQueryError = ErrorType<ErrorResponse>
+
+
+export function useListDevAdminAuditLogs<TData = Awaited<ReturnType<typeof listDevAdminAuditLogs>>, TError = ErrorType<ErrorResponse>>(
+ params: undefined |  ListDevAdminAuditLogsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevAdminAuditLogs>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDevAdminAuditLogs>>,
+          TError,
+          Awaited<ReturnType<typeof listDevAdminAuditLogs>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListDevAdminAuditLogs<TData = Awaited<ReturnType<typeof listDevAdminAuditLogs>>, TError = ErrorType<ErrorResponse>>(
+ params?: ListDevAdminAuditLogsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevAdminAuditLogs>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDevAdminAuditLogs>>,
+          TError,
+          Awaited<ReturnType<typeof listDevAdminAuditLogs>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListDevAdminAuditLogs<TData = Awaited<ReturnType<typeof listDevAdminAuditLogs>>, TError = ErrorType<ErrorResponse>>(
+ params?: ListDevAdminAuditLogsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevAdminAuditLogs>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Global audit log (developer only, newest first)
+ */
+
+export function useListDevAdminAuditLogs<TData = Awaited<ReturnType<typeof listDevAdminAuditLogs>>, TError = ErrorType<ErrorResponse>>(
+ params?: ListDevAdminAuditLogsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevAdminAuditLogs>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListDevAdminAuditLogsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListDevAdminErrorsUrl = (params?: ListDevAdminErrorsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/dev-admin/errors?${stringifiedParams}` : `/api/dev-admin/errors`
+}
+
+/**
+ * @summary Error events (5xx captures, developer only, newest first)
+ */
+export const listDevAdminErrors = async (params?: ListDevAdminErrorsParams, options?: Parameters<typeof customFetch>[1]): Promise<DevAdminErrorEvent[]> => {
+
+  return customFetch<DevAdminErrorEvent[]>(getListDevAdminErrorsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListDevAdminErrorsQueryKey = (params?: ListDevAdminErrorsParams,) => {
+    return [
+    `/api/dev-admin/errors`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListDevAdminErrorsQueryOptions = <TData = Awaited<ReturnType<typeof listDevAdminErrors>>, TError = ErrorType<ErrorResponse>>(params?: ListDevAdminErrorsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevAdminErrors>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListDevAdminErrorsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listDevAdminErrors>>> = ({ signal }) => listDevAdminErrors(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listDevAdminErrors>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListDevAdminErrorsQueryResult = NonNullable<Awaited<ReturnType<typeof listDevAdminErrors>>>
+export type ListDevAdminErrorsQueryError = ErrorType<ErrorResponse>
+
+
+export function useListDevAdminErrors<TData = Awaited<ReturnType<typeof listDevAdminErrors>>, TError = ErrorType<ErrorResponse>>(
+ params: undefined |  ListDevAdminErrorsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevAdminErrors>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDevAdminErrors>>,
+          TError,
+          Awaited<ReturnType<typeof listDevAdminErrors>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListDevAdminErrors<TData = Awaited<ReturnType<typeof listDevAdminErrors>>, TError = ErrorType<ErrorResponse>>(
+ params?: ListDevAdminErrorsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevAdminErrors>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDevAdminErrors>>,
+          TError,
+          Awaited<ReturnType<typeof listDevAdminErrors>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListDevAdminErrors<TData = Awaited<ReturnType<typeof listDevAdminErrors>>, TError = ErrorType<ErrorResponse>>(
+ params?: ListDevAdminErrorsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevAdminErrors>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Error events (5xx captures, developer only, newest first)
+ */
+
+export function useListDevAdminErrors<TData = Awaited<ReturnType<typeof listDevAdminErrors>>, TError = ErrorType<ErrorResponse>>(
+ params?: ListDevAdminErrorsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDevAdminErrors>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListDevAdminErrorsQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

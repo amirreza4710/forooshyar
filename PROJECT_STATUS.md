@@ -1,6 +1,15 @@
 # وضعیت پروژه — فروشیار پلاس
 
 
+## فرانت‌اند پنل دولوپر (فاز ۱، PR-2) — 2026-12-10 (بدون مرج؛ در انتظار تایید مهندس جان)
+
+- **وضعیت مأموریت:** ✅ آماده بازبینی — شاخه `feat/dev-admin-frontend` (ورک‌تری `~/workspace/worktrees/pr-dev-admin-frontend`، مبنا `origin/main` در `b7d7e0a`)؛ دستور مهندس جان (۲۰۲۶-۱۲-۱۰ ~۰۸:۲۷): پنل دولوپر (بک‌اند PR #110) هیچ صفحه فرانت‌اندی نداشت و زنده هیچ فرقی نکرده بود — این PR همان ۴ صفحه را می‌سازد.
+- **تغییرها:** قرارداد OpenAPI برای ۶ روت dev-admin + codegen؛ صفحات `pages/dev-admin/{shared,overview,organizations,users,errors}.tsx` با روت‌های `/dev-admin`، `/dev-admin/organizations`، `/dev-admin/users`، `/dev-admin/errors` در `App.tsx` (همه `ProtectedRoute` با `path="/dev-admin"`)؛ `canAccessRoute` برای `/dev-admin` فقط سطح ≤ ۲ (بدون لینک سایدبار — `allowedNav` دست نخورده). کامپوننت‌های موجود دوباره استفاده شدند (shadcn، `Money`، تاریخ جلالی).
+- **منابع UX (قانون کاربری):** داشبورد — SkillMD Dashboard Patterns، UXKB Dashboard Design، UX Planet/Nick Babich؛ جدول‌ها — Vasuyashii، UI/UX Atlas Tables & Data Grids، Wodux 10 rules؛ مرورگر لاگ — UIReady audit-log explorer، Pixso audit log UI، ViralPatel audit log UX.
+- **راستی‌آزمایی (محلی):** تایپ‌چک ریشه سبز؛ بیلد nadraan سبز (۷٫۹۹ ثانیه)؛ فرانت‌اند کامل ۲۴۳/۲۴۳ سبز (۲۸ فایل)؛ اسکریپت انحراف مستندات محلی سبز.
+- **اجرا نشده (صریحاً):** ران سبز CI — دروازه نهایی = CI؛ تست دستی زنده روی Gerdoo پس از مرج و دیپلوی (ورود `administrator` و دیدن ۴ صفحه؛ مدیر دمو 403)؛ سوئیت DB-backed روی این VM (بک‌اند لمس نشده).
+- **ریسک باقی‌مانده:** نسخه/SHA تا وقتی `GIT_SHA`/`BUILD_TIME` در Gerdoo ست نشده «نامشخص» می‌ماند (رفتار بک‌اند؛ ست‌کردن env اختیاری و جداست)؛ GMV به‌ازای هر سازمان و ستون «آخرین ورود» در API فاز ۱ نیست و صفحه‌ها آن را نمی‌سازند (فاز ۲)؛ نرخ خطا در فاز ۱ نیست — فقط شمارنده رویداد ۲۴ ساعت.
+
 ## ورود نمایشی دمو + لندینگ طبق دیزاین‌سیستم و اسکرول‌محور — 2026-12-10 (بدون مرج؛ در انتظار تایید مهندس جان)
 
 - **وضعیت مأموریت:** ✅ آماده بازبینی — شاخه `fix/demo-login-and-landing-design-system` (ورک‌تری `~/workspace/worktrees/pr-landing-design-system`، مبنا `origin/main` در `da0bf4a`)؛ دستور مهندس جان (۲۰۲۶-۱۲-۱۰ ~۰۸:۱۷): لینک `/demo/` کار نمی‌کرد (ورود نمایشی نداشت) + لندینگ باید طبق دیزاین‌سیستم و فونت و پالت رنگی اپ و اسکرول‌محور باشد. دور اول آماده‌سازی کامل بود ولی روی دو نکته متوقف شد؛ این دور همان دو نکته را کامل می‌کند.

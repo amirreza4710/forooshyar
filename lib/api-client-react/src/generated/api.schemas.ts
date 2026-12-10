@@ -619,6 +619,79 @@ export interface AuditLog {
   createdAt: string;
 }
 
+export interface DevAdminVersion {
+  /** GIT_SHA env or "نامشخص" when unset */
+  gitSha: string;
+  /** BUILD_TIME env or "نامشخص" when unset */
+  buildTime: string;
+}
+
+export interface DevAdminOverviewCounts {
+  organizations: number;
+  users: number;
+  /** Unrevoked, unexpired refresh tokens created in the last 24 hours */
+  activeSessions24h: number;
+  /** Non-cancelled orders created today (DB clock) */
+  ordersToday: number;
+  /** Sum of totals of today's non-cancelled orders, in Rials */
+  gmvToday: number;
+  collectionsToday: number;
+  /** Sum of today's collection amounts, in Rials */
+  collectionsAmountToday: number;
+  failedLogins24h: number;
+  /** Count of captured error events only (no error rate — total request count is not stored) */
+  errorEvents24h: number;
+}
+
+export interface DevAdminOverview {
+  dbOk: boolean;
+  uptimeSeconds: number;
+  version: DevAdminVersion;
+  counts: DevAdminOverviewCounts;
+}
+
+export interface DevAdminOrganization {
+  id: number;
+  name: string;
+  /**
+     * Demo organization flag; null = unknown
+     * @nullable
+     */
+  isDemo: boolean | null;
+  createdAt: string;
+  userCount: number;
+  customerCount: number;
+  orderCount: number;
+}
+
+export interface DevAdminUser {
+  id: number;
+  username: string;
+  name: string;
+  role: string;
+  /** @nullable */
+  organizationId: number | null;
+  /** @nullable */
+  organizationName: string | null;
+  createdAt: string;
+}
+
+export interface DevAdminErrorEvent {
+  id: number;
+  method: string;
+  path: string;
+  status: number;
+  /** @nullable */
+  message?: string | null;
+  /** @nullable */
+  requestId?: string | null;
+  /** @nullable */
+  userId?: number | null;
+  /** @nullable */
+  ipAddress?: string | null;
+  createdAt: string;
+}
+
 export interface VisitInput {
   customerId: number;
   /** @nullable */
@@ -1378,6 +1451,16 @@ driverId?: number;
 };
 
 export type ListAuditLogsParams = {
+limit?: number;
+offset?: number;
+};
+
+export type ListDevAdminAuditLogsParams = {
+limit?: number;
+offset?: number;
+};
+
+export type ListDevAdminErrorsParams = {
 limit?: number;
 offset?: number;
 };

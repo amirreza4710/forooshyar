@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { canActorManageTarget, getAssignableRoles } from "./permissions";
+import {
+  canAccessRoute,
+  canActorManageTarget,
+  getAssignableRoles,
+} from "./permissions";
 
 describe("قانون سلسله‌مراتب کاربران — هم‌سطح مجاز، بالاتر ممنوع", () => {
   it("مدیر عامل همه را مدیریت می‌کند", () => {
@@ -50,5 +54,29 @@ describe("قانون سلسله‌مراتب کاربران — هم‌سطح م
     for (const actor of ["سرپرست فروش", "نماینده فروش", "حسابدار / مدیر مالی", "انباردار", "موزع / راننده"]) {
       expect(getAssignableRoles(actor)).toHaveLength(0);
     }
+  });
+});
+
+describe("دسترسی فرانت‌اند به پنل دولوپر (/dev-admin)", () => {
+  it("مدیر عامل و مدیر فروش عبور می‌کنند (سطح ≤ ۲)", () => {
+    expect(canAccessRoute("مدیر عامل", "/dev-admin")).toBe(true);
+    expect(canAccessRoute("مدیر فروش", "/dev-admin")).toBe(true);
+  });
+
+  it("سطح ۳ به پایین عبور نمی‌کنند — گیت واقعی سمت سرور است", () => {
+    for (const role of [
+      "سرپرست فروش",
+      "حسابدار / مدیر مالی",
+      "انباردار",
+      "ویزیتور / نماینده فروش",
+      "موزع / راننده",
+    ]) {
+      expect(canAccessRoute(role, "/dev-admin")).toBe(false);
+    }
+  });
+
+  it("نقش نامشخص و خالی عبور نمی‌کنند", () => {
+    expect(canAccessRoute("نقش خیالی", "/dev-admin")).toBe(false);
+    expect(canAccessRoute(undefined, "/dev-admin")).toBe(false);
   });
 });
