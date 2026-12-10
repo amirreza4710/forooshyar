@@ -14,6 +14,10 @@ import ReportsPage from "@/pages/reports";
 import DashboardPage from "@/pages/dashboard";
 import TargetsPage from "@/pages/targets";
 import NewOrderPage from "@/pages/new-order";
+import CartStepPage from "@/pages/new-order/steps/CartStep";
+import CustomerStepPage from "@/pages/new-order/steps/CustomerStep";
+import ReviewStepPage from "@/pages/new-order/steps/ReviewStep";
+import { OrderDraftProvider } from "@/pages/new-order/OrderDraftContext";
 import OrdersPage from "@/pages/orders";
 import VisitsPage from "@/pages/visits";
 import ProductsPage from "@/pages/products";
@@ -98,6 +102,18 @@ function Router() {
         component={() => <ProtectedRoute component={NewOrderPage} path="/new-order" />}
       />
       <Route
+        path="/new-order/cart"
+        component={() => <ProtectedRoute component={CartStepPage} path="/new-order" />}
+      />
+      <Route
+        path="/new-order/customer"
+        component={() => <ProtectedRoute component={CustomerStepPage} path="/new-order" />}
+      />
+      <Route
+        path="/new-order/review"
+        component={() => <ProtectedRoute component={ReviewStepPage} path="/new-order" />}
+      />
+      <Route
         path="/orders"
         component={() => <ProtectedRoute component={OrdersPage} path="/orders" />}
       />
@@ -143,10 +159,12 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <AuthProvider>
-          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-            <Router />
-          </WouterRouter>
-          <Toaster />
+          <OrderDraftProvider>
+            <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+              <Router />
+            </WouterRouter>
+            <Toaster />
+          </OrderDraftProvider>
         </AuthProvider>
       </TooltipProvider>
     </QueryClientProvider>

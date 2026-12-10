@@ -198,6 +198,18 @@
   .scrollbar-none { scrollbar-width: none; -ms-overflow-style: none; }
   .scrollbar-none::-webkit-scrollbar { display: none; }
 
+  /* قانون سراسری پنهان‌کردن اسکرول‌بار (بازطراحی جریان سفارش): اسکرول با
+     چرخ/لمس/کیبورد حفظ می‌شود و فقط نشانگر پنهان است. نبود نشانه اسکرول با
+     سایه محو در لبه لیست‌ها (.scroll-fade-b) و CTA چسبان جبران می‌شود. */
+  * { scrollbar-width: none; -ms-overflow-style: none; }
+  *::-webkit-scrollbar { display: none; }
+
+  /* سایه محو پایین لیست اسکرولی — نشانه «ادامه دارد» بدون اسکرول‌بار. */
+  .scroll-fade-b {
+    -webkit-mask-image: linear-gradient(to bottom, black 88%, transparent 100%);
+    mask-image: linear-gradient(to bottom, black 88%, transparent 100%);
+  }
+
   /* Better focus ring for accessibility */
   :focus-visible { outline: 2px solid hsl(var(--primary)); outline-offset: 2px; border-radius: 4px; }
 

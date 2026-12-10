@@ -6,6 +6,8 @@ import NotificationBell from "../NotificationBell";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Menu, Plus, ShoppingCart, UserCircle } from "lucide-react";
 import { useNetworkStatus } from "@/hooks/use-network-status";
+import { useOrderDraft } from "@/pages/new-order/OrderDraftContext";
+import { cartHref } from "@/pages/new-order/OrderStepper";
 
 function useIsMobile() {
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 1024);
@@ -22,6 +24,9 @@ const PAGE_TITLES: Record<string, string> = {
   "/reports": "گزارش‌ها و تحلیل‌ها",
   "/":            "داشبورد",
   "/new-order":   "ثبت سفارش",
+  "/new-order/cart": "سبد خرید",
+  "/new-order/customer": "انتخاب مشتری",
+  "/new-order/review": "تایید سفارش",
   "/orders":      "لیست سفارشات",
   "/products":    "کاتالوگ محصولات",
   "/customers":   "مشتریان",
@@ -42,8 +47,14 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const menuButton = useRef<HTMLButtonElement>(null);
   const [sidebarOpen, setSidebarOpen] = useState(!isMobile);
   const [location, navigate] = useLocation();
+  const { cart, visitId } = useOrderDraft();
+  const totalItemsCount = cart.reduce((s, c) => s + c.qty, 0);
 
   useEffect(() => { setSidebarOpen(!isMobile); }, [isMobile]);
+
+  // همبرگر موبایل با هر ناوبری (از جمله تغییر مرحله در جریان سفارش) بسته می‌شود؛
+  // سایدبار ثابت دسکتاپ بسته نمی‌شود.
+  useEffect(() => { if (isMobile) setSidebarOpen(false); }, [location, isMobile]);
 
   const closeOnNav = () => { if (isMobile) setSidebarOpen(false); };
   const pageTitle  = PAGE_TITLES[location] ?? "فروشیار پلاس";
@@ -89,12 +100,20 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
           {/* Quick actions: cart / new order / profile (icon-only) */}
           <button
-            onClick={() => navigate("/new-order")}
-            className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors shrink-0 min-w-12 min-h-12 flex items-center justify-center"
+            onClick={() => navigate(cartHref(visitId))}
+            className="relative p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors shrink-0 min-w-12 min-h-12 flex items-center justify-center"
             aria-label="سبد خرید"
             title="سبد خرید"
           >
             <ShoppingCart size={18} />
+            {totalItemsCount > 0 && (
+              <span
+                aria-hidden
+                className="absolute top-0.5 left-0.5 min-w-5 h-5 px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center shadow"
+              >
+                {totalItemsCount.toLocaleString("fa-IR")}
+              </span>
+            )}
           </button>
           <button
             onClick={() => navigate("/new-order")}
