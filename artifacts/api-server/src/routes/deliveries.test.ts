@@ -64,6 +64,7 @@ describe("deliveries routes", () => {
       .set("Authorization", `Bearer ${managerToken}`)
       .send({
         customerId,
+        paymentMethod: "CREDIT",
         items: [{ productId: product.id, productName: product.name, qty: 14, price: 10_000 }],
       });
     expect(orderRes.status).toBe(201);

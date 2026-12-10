@@ -54,6 +54,7 @@ describe("collections routes", () => {
       .set("Authorization", `Bearer ${managerToken}`)
       .send({
         customerId: customer.id,
+        paymentMethod: "CREDIT",
         items: [{ productId: prod.id, productName: prod.name, qty: 2, price: 50_000 }],
       });
     expect(orderRes.status).toBe(201);
@@ -96,6 +97,7 @@ describe("collections routes", () => {
       .set("Authorization", `Bearer ${managerToken}`)
       .send({
         customerId: customer.id,
+        paymentMethod: "CREDIT",
         items: [{ productId: prod.id, productName: prod.name, qty: 1, price: 80_000 }],
       });
     createdOrderIds.push(orderRes.body.id);
@@ -208,6 +210,7 @@ describe("collections routes", () => {
       .set("Authorization", `Bearer ${managerToken}`)
       .send({
         customerId: customer.id,
+        paymentMethod: "CREDIT",
         items: [{ productId: prod.id, productName: prod.name, qty: 10, price: 10_000 }],
       });
     expect(orderRes.status).toBe(201);
