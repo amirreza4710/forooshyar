@@ -223,7 +223,7 @@
 
 **آخرین آپدیت:** ۲۵ نوامبر ۲۰۲۶ — تکمیل کامل و تست‌شده بک‌اند و قراردادهای **موج ۱ (`Phase A2.5`)** و **موج ۲ (`Phase A3`)** پخش مویرگی (`collections`, `deliveries`, `commissions`, `alerts` + سخت‌سازی سفارش/انبار/ویزیت/دفترکل) با **۲۵۰ تست سبز در کل مونو‌ریپو** (`۱۸۰` api-server + `۳۵` nadraan + `۳۵` libs) و تحویل هوک‌های React Query v5 به Codex
 
-**به‌روزرسانی ۱۰ دسامبر ۲۰۲۶ (PR-B، مستندات):** جدول §6 با واقعیت همسو شد (A1 فریز، A2 فعال، A3/A4 تکمیل، A5 و Design Partner آمادهٔ پایلوت) و وضعیت بخش PR-1 در بالای فایل از «بدون مرج؛ در انتظار تایید» به «مرج‌شده در main (a06442a، ‏PR #101)» اصلاح شد. بدنهٔ تاریخی §1 تا §9 دست نخورده باقی مانده است.
+**به‌روزرسانی ۱۰ دسامبر ۲۰۲۶ (PR-B، مستندات):** جدول §6 با واقعیت همسو شد (A1 فریز، A2 فعال، A3 آمادهٔ بازبینی، A4 تکمیل، A5 و Design Partner آمادهٔ پایلوت) و وضعیت بخش PR-1 در بالای فایل از «بدون مرج؛ در انتظار تایید» به «مرج‌شده در main (a06442a، ‏PR #101)» اصلاح شد. بدنهٔ تاریخی §1 تا §9 دست نخورده باقی مانده است.
 
 ---
 
@@ -400,7 +400,7 @@ Exit Gate: Dashboard/Reports عملیاتی با RBAC.
 | 1.7 Engineering Foundation Ready | FROZEN | — |
 | A1 Operational Foundation | FROZEN | — |
 | A2 Sales Core | ACTIVE | تکمیل Exit Gate و ورود به پایلوت |
-| A3 Performance & Cash | DONE | — |
+| A3 Performance & Cash | READY FOR REVIEW | پذیرش مالی زمان اجرا و تایید بازبین در انتظار است |
 | A4 Decision Layer | DONE | — |
 | A5 Stabilization | READY FOR PILOT | پایلوت Design Partner |
 | Design Partner | READY FOR PILOT | اجرای پایلوت (یک سازمان، حداکثر ۶ کاربر میدانی) |
