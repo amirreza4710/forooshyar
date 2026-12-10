@@ -57,7 +57,10 @@ export function StepShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="mx-auto w-full max-w-5xl p-4 sm:p-6 pb-24 lg:pb-8">
+    <div className="mx-auto w-full max-w-5xl p-4 sm:p-6 pb-28 lg:pb-8">
+      {/* pb موبایل ۱۱۲px است تا در انتهای اسکرول، جای طبیعی CTA بالای ناوبری
+          پایین بماند: ارتفاع ناوبری ۶۴px + safe-area (تا ۳۴px در آیفون) =
+          حداکثر ۹۸px؛ ‏pb-24‏ قدیمی (۹۶px) دو پیکسل کم می‌آورد. */}
       <div className="mb-4">
         <h1 className="text-base sm:text-lg font-bold text-foreground">{title}</h1>
         {subtitle && <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>}
