@@ -1,5 +1,14 @@
 # وضعیت پروژه — فروشیار پلاس
 
+## دروازه CI و مسیر توسعه پایدار (PR-1) — 2026-12-10 (بدون مرج؛ در انتظار تایید مهندس جان)
+
+- **وضعیت مأموریت:** ✅ آماده بازبینی — ورک‌فلو `ai-pr-check.yml` به ۵ جاب جدا تقسیم شد (`Typecheck`، `Library Tests (no database)`، `API Server Tests`، `Frontend Tests & Build`، `Mandatory Docs Check`)؛ `permissions: contents: read`، `concurrency` با لغو ران قدیمی، و پین اکشن‌ها به SHA کامیت اضافه شد. بدون تغییر منطق محصول و بدون تغییر اسکیما.
+- **شواهد سبز:** `pnpm run test:libs` بدون `DATABASE_URL` خروج ۰ — **۳۵/۳۵** (‏`api-client-react` ‏۱۴، ‏`api-zod` ‏۲۱)؛ YAML ورک‌فلو معتبر؛ نصب frozen با pnpm ‏۱۱٫۲۱٫۰ (نسخه CI) خروج ۰؛ هر چهار فایل `docs-check` موجودند.
+- **یافته‌های T3 (فقط گزارش، رفع نشده):** ‏gitleaks ‏۸٫۲۷٫۰ روی درخت کاری ۴ مورد (همه `generic-api-key`، همه مقدار تستی: ‏`vitest.config.ts:13`، ‏`auth.test.ts:21`، ‏`tier1-feature-coverage.test.ts:183`، ‏`tests/test_failure_modes.py:43`) و روی تاریخچه ۹ مورد (۵ مورد اضافه: ‏`SESSION_SECRET` هاردکدشده در `docker-compose.yml:27` و `.replit:28` در کامیت‌های قدیمی)؛ ‏`pnpm audit --prod` اجرا نشد (ریجستری پروکسی، خطای ۴۰۳ روی endpoint ممیزی).
+- **اجرا نشده (صریحاً):** تست‌های `api-server` روی این VM اجرا نشد (PostgreSQL روی ۵۴۳۲ در دسترس نیست — `ECONNREFUSED`)؛ ران سبز CI روی این PR هنوز رخ نداده (پوش نشده). دروازه نهایی = CI.
+- **باقی‌مانده:** اعمال Branch Protection روی `main` در تنظیمات گیت‌هاب (با مهندس جان)؛ اصلاح `AGENTS.md` (مالک‌ها و Kiri) فقط به‌صورت پیشنهاد در توضیح PR آمده و اعمال نشده.
+- **یادداشت:** `postgres:15-alpine` عمداً نگه داشته شد (نسخه وریفای‌شده در CI)؛ `pnpm install` در CI از این پس `--frozen-lockfile` است.
+
 ## تکمیل E2E و یکسان‌سازی sync/batch — 2026-12-08 (با تایید مهندس جان)
 
 - **وضعیت مأموریت:** ✅ E2E **۱۰۴/۱۰۴** — Tier 1: ۴۵/۴۵، Tier 2: ۴۵/۴۵، Tier 3: ۹/۹، Tier 4: ۵/۵؛ تست‌های api-server **۲۷۹/۲۷۹** سبز؛ تایپ‌چک خروج ۰.
