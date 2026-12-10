@@ -22,10 +22,13 @@ describe("Users API Routes (Real PostgreSQL)", () => {
     adminUser = await createTestUser("مدیر عامل");
     createdUserIds.push(adminUser.id);
     adminToken = tokenFor(adminUser);
+    // قفل تایید دولوپر: مدیر عامل تستی در allowlist است تا تست‌های موفقیت‌آمیز POST همچنان 201 بگیرند.
+    process.env["DEV_ADMIN_USERNAMES"] = adminUser.username;
   });
 
   afterEach(async () => {
     vi.restoreAllMocks();
+    delete process.env["DEV_ADMIN_USERNAMES"];
 
     const usernamesToResolve = createdUsernames.splice(0);
     if (usernamesToResolve.length > 0) {
@@ -139,6 +142,52 @@ describe("Users API Routes (Real PostgreSQL)", () => {
       expect(res.status).toBe(403);
       const rows = await db.select().from(usersTable).where(eq(usersTable.username, username));
       expect(rows).toHaveLength(0);
+    });
+
+    it("returns 403 for مدیر فروش not in the developer allowlist and inserts 0 rows", async () => {
+      const manager = await createTestUser("مدیر فروش");
+      createdUserIds.push(manager.id);
+      const username = uniqueTestUsername();
+      createdUsernames.push(username);
+
+      const res = await request(app)
+        .post("/api/users")
+        .set("Authorization", `Bearer ${tokenFor(manager)}`)
+        .send({
+          username,
+          password: "StrongPassword123!",
+          name: "کاربر غیرمجاز",
+          role: "نماینده فروش",
+        });
+
+      expect(res.status).toBe(403);
+      const rows = await db.select().from(usersTable).where(eq(usersTable.username, username));
+      expect(rows).toHaveLength(0);
+    });
+
+    it("returns 201 for مدیر فروش in the developer allowlist (developer approval)", async () => {
+      const dev = await createTestUser("مدیر فروش");
+      createdUserIds.push(dev.id);
+      process.env["DEV_ADMIN_USERNAMES"] = dev.username;
+      const username = uniqueTestUsername();
+      createdUsernames.push(username);
+
+      const res = await request(app)
+        .post("/api/users")
+        .set("Authorization", `Bearer ${tokenFor(dev)}`)
+        .send({
+          username,
+          password: "StrongPassword123!",
+          name: "کاربر تاییدشده توسط دولوپر",
+          role: "نماینده فروش",
+        });
+
+      expect(res.status).toBe(201);
+      const rows = await db.select().from(usersTable).where(eq(usersTable.username, username));
+      expect(rows).toHaveLength(1);
+      if (rows[0]) createdUserIds.push(rows[0].id);
+      // allowlist به مقدار beforeEach برگردد تا تست بعدی آلوده نشود
+      process.env["DEV_ADMIN_USERNAMES"] = adminUser.username;
     });
 
     it("rejects weak passwords with 400 and inserts 0 rows", async () => {

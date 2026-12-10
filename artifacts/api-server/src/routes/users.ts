@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { db, usersTable, refreshTokensTable, userOrganizationsTable } from "@workspace/db";
 import { eq, and, isNull, inArray } from "drizzle-orm";
 import { requireAuth, requireRole, type JwtPayload } from "../lib/auth";
+import { requireDevAdmin } from "../lib/dev-admin";
 import { requireOrg, type OrgRequest } from "../lib/org-scope";
 import { addApprovedMembership, defaultMembershipRole, userInOrg } from "../lib/organizations";
 import { CreateUserBody, UpdateUserBody, UpdateUserParams, DeleteUserParams, PasswordSchema } from "@workspace/api-zod";
@@ -56,7 +57,7 @@ router.get("/users", requireAuth, requireOrg, async (req, res): Promise<void> =>
   res.json(users.map(serializeUser));
 });
 
-router.post("/users", requireAuth, requireOrg, requireRole(...ADMIN_ROLES), async (req, res): Promise<void> => {
+router.post("/users", requireAuth, requireOrg, requireRole(...ADMIN_ROLES), requireDevAdmin, async (req, res): Promise<void> => {
   const parsed = CreateUserBody.safeParse(req.body);
   if (parsed.success) {
     const pwParsed = PasswordSchema.safeParse(parsed.data.password);
