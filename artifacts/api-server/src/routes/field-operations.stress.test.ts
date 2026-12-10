@@ -184,6 +184,7 @@ describe("Field Operations Load & Stress Rehearsal (مانور عملیاتی م
         .set("Authorization", `Bearer ${rep1Token}`)
         .send({
           customerId: customer.id,
+          paymentMethod: "CREDIT",
           items: [
             {
               productId: product.id,
@@ -198,6 +199,7 @@ describe("Field Operations Load & Stress Rehearsal (مانور عملیاتی م
         .set("Authorization", `Bearer ${rep2Token}`)
         .send({
           customerId: customer.id,
+          paymentMethod: "CREDIT",
           items: [
             {
               productId: product.id,

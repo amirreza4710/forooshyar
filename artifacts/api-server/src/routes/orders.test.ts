@@ -229,6 +229,7 @@ describe("POST /api/orders", () => {
       .set("Authorization", `Bearer ${token}`)
       .send({
         customerId: customer.id,
+        paymentMethod: "CREDIT",
         items: [{ productId: product.id, productName: product.name, qty: 1, price: 3000 }],
       });
     expect(firstRes.status).toBe(201);
@@ -240,10 +241,33 @@ describe("POST /api/orders", () => {
       .set("Authorization", `Bearer ${token}`)
       .send({
         customerId: customer.id,
+        paymentMethod: "CREDIT",
         items: [{ productId: product.id, productName: product.name, qty: 1, price: 3000 }],
       });
     expect(secondRes.status).toBe(400);
     expect(secondRes.body.error).toContain("سقف اعتبار");
+  });
+
+  it("سفارش نقدی از سقف اعتبار عبور نمی‌کند و ریجکت نمی‌شود (CASH)", async () => {
+    await db
+      .update(customersTable)
+      .set({ creditLimit: 5000 })
+      .where(eq(customersTable.id, customer.id));
+
+    const product = await createTestProduct(10, 8000);
+    createdProductIds.push(product.id);
+
+    // سفارش نقدی ۸,۰۰۰ ریالی با وجود سقف ۵,۰۰۰ باید مجاز باشد چون همان لحظه پرداخت می‌شود
+    const cashRes = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        customerId: customer.id,
+        paymentMethod: "CASH",
+        items: [{ productId: product.id, productName: product.name, qty: 1, price: 8000 }],
+      });
+    expect(cashRes.status).toBe(201);
+    createdOrderIds.push(cashRes.body.id);
   });
 
   it("سفارش متصل به ویزیت ثبت میشه و ویزیت رو به ORDERED آپدیت میکنه (ORD-F01)", async () => {
@@ -454,6 +478,7 @@ describe("POST /api/orders", () => {
       .set("Authorization", `Bearer ${token}`)
       .send({
         customerId: customer.id,
+        paymentMethod: "CREDIT",
         items: [{ productId: prod.id, productName: prod.name, qty: 7, price: 1_000 }],
       });
     expect(prevOrder.status).toBe(201);
@@ -470,6 +495,7 @@ describe("POST /api/orders", () => {
       .set("Authorization", `Bearer ${token}`)
       .send({
         customerId: customer.id,
+        paymentMethod: "CREDIT",
         items: [{ productId: prod.id, productName: prod.name, qty: 4, price: 1_000 }],
       });
     expect(overLimitRes.status).toBe(400);
@@ -493,6 +519,7 @@ describe("POST /api/orders", () => {
       .set("Authorization", `Bearer ${token}`)
       .send({
         customerId: customer.id,
+        paymentMethod: "CREDIT",
         items: [{ productId: prod.id, productName: prod.name, qty: 4, price: 1_000 }],
       });
     expect(allowedRes.status).toBe(201);
@@ -514,6 +541,7 @@ describe("POST /api/orders", () => {
         .set("Authorization", `Bearer ${token}`)
         .send({
           customerId: customer.id,
+          paymentMethod: "CREDIT",
           items: [{ productId: prod.id, productName: prod.name, qty: 1, price: 3_000 }],
         }),
       request(app)
@@ -521,6 +549,7 @@ describe("POST /api/orders", () => {
         .set("Authorization", `Bearer ${token}`)
         .send({
           customerId: customer.id,
+          paymentMethod: "CREDIT",
           items: [{ productId: prod.id, productName: prod.name, qty: 1, price: 3_000 }],
         }),
     ]);

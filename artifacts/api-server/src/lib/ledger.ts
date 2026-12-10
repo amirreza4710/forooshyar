@@ -174,11 +174,21 @@ export async function lockCustomerRow(tx: any, customerId: number, orgId?: numbe
 /**
  * قفل سطری مشتری و اعتبارسنجی چک برگشتی و سقف اعتبار بر اساس دفتر معین (Ledger-Accurate Credit Check)
  */
+export const DEFERRED_PAYMENT_METHODS = ["CREDIT", "CHEQUE"] as const;
+
+/** آیا روش پرداخت نسیه/اعتباری است (نیازمند اعتبارسنجی سقف اعتبار)؟ */
+export function isDeferredPaymentMethod(method?: string | null): boolean {
+  return (DEFERRED_PAYMENT_METHODS as readonly string[]).includes(
+    (method ?? "CASH").trim().toUpperCase(),
+  );
+}
+
 export async function assertCustomerEligibleForOrder(
   tx: any,
   customerId: number,
   additionalOrderTotal: number,
   orgId?: number,
+  paymentMethod?: string | null,
 ): Promise<{ id: number; name: string; creditLimit: number; balance: number }> {
   const lockedCustomers = await tx.execute(
     orgId !== undefined
@@ -220,8 +230,10 @@ export async function assertCustomerEligibleForOrder(
     );
   }
 
-  // اعتبارسنجی قطعی سقف اعتبار مشتری با تطبیق کامل با دفتر معین
-  if (creditLimit > 0) {
+  // اعتبارسنجی قطعی سقف اعتبار مشتری با تطبیق کامل با دفتر معین.
+  // فقط فروش نسیه/اعتباری (CREDIT/CHEQUE) سقف اعتبار را مصرف می‌کند؛
+  // فروش نقدی/کارت (CASH/CARD) چون همان لحظه پرداخت می‌شود نیازی به این بررسی ندارد.
+  if (isDeferredPaymentMethod(paymentMethod) && creditLimit > 0) {
     const [ordersAgg] = await tx
       .select({
         totalOrders: sql<number>`coalesce(sum(${ordersTable.total}), 0)`,

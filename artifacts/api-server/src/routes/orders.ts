@@ -329,7 +329,13 @@ router.post("/orders", requireAuth, requireOrg, async (req, res): Promise<void> 
     await adjustOrderStock(tx, normalizedItems, "deduct", orgId);
 
     // قفل سطری مشتری و اعتبارسنجی چک برگشتی و سقف اعتبار بر اساس دفتر معین
-    const customerRow = await assertCustomerEligibleForOrder(tx, customerId, total, orgId);
+    const customerRow = await assertCustomerEligibleForOrder(
+      tx,
+      customerId,
+      total,
+      orgId,
+      paymentMethod,
+    );
     const customerName = customerRow.name;
 
     const [inserted] = await tx
@@ -594,7 +600,13 @@ router.patch("/orders/:id", requireAuth, requireOrg, async (req, res): Promise<v
       body.data.status !== "لغو شده" &&
       existing.status === "لغو شده"
     ) {
-      await assertCustomerEligibleForOrder(tx, existing.customerId, existing.total, orgId);
+      await assertCustomerEligibleForOrder(
+        tx,
+        existing.customerId,
+        existing.total,
+        orgId,
+        existing.paymentMethod,
+      );
       await adjustOrderStock(tx, existingItems, "deduct", orgId);
     }
 

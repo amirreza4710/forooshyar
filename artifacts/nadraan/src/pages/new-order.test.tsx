@@ -93,10 +93,17 @@ afterEach(() => {
 
 it("هشدار اعتبار با مبلغ خالص سفارش و مانده مشتری به‌روز می‌شود", async () => {
   m.customers = [{ id: 3, name: "مشتری اول", creditLimit: 200, balance: 160 }];
-  seedDraft({ cart: [ITEM], customerId: 3 });
+  seedDraft({ cart: [ITEM], customerId: 3, paymentMethod: "CREDIT" });
   renderStep(<ReviewStep />);
   expect(screen.getByText(/مبلغ سفارش از اعتبار باقی‌مانده/)).toBeTruthy();
   fireEvent.change(screen.getByLabelText("تخفیف سفارش"), { target: { value: "10" } });
+  expect(screen.queryByText(/مبلغ سفارش از اعتبار باقی‌مانده/)).toBeNull();
+});
+
+it("برای سفارش نقدی هشدار سقف اعتبار نمایش داده نمی‌شود", async () => {
+  m.customers = [{ id: 3, name: "مشتری اول", creditLimit: 200, balance: 160 }];
+  seedDraft({ cart: [ITEM], customerId: 3, paymentMethod: "CASH" });
+  renderStep(<ReviewStep />);
   expect(screen.queryByText(/مبلغ سفارش از اعتبار باقی‌مانده/)).toBeNull();
 });
 
