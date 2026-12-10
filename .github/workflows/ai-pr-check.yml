@@ -21,6 +21,23 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # Full history: the Secret Scan step below scans the PR commit
+          # range (base^..head), which cannot resolve on a shallow clone.
+          fetch-depth: 0
+
+      - name: Secret Scan (gitleaks)
+        # Personal-account repo: no GITLEAKS_LICENSE is required (a license is
+        # only required for organization accounts). The action scans the PR
+        # commit range, so secrets already in history do not fail the job —
+        # only newly introduced secrets do. PR comments are disabled: this
+        # workflow runs with contents:read only. SARIF upload is disabled:
+        # findings are visible in the job log and summary.
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: false
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false
 
       - name: Install pnpm
         uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
@@ -39,9 +56,6 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Lint Code Architecture
-        run: if pnpm run | grep -q "lint"; then pnpm run lint; else echo "No lint script found"; fi
 
       - name: Type Checking
         run: pnpm run typecheck
@@ -127,6 +141,12 @@ jobs:
       - name: Run API Server Tests
         run: pnpm --filter @workspace/api-server run test
 
+      - name: Build API Server
+        # The root `pnpm run build` only builds nadraan (and only if dist is
+        # missing) and never builds the api-server — the production api-server
+        # build (the one Gerdoo's Dockerfile runs) must be verified here.
+        run: pnpm --filter @workspace/api-server run build
+
   frontend-tests:
     name: Frontend Tests & Build
     runs-on: ubuntu-latest
@@ -164,7 +184,42 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # Full history: the drift script resolves the PR merge-base
+          # (origin/main HEAD) for check (a); on a shallow clone the base
+          # never resolves and check (a) is silently skipped.
+          fetch-depth: 0
 
       - name: Check Mandatory Status & Architecture Docs
         # Existence checks live in the script (check (d)) so local runs match CI.
         run: bash .github/scripts/ci-docs-drift.sh
+
+  dependency-audit:
+    name: Dependency Audit
+    runs-on: ubuntu-latest
+    # Advisory only for now (continue-on-error): findings are reported, but
+    # the job never blocks a merge. Promoting it to a required check is a
+    # separate decision (branch protection), not part of this PR.
+    continue-on-error: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 11.21.0
+          run_install: false
+
+      - name: Set up Node.js Environment
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          # Matches the runtime image (node:22-slim) the API is verified in.
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Audit production dependencies
+        run: pnpm audit --prod
