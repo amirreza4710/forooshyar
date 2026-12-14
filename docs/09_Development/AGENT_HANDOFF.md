@@ -1,9 +1,33 @@
 # 🤝 AGENT HANDOFF & DUAL-AGENT HARDENED PROTOCOL
-**Forooshyar Plus — Antigravity (Backend & Core) + VSCode Codex (Frontend) Collaboration**
+**Forooshyar Plus — historical Antigravity (Backend & Core) + VSCode Codex (Frontend) log; current handoff: Muse**
 
-> **وضعیت جاری — ۲۰۲۶-۱۲-۱۰ (PR-B):** این سند یک لاگ تاریخی (نوامبر ۲۰۲۶) است؛ ورودی‌های پایین بازنویسی نشده‌اند. Antigravity از چرخهٔ توسعه خارج شده و Muse جایگزین آن است؛ Kiri هم از مسیر بحرانی خارج است (اجرای کانتینر روی این VM ممکن نیست) و استقرار زندهٔ پایلوت روی **Gerdoo** است: https://forooshyar.gerdoo.app. مالکیت مسیرها و قوانین AGENTS.md هنوز به‌روز نشده‌اند و در PR جداگانه پیگیری می‌شوند.
+> **وضعیت canonical — ۲۰۲۶-۱۲-۱۴:** نسخهٔ رسمی فعلی `v0.1.0` است و `main` روی commit مرجع `d445b4d04e7477855bcb99c668016aaaa4f07209` قرار دارد. Release/Tag `v0.1.0` ساخته شده و Checkهای پس از انتشار، Documentation checks، Build و Deploy موفق گزارش شده‌اند.
 
-این سند مرجع هماهنگی زنده، مدیریت وضعیت تسک‌ها، قفل مسیرها و بازبینی متقابل کدهای فاز **A2 (Sales & Field Core)** بین بازوی اجرایی Antigravity و افزونه VSCode Codex است.
+این سند اکنون ترکیبی از **لاگ تاریخی همکاری A2/A3/A4/A5** و قواعد handoff برای ادامهٔ کار است. بخش‌های پایین‌تر در زمان خود معتبر بوده‌اند اما وضعیت جاری را به‌تنهایی تعیین نمی‌کنند؛ برای وضعیت امروز، این سربرگ و `PROJECT_STATUS.md`/`PROJECT_STATE.md` مرجع هستند.
+
+### وضعیت فعلی مالکیت و محیط
+
+- **عامل اجرایی فعلی:** Muse؛ نام‌های Antigravity و VSCode Codex در جدول‌ها و رکوردهای پایین‌تر تاریخی هستند، مگر اینکه در یک تسک جدید صریحاً دوباره تعیین شوند.
+- **معماری مصوب:** Modular Monolith فعلی حفظ می‌شود؛ هر تغییر architecture-impacting، multi-tenancy، platform shell یا «بازاردان» نیازمند ADR، Scope Review، Architecture Impact و Acceptance Criteria است.
+- **استقرار پایلوت:** هدف عملیاتی Gerdoo است: https://forooshyar.gerdoo.app. اجرای کانتینر در Kiri روی VM مسدود و تانل عمومی Kiri نیازمند ورود است؛ این موانع محیطی با وضعیت محصول یکی تلقی نمی‌شوند.
+- **مرجع انتشار:** `CHANGELOG.md`، `PROJECT_STATUS.md`، `PROJECT_STATE.md`، Roadmap و Release Notes باید با `main`/Tag تطبیق داده شوند؛ رکورد تاریخی «بدون مرج» بدون بررسی GitHub قابل بازماندهٔ قطعی تلقی نیست.
+
+### Handoff رسمی نسخهٔ `v0.2.0`
+
+هدف نسخهٔ بعد، آماده‌سازی پایلوت عملیاتی و قابل‌بازگشت است. ترتیب کار: `V02-P0-01` همگام‌سازی اسناد و backlog، سپس `V02-P0-02` صحت مالی/tenant isolation، `V02-P0-03` E2E تازه و `V02-P0-04` Backup/Restore/Rollback؛ بعد از Gateهای P0، موارد P1 و P2 پیگیری می‌شوند.
+
+| شناسه | اولویت | خروجی لازم | وضعیت |
+|---|---|---|---|
+| `V02-P0-01` | P0 | تطبیق اسناد با Release `v0.1.0` و تعیین مالک/وابستگی/معیار پذیرش backlog | 🟡 `IN_PROGRESS` |
+| `V02-P0-02` | P0 | کنترل سروری و تست منفی اعتبار، وصولی، تحویل، مرجوعی و tenant isolation | `NOT_STARTED` |
+| `V02-P0-03` | P0 | اجرای E2E روی DB تازه با artifact قابل ردیابی | `NOT_STARTED` |
+| `V02-P0-04` | P0 | شواهد Backup، Restore، `verify-integrity`، Rollback و Smoke Test | `NOT_STARTED` |
+| `V02-P1-01..03` | P1 | Offline Sync، Import/KPI پایلوت و Observability | `NOT_STARTED` |
+| `V02-P2-01..02` | P2 | سخت‌سازی CI/Release و کیفیت RTL/دسترس‌پذیری | `NOT_STARTED` |
+
+**قانون ثبت شواهد:** هیچ تسک با وضعیت `APPROVED` یا «آمادهٔ Release» صرفاً بر اساس لاگ تاریخی اعلام نمی‌شود. هر تغییر باید commit/PR، تست تازه، معیار پذیرش و در صورت نیاز شواهد Deploy داشته باشد. قابلیت‌های Billing Engine، Marketplace، Partner Portal، Microservices، Message Broker و Agent خودمختار خارج از محدودهٔ `v0.2.0` هستند.
+
+این سند برای حفظ تاریخچهٔ همکاری قبلی عمداً بازنویسی کامل نشده است. جدول وظایف و بخش‌های پایین‌تر، **Historical Task Log** محسوب می‌شوند و برای تصمیم‌گیری جاری باید با بخش Handoff رسمی بالا و اسناد وضعیت پروژه تطبیق داده شوند.
 
 ---
 
