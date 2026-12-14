@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.1.0] - 2026-12-14
+
+This is the first formal Semantic Versioning baseline for the Forooshyar Plus
+project. The historical `Unreleased` entries below remain part of the project
+record and are not rewritten by this release marker.
+
+### Added
+
+- Repository-local `forooshyar-plus` AI Skill with domain, workflow, and API references.
+- Deterministic CI validation for the Skill package.
+- Formal Semantic Versioning and release policy in `docs/00_Project/VERSIONING.md`.
+
+### Changed
+
+- Root workspace version is now `0.1.0`.
+- Skill compatibility baseline is `forooshyar-plus-skill 0.1.0` for the `0.1.x` product line.
+
 
 ## Unreleased — 2026-12-10 — سفارش‌های نقدی/کارتی از محاسبهٔ مانده بدهی و هشدار اعتبار کنار گذاشته شدند
 
