@@ -194,6 +194,18 @@ jobs:
         # Existence checks live in the script (check (d)) so local runs match CI.
         run: bash .github/scripts/ci-docs-drift.sh
 
+  skill-validation:
+    name: Forooshyar Plus Skill Validation
+    runs-on: ubuntu-latest
+    # The repository Skill is documentation and metadata, so keep this gate
+    # deterministic and independent from the application/database test jobs.
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Validate Forooshyar Plus Skill package
+        run: python3 .github/scripts/validate-forooshyar-skill.py
+
   dependency-audit:
     name: Dependency Audit
     runs-on: ubuntu-latest
