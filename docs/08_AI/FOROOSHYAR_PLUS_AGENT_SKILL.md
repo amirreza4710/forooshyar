@@ -21,6 +21,15 @@
 
 `SKILL.md` راهنمای اصلی است. `agent-guide.md` workflow کامل Agent را توضیح می‌دهد. `domain-reference.md` خلاصهٔ نقش‌ها، مسیرها و قواعد دامنه است. `api-reference.md` از `lib/api-spec/openapi.yaml` تولید شده و مرجع endpointها و schemaهای API است.
 
+## نسخه و سازگاری
+
+- نسخهٔ فعلی محصول: `0.1.0`
+- نسخهٔ فعلی Skill: `forooshyar-plus-skill 0.1.0`
+- خط سازگار محصول: `0.1.x`
+- سیاست رسمی Semantic Versioning و فرآیند Release: `docs/00_Project/VERSIONING.md`
+
+تغییرات سازگار در workflow یا مرجع Skill می‌توانند نسخهٔ Skill را در سطح `MINOR` یا `PATCH` افزایش دهند. تغییر ناسازگار در قرارداد API یا دستورهای عملیاتی Skill نیازمند افزایش `MAJOR` است. تغییر typo یا مستندات داخلی، بدون اثر قراردادی، به‌تنهایی Release جدید محصول ایجاد نمی‌کند.
+
 ## زمان استفاده
 
 Agent باید پیش از این کارها Skill را بخواند:

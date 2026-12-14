@@ -6,6 +6,7 @@ Project-level governance, vision, roadmap, scope boundaries, release strategy, a
 
 - Master-Specification-v2.0.md — repository scope, source hierarchy, ownership, dependencies, and traceability hub
 - Roadmap.md — validation-first delivery sequence and stage gates
+- VERSIONING.md — Semantic Versioning, changelog, Tag, and GitHub Release policy
 
 ## Planned Files
 
