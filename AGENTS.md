@@ -24,6 +24,18 @@
 - پیش از هر تغییر، به‌ترتیب بخوانید: `PROJECT_STATE.md`، این فایل، `docs/09_Development/AGENT_HANDOFF.md`، `README.md` و `docs/00_Project/Roadmap.md`.
 - فاز فعال فعلی: **Phase A2 — Sales & Field Core** (شامل ۸ فیچر در ۳ اپیک: Visits, Orders, Targets).
 
+### اسکیل پروژه‌ای Agent
+
+برای هر کار مرتبط با منطق فروشیار پلاس، مشتری، محصول، ویزیت، سفارش، موجودی، وصولی، تحویل، هدف، پورسانت، گزارش، هشدار، چندمستأجری، RBAC، Audit یا قرارداد API، ابتدا این Skill پروژه‌ای را بخوانید:
+
+```text
+.agents/skills/forooshyar-plus/SKILL.md
+```
+
+در صورت نیاز به جزئیات بیشتر، فایل‌های داخل `.agents/skills/forooshyar-plus/references/` را بارگذاری کنید. `agent-guide.md` workflow کامل، `domain-reference.md` خلاصهٔ دامنه و نقش‌ها، و `api-reference.md` مرجع endpointها و schemaهای API است.
+
+این Skill راهنمای Agent است و جایگزین احراز هویت، مجوز سمت سرور، validation (اعتبارسنجی)، تراکنش، audit یا تأیید انسانی نیست. قرارداد OpenAPI، کد سرور و اسناد canonical پروژه مرجع نهایی رفتار هستند.
+
 ---
 
 ## ۳. ساختار مونو‌ریپو و قفل مالکیت مسیرها (Strict Path Ownership)
