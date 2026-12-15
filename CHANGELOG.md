@@ -1,5 +1,6 @@
 ## Unreleased — 2026-12-15 — رفع باگ‌های لندینگ و یکپارچگی VAT
 
+- بهینه‌سازی کارایی فرانت‌اند (`artifacts/nadraan`): تبدیل صفحات احرازشدهٔ مسیرها به بارگذاری تنبل (`React.lazy` و `Suspense`) با استفاده از children render prop (رندر پایدار بدون unmount/remount در wouter)، و کش‌کردن نمونهٔ واحد `Intl.NumberFormat("fa-IR")` در `money.ts` برای حذف ساخت تکراری فرمت‌کننده در جداول بزرگ.
 - متغیر سطح `--muted` در `landing/styles.css` دیگر با رنگ متن هم‌نام نیست؛ رنگ متن به `--text-muted`/`--text-muted-2` منتقل شد و پرشدگی SVGهای در/جاده/هاب با `hsl(var(--muted))` معتبر باقی می‌ماند.
 - پنهان‌سازی `.reveal` فقط با `html.js` فعال می‌شود؛ در نبود JavaScript محتوای لندینگ قابل مشاهده می‌ماند و اسکریپت head پیش از stylesheet کلاس را ثبت می‌کند.
 - ممیزی `orders.ts` تأیید کرد `total` شامل VAT در اعتبارسنجی، snapshot سفارش، audit، notification و بازفعال‌سازی سفارش استفاده می‌شود؛ با نرخ صفر رفتار قبلی حفظ شده و تغییر backend لازم نبود.
