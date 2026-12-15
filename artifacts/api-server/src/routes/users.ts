@@ -1,7 +1,7 @@
 import { Router, type Request } from "express";
 import bcrypt from "bcryptjs";
 import { db, usersTable, refreshTokensTable, userOrganizationsTable } from "@workspace/db";
-import { eq, and, isNull, inArray } from "drizzle-orm";
+import { eq, and, isNull, isNotNull, inArray } from "drizzle-orm";
 import { requireAuth, requireRole, type JwtPayload } from "../lib/auth";
 import { requireDevAdmin } from "../lib/dev-admin";
 import { requireOrg, type OrgRequest } from "../lib/org-scope";
@@ -276,7 +276,8 @@ router.delete("/users/:id", requireAuth, requireOrg, requireRole(...ADMIN_ROLES)
     return;
   }
 
-  // soft-delete: کاربر سفارش‌دار با حذف قطعی به‌خاطر کلید خارجی از orders کرش می‌کنه
+  // فقط عضویت سازمان فعال حذف می‌شود؛ حساب سراسری کاربر فقط وقتی غیرفعال
+  // می‌شود که دیگر هیچ عضویت تاییدشده‌ای در سازمان دیگری نداشته باشد.
   const user = await db.transaction(async (tx) => {
     const [existingTarget] = await tx
       .select()
@@ -294,10 +295,31 @@ router.delete("/users/:id", requireAuth, requireOrg, requireRole(...ADMIN_ROLES)
       );
     }
 
-    const [deleted] = await tx.update(usersTable).set({ deletedAt: new Date() })
-      .where(and(eq(usersTable.id, params.data.id), isNull(usersTable.deletedAt)))
-      .returning();
-    if (!deleted) return null;
+    const [membership] = await tx
+      .delete(userOrganizationsTable)
+      .where(
+        and(
+          eq(userOrganizationsTable.userId, params.data.id),
+          eq(userOrganizationsTable.organizationId, orgId),
+        ),
+      )
+      .returning({ id: userOrganizationsTable.id });
+    if (!membership) return null;
+
+    const remainingMemberships = await tx
+      .select({ id: userOrganizationsTable.id })
+      .from(userOrganizationsTable)
+      .where(
+        and(
+          eq(userOrganizationsTable.userId, params.data.id),
+          isNotNull(userOrganizationsTable.approvedAt),
+        ),
+      );
+    const [deleted] = remainingMemberships.length === 0
+      ? await tx.update(usersTable).set({ deletedAt: new Date() })
+          .where(and(eq(usersTable.id, params.data.id), isNull(usersTable.deletedAt)))
+          .returning()
+      : [existingTarget];
 
     await logAudit(tx, {
       userId: admin.id,
@@ -306,7 +328,7 @@ router.delete("/users/:id", requireAuth, requireOrg, requireRole(...ADMIN_ROLES)
       action: "USER_DELETE",
       entity: "user",
       entityId: String(deleted.id),
-      details: { username: deleted.username },
+      details: { username: deleted.username, organizationId: orgId, membershipId: membership.id },
       ipAddress: req.ip,
     });
     return deleted;

@@ -185,7 +185,8 @@ export async function addApprovedMembership(
   const [user] = (await executor
     .select({ id: usersTable.id })
     .from(usersTable)
-    .where(and(eq(usersTable.id, opts.userId), isNull(usersTable.deletedAt)))) ?? [];
+    .where(and(eq(usersTable.id, opts.userId), isNull(usersTable.deletedAt)))
+    .for("update")) ?? [];
   if (!user) {
     throw Object.assign(new Error("کاربر مورد نظر یافت نشد"), { status: 404 });
   }
@@ -211,6 +212,8 @@ export async function addApprovedMembership(
       status: 409,
     });
   }
+  // قفل ردیف کاربر باید داخل تراکنش caller باشد تا دو درخواست هم‌زمان
+  // نتوانند هر دو از سقف عضویت عبور کنند.
   const count = await countApprovedMemberships(executor, opts.userId);
   if (count >= MAX_ORGS_PER_USER) {
     throw planLimitError();
@@ -255,6 +258,14 @@ export async function createOrganizationWithOwner(
   }
   if (opts.invoicePrefix) assertValidInvoicePrefix(opts.invoicePrefix.trim());
   const vatRate = assertValidVatRate(opts.vatRate ?? null);
+  const [owner] = (await executor
+    .select({ id: usersTable.id })
+    .from(usersTable)
+    .where(and(eq(usersTable.id, opts.ownerUserId), isNull(usersTable.deletedAt)))
+    .for("update")) ?? [];
+  if (!owner) {
+    throw Object.assign(new Error("کاربر مالک مورد نظر یافت نشد"), { status: 404 });
+  }
   const count = await countApprovedMemberships(executor, opts.ownerUserId);
   if (count >= MAX_ORGS_PER_USER) {
     throw planLimitError();

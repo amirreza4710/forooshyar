@@ -16,8 +16,8 @@
 // `relation "users" does not exist`, which is worse than a visible crash
 // loop (the platform restarts the container and the ERROR is in the logs).
 // The same applies to a failed seed: it is logged as an ERROR and the
-// process exits instead of claiming success. Seed runs only when
-// SEED_ON_STARTUP is not "false".
+// process exits instead of claiming success. Seed is opt-in and runs only
+// when SEED_ON_STARTUP is exactly "true".
 //
 // Paths default to the layout the api Dockerfile builds
 // (/app/artifacts/api-server/migrate/...) but can be overridden for local
@@ -77,8 +77,8 @@ async function migrate() {
 }
 
 async function seed() {
-  if (process.env.SEED_ON_STARTUP === "false") {
-    log("Seed skipped (SEED_ON_STARTUP=false).");
+  if (process.env.SEED_ON_STARTUP !== "true") {
+    log("Seed skipped (SEED_ON_STARTUP is not true).");
     return true;
   }
   const seedScript =

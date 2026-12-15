@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — 2026-12-15 — سخت‌سازی tenant isolation و Seed استقرار
+
+- حذف کاربر اکنون فقط عضویت سازمان فعال را حذف می‌کند و حساب سراسری کاربرِ عضو سازمان دیگر را غیرفعال نمی‌کند؛ سقف عضویت با قفل ردیف کاربر داخل تراکنش بررسی می‌شود.
+- رویدادهای سفارش و تاریخچه/استریم notification بر اساس `orgId` سازمان فعال فیلتر می‌شوند.
+- Seed در `docker-entrypoint.mjs` opt-in شد و فقط با `SEED_ON_STARTUP=true` اجرا می‌شود.
+
 ## [0.1.0] - 2026-12-14
 
 This is the first formal Semantic Versioning baseline for the Forooshyar Plus

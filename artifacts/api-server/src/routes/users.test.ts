@@ -3,7 +3,7 @@ import request from "supertest";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import app from "../app";
-import { db, usersTable, refreshTokensTable, auditLogsTable, userOrganizationsTable } from "@workspace/db";
+import { db, usersTable, refreshTokensTable, auditLogsTable, userOrganizationsTable, organizationsTable } from "@workspace/db";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import * as auditModule from "../lib/audit";
 import { createTestUser, tokenFor, cleanup } from "../test/fixtures";
@@ -715,7 +715,7 @@ describe("Users API Routes (Real PostgreSQL)", () => {
       expect(row!.deletedAt).toBeNull();
     });
 
-    it("allows مدیر فروش to soft-delete another مدیر فروش (204)", async () => {
+    it("allows مدیر فروش to remove another مدیر فروش from the active organization (204)", async () => {
       const manager = await createTestUser("مدیر فروش");
       const peer = await createTestUser("مدیر فروش");
       createdUserIds.push(manager.id, peer.id);
@@ -728,6 +728,38 @@ describe("Users API Routes (Real PostgreSQL)", () => {
 
       const [row] = await db.select().from(usersTable).where(eq(usersTable.id, peer.id));
       expect(row!.deletedAt).not.toBeNull();
+    });
+
+    it("removes only the active-org membership and preserves a user active in another org", async () => {
+      const [otherOrg] = await db
+        .insert(organizationsTable)
+        .values({ name: uniqueTestUsername("org_other") })
+        .returning();
+      const target = await createTestUser("نماینده فروش");
+      createdUserIds.push(target.id);
+      await db.insert(userOrganizationsTable).values({
+        userId: target.id,
+        organizationId: otherOrg!.id,
+        role: "rep",
+        approvedBy: adminUser.id,
+        approvedAt: new Date(),
+      });
+
+      const res = await request(app)
+        .delete(`/api/users/${target.id}`)
+        .set("Authorization", `Bearer ${adminToken}`);
+
+      expect(res.status).toBe(204);
+      const [row] = await db.select().from(usersTable).where(eq(usersTable.id, target.id));
+      expect(row!.deletedAt).toBeNull();
+      const memberships = await db
+        .select()
+        .from(userOrganizationsTable)
+        .where(eq(userOrganizationsTable.userId, target.id));
+      expect(memberships).toHaveLength(1);
+      expect(memberships[0]!.organizationId).toBe(otherOrg!.id);
+      await db.delete(userOrganizationsTable).where(eq(userOrganizationsTable.userId, target.id));
+      await db.delete(organizationsTable).where(eq(organizationsTable.id, otherOrg!.id));
     });
 
     it("returns 403 when مدیر فروش tries to delete مدیر عامل", async () => {
@@ -745,7 +777,7 @@ describe("Users API Routes (Real PostgreSQL)", () => {
       expect(row!.deletedAt).toBeNull();
     });
 
-    it("soft-deletes user (204), sets deletedAt, logs USER_DELETE, and repeat DELETE/PATCH return 404", async () => {
+    it("deactivates the account after its last membership is removed and logs USER_DELETE", async () => {
       const target = await createTestUser("نماینده فروش");
       createdUserIds.push(target.id);
 
@@ -765,16 +797,11 @@ describe("Users API Routes (Real PostgreSQL)", () => {
       expect(audit!.action).toBe("USER_DELETE");
       expect(audit!.userId).toBe(adminUser.id);
 
-      const repeatDel = await request(app)
-        .delete(`/api/users/${target.id}`)
-        .set("Authorization", `Bearer ${adminToken}`);
-      expect(repeatDel.status).toBe(404);
-
-      const repeatPatch = await request(app)
-        .patch(`/api/users/${target.id}`)
-        .set("Authorization", `Bearer ${adminToken}`)
-        .send({ name: "بعد از حذف" });
-      expect(repeatPatch.status).toBe(404);
+      const [membership] = await db
+        .select()
+        .from(userOrganizationsTable)
+        .where(eq(userOrganizationsTable.userId, target.id));
+      expect(membership).toBeUndefined();
     });
   });
 
