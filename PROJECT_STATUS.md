@@ -1,3 +1,10 @@
+## رفع تداخل `--muted`، دسترس‌پذیری `.reveal` و ممیزی VAT — ۲۰۲۶-۱۲-۱۵
+
+- **محدوده:** اصلاح استایل لندینگ در `landing/styles.css` و `landing/index.html`؛ بررسی یکپارچگی جمع سفارش در `artifacts/api-server/src/routes/orders.ts` بدون تغییر backend.
+- **رفع‌ها:** `--muted` فقط سه‌تایی HSL سطح باقی ماند؛ رنگ متن به `--text-muted`/`--text-muted-2` منتقل شد؛ `.reveal` فقط زیر `html.js` پنهان می‌شود و بدون JavaScript محتوا نمایش داده می‌شود.
+- **ممیزی مالی:** در `POST /orders`، مقدار `total` از `calcOrderTotalsWithVat` پس از تخفیف به کنترل اعتبار، ستون سفارش، audit و notification می‌رسد؛ در `PATCH` برای بازفعال‌سازی از `existing.total` snapshot‌شده استفاده می‌شود. نرخ VAT صفر `vatAmount=0` و رفتار پیشین `subtotal-discount` را حفظ می‌کند؛ شکاف کدی مشاهده نشد.
+- **وضعیت:** اصلاحات محلی راستی‌آزمایی شدند؛ commit/push انجام نشده است. چک لندینگ ۹/۹، تست واحد VAT ‏۹/۹، `typecheck`، build وب و Documentation checks موفق‌اند؛ تست کامل API فقط به‌دلیل نبود PostgreSQL محلی (`ECONNREFUSED 127.0.0.1:5432`) مسدود است.
+
 # وضعیت پروژه — فروشیار پلاس
 
 ## سخت‌سازی tenant isolation و Seed استقرار — ۲۰۲۶-۱۲-۱۵
