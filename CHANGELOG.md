@@ -1,5 +1,6 @@
 ## Unreleased — 2026-12-15 — رفع باگ‌های لندینگ و یکپارچگی VAT
 
+- یکپارچه‌سازی فرمت‌دهی اعداد فارسی و مبالغ ریالی در `MorningBriefing`، `CustomerCreditWarning`، `operations` و `profile` روی توابع مرجع `formatFaNumber` و `formatMoney` در `@/lib/money` و حذف توابع کمکی تکراری محلی.
 - متغیر سطح `--muted` در `landing/styles.css` دیگر با رنگ متن هم‌نام نیست؛ رنگ متن به `--text-muted`/`--text-muted-2` منتقل شد و پرشدگی SVGهای در/جاده/هاب با `hsl(var(--muted))` معتبر باقی می‌ماند.
 - پنهان‌سازی `.reveal` فقط با `html.js` فعال می‌شود؛ در نبود JavaScript محتوای لندینگ قابل مشاهده می‌ماند و اسکریپت head پیش از stylesheet کلاس را ثبت می‌کند.
 - ممیزی `orders.ts` تأیید کرد `total` شامل VAT در اعتبارسنجی، snapshot سفارش، audit، notification و بازفعال‌سازی سفارش استفاده می‌شود؛ با نرخ صفر رفتار قبلی حفظ شده و تغییر backend لازم نبود.
