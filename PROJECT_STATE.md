@@ -1,3 +1,10 @@
+## اصلاح لندینگ و ممیزی جمع سفارش با VAT — ۲۰۲۶-۱۲-۱۵
+
+- `landing/styles.css` اکنون `--muted` را فقط برای سطح HSL نگه می‌دارد و رنگ متن را با `--text-muted`/`--text-muted-2` تعریف می‌کند؛ بنابراین `hsl(var(--muted))` در `.hero-svg` به مقدار معتبر `hsl(215 20% 93%)` تبدیل می‌شود.
+- `landing/index.html` پیش از stylesheet کلاس `html.js` را فقط در صورت اجرای JavaScript اضافه می‌کند؛ در حالت بدون JS، `html.js .reveal` فعال نیست و محتوا مخفی نمی‌شود.
+- بررسی `orders.ts` نشان داد جمع شامل VAT در تمام نقاط حساس موجود است: اعتبار، ذخیره snapshot، audit، notification و بازفعال‌سازی سفارش؛ نرخ صفر همان جمع قبلی را تولید می‌کند و اصلاح backend لازم نبود.
+- **وضعیت پذیرش:** چک ساختاری CSS/HTML ‏۹/۹، تست واحد VAT ‏۹/۹، `pnpm run typecheck`، build وب و Documentation checks موفق‌اند؛ تست کامل API در sandbox به‌علت `ECONNREFUSED 127.0.0.1:5432` اجرا نشد و باید در CI/PostgreSQL اجرا شود.
+
 # PROJECT_STATE.md
 
 ## سخت‌سازی tenant isolation و Seed استقرار — ۲۰۲۶-۱۲-۱۵

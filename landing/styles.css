@@ -50,8 +50,8 @@
   --surface: hsl(var(--card));
   --surface-2: hsl(var(--muted));
   --text: hsl(var(--foreground));
-  --muted: hsl(var(--muted-foreground));
-  --muted-2: hsl(var(--muted-foreground) / 0.7);
+  --text-muted: hsl(var(--muted-foreground));
+  --text-muted-2: hsl(var(--muted-foreground) / 0.7);
   --violet: hsl(var(--primary));
   --violet-soft: hsl(var(--chart-3));
   --green: hsl(var(--accent));
@@ -207,7 +207,7 @@ button, summary { font: inherit; }
   gap: 1.4rem;
 }
 .site-nav a {
-  color: var(--muted);
+  color: var(--text-muted);
   text-decoration: none;
   font-weight: 600;
 }
@@ -246,7 +246,7 @@ button, summary { font: inherit; }
 .lede {
   max-width: 640px;
   margin: 1.2rem auto 0;
-  color: var(--muted);
+  color: var(--text-muted);
   font-size: 1.12rem;
 }
 .cta-row {
@@ -257,7 +257,7 @@ button, summary { font: inherit; }
   margin-top: 2rem;
 }
 .cta-center { justify-content: center; }
-.hero-note { margin-top: 1rem; color: var(--muted-2); font-size: 0.9rem; }
+.hero-note { margin-top: 1rem; color: var(--text-muted-2); font-size: 0.9rem; }
 .stat-strip {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -279,7 +279,7 @@ button, summary { font: inherit; }
   line-height: 1.4;
   color: hsl(var(--chart-4));
 }
-.stat-strip span { color: var(--muted); font-size: 0.92rem; }
+.stat-strip span { color: var(--text-muted); font-size: 0.92rem; }
 @media (min-width: 760px) {
   .hero { padding-block: 6rem 5rem; }
   .stat-strip { grid-template-columns: repeat(4, 1fr); }
@@ -288,7 +288,7 @@ button, summary { font: inherit; }
   position: relative;
   z-index: 1;
   margin-top: 3rem;
-  color: var(--muted-2);
+  color: var(--text-muted-2);
   font-size: 0.85rem;
   display: flex;
   flex-direction: column;
@@ -298,7 +298,7 @@ button, summary { font: inherit; }
 .scroll-hint span {
   width: 22px;
   height: 36px;
-  border: 2px solid var(--muted-2);
+  border: 2px solid var(--text-muted-2);
   border-radius: 999px;
   position: relative;
 }
@@ -404,7 +404,7 @@ button, summary { font: inherit; }
 }
 .section-lede {
   margin-top: 0.8rem;
-  color: var(--muted);
+  color: var(--text-muted);
   max-width: 720px;
   font-size: 1.05rem;
 }
@@ -448,7 +448,7 @@ button, summary { font: inherit; }
   margin-bottom: 0.8rem;
 }
 .cycle h3 { font-size: 1.15rem; font-weight: 800; }
-.cycle p { color: var(--muted); font-size: 0.97rem; margin-top: 0.3rem; }
+.cycle p { color: var(--text-muted); font-size: 0.97rem; margin-top: 0.3rem; }
 @media (min-width: 640px) { .cycle { grid-template-columns: repeat(2, 1fr); } }
 @media (min-width: 1020px) { .cycle { grid-template-columns: repeat(3, 1fr); } }
 
@@ -479,7 +479,7 @@ button, summary { font: inherit; }
   margin-bottom: 0.9rem;
 }
 .card h3 { font-size: 1.15rem; font-weight: 800; }
-.card p { color: var(--muted); font-size: 0.97rem; margin-top: 0.4rem; }
+.card p { color: var(--text-muted); font-size: 0.97rem; margin-top: 0.4rem; }
 @media (min-width: 640px) { .bento { grid-template-columns: repeat(2, 1fr); } }
 @media (min-width: 1020px) {
   .bento { grid-template-columns: repeat(3, 1fr); }
@@ -500,7 +500,7 @@ button, summary { font: inherit; }
 .check-list li {
   position: relative;
   padding-inline-start: 2rem;
-  color: var(--muted);
+  color: var(--text-muted);
 }
 .check-list li::before {
   content: "✓";
@@ -528,9 +528,9 @@ button, summary { font: inherit; }
   box-shadow: var(--shadow-lg);
   padding: 1.3rem 1.4rem;
 }
-.mock-title { color: var(--muted); font-size: 0.92rem; }
+.mock-title { color: var(--text-muted); font-size: 0.92rem; }
 .mock-big { font-size: 1.7rem; font-weight: 900; line-height: 1.5; }
-.mock-big span { font-size: 0.95rem; color: var(--muted); font-weight: 600; }
+.mock-big span { font-size: 0.95rem; color: var(--text-muted); font-weight: 600; }
 .mock-green { color: hsl(var(--accent)); }
 .mock-bar {
   height: 10px;
@@ -546,14 +546,14 @@ button, summary { font: inherit; }
   border-radius: 999px;
   background: linear-gradient(90deg, hsl(var(--primary)), hsl(var(--accent)));
 }
-.mock-note { color: var(--muted); font-size: 0.9rem; margin-top: 0.7rem; }
+.mock-note { color: var(--text-muted); font-size: 0.9rem; margin-top: 0.7rem; }
 .mock-alert {
   color: hsl(var(--destructive));
   font-weight: 800;
   font-size: 1.05rem;
   margin-top: 0.3rem;
 }
-.mock-caption { color: var(--muted-2); font-size: 0.88rem; text-align: center; }
+.mock-caption { color: var(--text-muted-2); font-size: 0.88rem; text-align: center; }
 .mock-invoice-brand { font-weight: 900; font-size: 1.1rem; }
 .mock-invoice-no {
   color: hsl(var(--chart-4));
@@ -569,7 +569,7 @@ button, summary { font: inherit; }
   border-top: 1px dashed hsl(var(--border));
   padding-top: 0.6rem;
   margin-top: 0.6rem;
-  color: var(--muted);
+  color: var(--text-muted);
   font-size: 0.95rem;
 }
 .mock-invoice-row:last-child { color: var(--text); font-weight: 800; }
@@ -587,7 +587,7 @@ button, summary { font: inherit; }
   border-radius: var(--radius);
   padding: 1rem;
 }
-.dash-kpi span { display: block; color: var(--muted); font-size: 0.9rem; }
+.dash-kpi span { display: block; color: var(--text-muted); font-size: 0.9rem; }
 .dash-kpi strong { font-size: 1.15rem; font-weight: 900; }
 @media (min-width: 760px) { .dash-kpis { grid-template-columns: repeat(4, 1fr); } }
 .dash-chart {
@@ -646,7 +646,7 @@ button, summary { font: inherit; }
   transition: transform 0.2s ease;
 }
 .faq details[open ] summary::after { transform: rotate(45deg); }
-.faq details p { color: var(--muted); padding-bottom: 1.1rem; }
+.faq details p { color: var(--text-muted); padding-bottom: 1.1rem; }
 
 /* ---------- CTA پایانی ---------- */
 .final-cta {
@@ -656,7 +656,7 @@ button, summary { font: inherit; }
   border-top: 1px solid hsl(var(--border));
 }
 .final-cta h2 { font-size: clamp(1.6rem, 4vw, 2.3rem); font-weight: 900; line-height: 1.6; }
-.final-cta p { color: var(--muted); margin-top: 0.7rem; }
+.final-cta p { color: var(--text-muted); margin-top: 0.7rem; }
 
 /* ---------- فوتر ---------- */
 .site-footer {
@@ -666,11 +666,11 @@ button, summary { font: inherit; }
 .footer-inner { display: grid; gap: 1.4rem; }
 .footer-brand { font-weight: 900; font-size: 1.2rem; }
 .footer-brand b { color: hsl(var(--chart-3)); }
-.footer-tag { color: var(--muted); font-size: 0.95rem; }
+.footer-tag { color: var(--text-muted); font-size: 0.95rem; }
 .site-footer nav { display: flex; flex-wrap: wrap; gap: 1.2rem; }
-.site-footer nav a { color: var(--muted); text-decoration: none; font-weight: 600; }
+.site-footer nav a { color: var(--text-muted); text-decoration: none; font-weight: 600; }
 .site-footer nav a:hover { color: var(--text); }
-.footer-meta { color: var(--muted-2); font-size: 0.88rem; }
+.footer-meta { color: var(--text-muted-2); font-size: 0.88rem; }
 @media (min-width: 760px) {
   .site-footer { padding-bottom: 2.5rem; }
   .footer-inner { grid-template-columns: 1fr auto; align-items: center; }
@@ -695,7 +695,7 @@ button, summary { font: inherit; }
    اگر مرورگر animation-timeline: view() را پشتیبانی کند، html کلاس
    scroll-timeline می‌گیرد و reveal مستقیم با تایم‌لاین اسکرول انجام
    می‌شود؛ چرخه ۶ گامه با IO قدم‌به‌قدم ظاهر می‌شود (تاخیر پلکانی). */
-.reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.6s ease, transform 0.6s ease; }
+html.js .reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.6s ease, transform 0.6s ease; }
 .reveal.in-view { opacity: 1; transform: none; }
 .cycle li:nth-child(2) { transition-delay: 0.08s; }
 .cycle li:nth-child(3) { transition-delay: 0.16s; }
@@ -725,6 +725,6 @@ button, summary { font: inherit; }
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
-  .reveal { opacity: 1; transform: none; }
+  html.js .reveal { opacity: 1; transform: none; }
   .scroll-progress { display: none; }
 }
