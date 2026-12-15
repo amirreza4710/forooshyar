@@ -12,18 +12,19 @@ export interface AppNotification {
     | "automation_daily_summary" | "automation_rep_inactivity" | "automation_collection_reminder";
   message: string;
   actor: string;
+  orgId?: number;
   timestamp: string;
   meta?: Record<string, unknown>;
 }
 
-const clients = new Set<Response>();
+const clients = new Map<Response, number | undefined>();
 const history: AppNotification[] = [];
 const MAX_HISTORY = 100;
 
 // Heartbeat to keep SSE connections alive through reverse proxies (e.g. Nginx 60s timeout)
 if (process.env.NODE_ENV !== "test") {
   setInterval(() => {
-    for (const client of clients) {
+    for (const client of clients.keys()) {
       try {
         client.write(": ping\n\n");
       } catch {
@@ -34,15 +35,21 @@ if (process.env.NODE_ENV !== "test") {
 }
 
 export function addClient(res: Response): void {
-  clients.add(res);
+  clients.set(res, undefined);
+}
+
+export function addOrgClient(res: Response, orgId: number): void {
+  clients.set(res, orgId);
 }
 
 export function removeClient(res: Response): void {
   clients.delete(res);
 }
 
-export function getHistory(): AppNotification[] {
-  return [...history];
+export function getHistory(orgId?: number): AppNotification[] {
+  return orgId === undefined
+    ? [...history]
+    : history.filter((notification) => notification.orgId === orgId);
 }
 
 export function broadcast(n: Omit<AppNotification, "id" | "timestamp">): void {
@@ -55,7 +62,8 @@ export function broadcast(n: Omit<AppNotification, "id" | "timestamp">): void {
   if (history.length > MAX_HISTORY) history.length = MAX_HISTORY;
 
   const payload = `data: ${JSON.stringify(notif)}\n\n`;
-  for (const client of clients) {
+  for (const [client, clientOrgId] of clients) {
+    if (clientOrgId !== undefined && n.orgId !== clientOrgId) continue;
     try {
       client.write(payload);
     } catch {

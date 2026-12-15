@@ -407,6 +407,7 @@ router.post("/orders", requireAuth, requireOrg, async (req, res): Promise<void> 
     type: "order_created",
     message: `سفارش ${order.code} برای ${order.customerName} ثبت شد`,
     actor: user.name,
+    orgId,
     meta: {
       orderId: order.id,
       code: order.code,
@@ -653,6 +654,7 @@ router.patch("/orders/:id", requireAuth, requireOrg, async (req, res): Promise<v
       type: "order_updated",
       message: `وضعیت سفارش ${order.code} به «${body.data.status}» تغییر یافت`,
       actor: user.name,
+      orgId,
       meta: { orderId: order.id, code: order.code, status: body.data.status },
     });
   }
@@ -761,6 +763,7 @@ router.delete("/orders/:id", requireAuth, requireOrg, async (req, res): Promise<
     type: "order_deleted",
     message: `سفارش ${order.code} حذف شد`,
     actor: user.name,
+    orgId,
     meta: { orderId: order.id, code: order.code },
   });
 
