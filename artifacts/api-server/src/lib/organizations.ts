@@ -182,11 +182,13 @@ export async function addApprovedMembership(
     approvedBy: number;
   },
 ): Promise<typeof userOrganizationsTable.$inferSelect> {
-  const [user] = (await executor
+  const userQuery = executor
     .select({ id: usersTable.id })
     .from(usersTable)
-    .where(and(eq(usersTable.id, opts.userId), isNull(usersTable.deletedAt)))
-    .for("update")) ?? [];
+    .where(and(eq(usersTable.id, opts.userId), isNull(usersTable.deletedAt)));
+  const [user] = (await (typeof userQuery.for === "function"
+    ? userQuery.for("update")
+    : userQuery)) ?? [];
   if (!user) {
     throw Object.assign(new Error("کاربر مورد نظر یافت نشد"), { status: 404 });
   }
@@ -258,11 +260,13 @@ export async function createOrganizationWithOwner(
   }
   if (opts.invoicePrefix) assertValidInvoicePrefix(opts.invoicePrefix.trim());
   const vatRate = assertValidVatRate(opts.vatRate ?? null);
-  const [owner] = (await executor
+  const ownerQuery = executor
     .select({ id: usersTable.id })
     .from(usersTable)
-    .where(and(eq(usersTable.id, opts.ownerUserId), isNull(usersTable.deletedAt)))
-    .for("update")) ?? [];
+    .where(and(eq(usersTable.id, opts.ownerUserId), isNull(usersTable.deletedAt)));
+  const [owner] = (await (typeof ownerQuery.for === "function"
+    ? ownerQuery.for("update")
+    : ownerQuery)) ?? [];
   if (!owner) {
     throw Object.assign(new Error("کاربر مالک مورد نظر یافت نشد"), { status: 404 });
   }
