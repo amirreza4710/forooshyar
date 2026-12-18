@@ -65,12 +65,54 @@ const ChartContainer = React.forwardRef<
 })
 ChartContainer.displayName = "Chart"
 
+const UNSAFE_CSS_IDENT_RE = /[^A-Za-z0-9_-]/g
+const UNSAFE_CSS_COLOR_RE =
+  /[;{}<>\\"'@\r\n]|\/\*|\*\/|url\s*\(|expression\s*\(/i
+const SAFE_CSS_HEX_RE =
+  /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/
+const SAFE_CSS_KEYWORD_RE = /^[A-Za-z]{2,32}$/
+const SAFE_CSS_VAR_RE =
+  /^var\(\s*--[A-Za-z0-9_-]+(?:\s*,\s*[A-Za-z0-9#%,.\s/+()-]+)?\s*\)$/
+const SAFE_CSS_FUNC_RE =
+  /^(?:rgba?|hsla?|oklch|oklab|color-mix)\([A-Za-z0-9#%,.\s/+()-]+\)$/i
+
+function sanitizeCssIdent(value: string): string {
+  return value.replace(UNSAFE_CSS_IDENT_RE, "")
+}
+
+function hasBalancedParens(value: string): boolean {
+  let depth = 0
+  for (const ch of value) {
+    if (ch === "(") depth += 1
+    else if (ch === ")") {
+      depth -= 1
+      if (depth < 0) return false
+    }
+  }
+  return depth === 0
+}
+
+function isSafeCssColor(value: string): boolean {
+  const trimmed = value.trim()
+  if (!trimmed || UNSAFE_CSS_COLOR_RE.test(trimmed)) {
+    return false
+  }
+  if (SAFE_CSS_HEX_RE.test(trimmed) || SAFE_CSS_KEYWORD_RE.test(trimmed)) {
+    return true
+  }
+  return (
+    (SAFE_CSS_VAR_RE.test(trimmed) || SAFE_CSS_FUNC_RE.test(trimmed)) &&
+    hasBalancedParens(trimmed)
+  )
+}
+
 const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
+  const safeId = sanitizeCssIdent(id)
   const colorConfig = Object.entries(config).filter(
     ([, config]) => config.theme || config.color
   )
 
-  if (!colorConfig.length) {
+  if (!safeId || !colorConfig.length) {
     return null
   }
 
@@ -80,14 +122,18 @@ const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
         __html: Object.entries(THEMES)
           .map(
             ([theme, prefix]) => `
-${prefix} [data-chart=${id}] {
+${prefix} [data-chart=${safeId}] {
 ${colorConfig
   .map(([key, itemConfig]) => {
+    const safeKey = sanitizeCssIdent(key)
     const color =
       itemConfig.theme?.[theme as keyof typeof itemConfig.theme] ||
       itemConfig.color
-    return color ? `  --color-${key}: ${color};` : null
+    return safeKey && color && isSafeCssColor(color)
+      ? `  --color-${safeKey}: ${color.trim()};`
+      : null
   })
+  .filter(Boolean)
   .join("\n")}
 }
 `
