@@ -4,6 +4,7 @@ import { useListOrders, useChangePassword } from "@workspace/api-client-react";
 import { ShoppingCart, TrendingUp, Clock, CheckCircle2, UserCircle, LogOut, Download, KeyRound } from "lucide-react";
 import { useLocation } from "wouter";
 import { exportCSV, todayStr } from "@/lib/csv";
+import { formatFaNumber } from "@/lib/money";
 import { useToast } from "@/hooks/use-toast";
 import {
   Dialog,
@@ -18,7 +19,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Order } from "@workspace/api-client-react";
 
-function n(v: number) { return v.toLocaleString("fa-IR"); }
 function formatDate(d: string) { try { return new Date(d).toLocaleDateString("fa-IR"); } catch { return d; } }
 
 const STATUS_STYLE: Record<string, string> = {
@@ -104,10 +104,10 @@ export default function ProfilePage() {
             Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-24" />)
           ) : (
             <>
-              <StatCard title="کل فروش"   value={n(totalSales)}      sub="ریال"   icon={<TrendingUp size={16} />}   color="text-primary"    bg="bg-primary/10" />
-              <StatCard title="سفارشات"   value={n(myOrders.length)} sub="سفارش"  icon={<ShoppingCart size={16} />} color="text-emerald-400" bg="bg-emerald-400/10" />
-              <StatCard title="در انتظار" value={n(pendingCount)}     sub="سفارش"  icon={<Clock size={16} />}        color="text-yellow-500"  bg="bg-yellow-500/10" />
-              <StatCard title="تکمیل شده" value={n(doneCount)}        sub="سفارش"  icon={<CheckCircle2 size={16} />} color="text-emerald-400" bg="bg-emerald-500/10" />
+              <StatCard title="کل فروش"   value={formatFaNumber(totalSales)}      sub="ریال"   icon={<TrendingUp size={16} />}   color="text-primary"    bg="bg-primary/10" />
+              <StatCard title="سفارشات"   value={formatFaNumber(myOrders.length)} sub="سفارش"  icon={<ShoppingCart size={16} />} color="text-emerald-400" bg="bg-emerald-400/10" />
+              <StatCard title="در انتظار" value={formatFaNumber(pendingCount)}     sub="سفارش"  icon={<Clock size={16} />}        color="text-yellow-500"  bg="bg-yellow-500/10" />
+              <StatCard title="تکمیل شده" value={formatFaNumber(doneCount)}        sub="سفارش"  icon={<CheckCircle2 size={16} />} color="text-emerald-400" bg="bg-emerald-500/10" />
             </>
           )}
         </div>
@@ -151,7 +151,7 @@ export default function ProfilePage() {
                     <tr key={o.id} className="border-b border-border/50 hover:bg-muted/20 transition-colors">
                       <td className="px-4 py-2.5 font-mono text-xs text-muted-foreground whitespace-nowrap">{o.code}</td>
                       <td className="px-4 py-2.5 text-sm font-medium whitespace-nowrap">{o.customerName}</td>
-                      <td className="px-4 py-2.5 text-sm font-bold whitespace-nowrap tabular-nums">{n(o.total ?? 0)}</td>
+                      <td className="px-4 py-2.5 text-sm font-bold whitespace-nowrap tabular-nums">{formatFaNumber(o.total ?? 0)}</td>
                       <td className="px-4 py-2.5 text-xs text-muted-foreground whitespace-nowrap">{formatDate(o.createdAt ?? "")}</td>
                       <td className="px-4 py-2.5">
                         <span className={`text-xs px-2.5 py-0.5 rounded-full font-medium ${STATUS_STYLE[o.status ?? ""] ?? "bg-muted text-muted-foreground"}`}>
@@ -164,7 +164,7 @@ export default function ProfilePage() {
                 <tfoot className="border-t border-border">
                   <tr className="bg-muted/20">
                     <td colSpan={2} className="px-4 py-2.5 text-xs text-muted-foreground">جمع کل فروش</td>
-                    <td className="px-4 py-2.5 text-sm font-bold tabular-nums text-primary">{n(totalSales)}</td>
+                    <td className="px-4 py-2.5 text-sm font-bold tabular-nums text-primary">{formatFaNumber(totalSales)}</td>
                     <td colSpan={2} />
                   </tr>
                 </tfoot>
