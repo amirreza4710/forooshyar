@@ -1,5 +1,4 @@
-import { CollectionsPage, DeliveriesPage, CommissionsPage, AlertsPage } from "@/pages/operations";
-import { useEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/lib/query-client";
@@ -9,28 +8,41 @@ import { AuthProvider, useAuth } from "@/lib/auth-context";
 import { canAccessRoute } from "@/lib/permissions";
 
 import LoginPage from "@/pages/login";
-import HydraPage from "@/pages/hydra";
-import ReportsPage from "@/pages/reports";
-import DashboardPage from "@/pages/dashboard";
-import TargetsPage from "@/pages/targets";
-import NewOrderPage from "@/pages/new-order";
-import CartStepPage from "@/pages/new-order/steps/CartStep";
-import CustomerStepPage from "@/pages/new-order/steps/CustomerStep";
-import ReviewStepPage from "@/pages/new-order/steps/ReviewStep";
 import { OrderDraftProvider } from "@/pages/new-order/OrderDraftContext";
-import OrdersPage from "@/pages/orders";
-import VisitsPage from "@/pages/visits";
-import ProductsPage from "@/pages/products";
-import CustomersPage from "@/pages/customers";
-import UsersPage from "@/pages/users";
-import ProfilePage from "@/pages/profile";
-import BrandingPage from "@/pages/branding";
-import InvoicePage from "@/pages/invoice";
-import DevAdminOverviewPage from "@/pages/dev-admin/overview";
-import DevAdminErrorsPage from "@/pages/dev-admin/errors";
-import DevAdminLayout from "@/pages/dev-admin/layout";
 import AppLayout from "@/components/layout/AppLayout";
 import NotFound from "@/pages/not-found";
+
+const DashboardPage = lazy(() => import("@/pages/dashboard"));
+const ReportsPage = lazy(() => import("@/pages/reports"));
+const UsersPage = lazy(() => import("@/pages/users"));
+const OrdersPage = lazy(() => import("@/pages/orders"));
+const CustomersPage = lazy(() => import("@/pages/customers"));
+const ProductsPage = lazy(() => import("@/pages/products"));
+const NewOrderPage = lazy(() => import("@/pages/new-order"));
+const CartStepPage = lazy(() => import("@/pages/new-order/steps/CartStep"));
+const CustomerStepPage = lazy(() => import("@/pages/new-order/steps/CustomerStep"));
+const ReviewStepPage = lazy(() => import("@/pages/new-order/steps/ReviewStep"));
+const VisitsPage = lazy(() => import("@/pages/visits"));
+const TargetsPage = lazy(() => import("@/pages/targets"));
+const HydraPage = lazy(() => import("@/pages/hydra"));
+const ProfilePage = lazy(() => import("@/pages/profile"));
+const BrandingPage = lazy(() => import("@/pages/branding"));
+const InvoicePage = lazy(() => import("@/pages/invoice"));
+const DevAdminOverviewPage = lazy(() => import("@/pages/dev-admin/overview"));
+const DevAdminErrorsPage = lazy(() => import("@/pages/dev-admin/errors"));
+const DevAdminLayout = lazy(() => import("@/pages/dev-admin/layout"));
+const CollectionsPage = lazy(() =>
+  import("@/pages/operations").then((m) => ({ default: m.CollectionsPage })),
+);
+const DeliveriesPage = lazy(() =>
+  import("@/pages/operations").then((m) => ({ default: m.DeliveriesPage })),
+);
+const CommissionsPage = lazy(() =>
+  import("@/pages/operations").then((m) => ({ default: m.CommissionsPage })),
+);
+const AlertsPage = lazy(() =>
+  import("@/pages/operations").then((m) => ({ default: m.AlertsPage })),
+);
 
 function ProtectedRoute({
   component: Component,
@@ -123,78 +135,81 @@ function ProtectedDevAdminRoute({
 
 function Router() {
   return (
-    <Switch>
-      <Route path="/login" component={LoginPage} />
-      <Route
-        path="/"
-        component={() => <ProtectedRoute component={DashboardPage} path="/" />}
-      />
-      <Route
-        path="/dashboard"
-        component={() => <ProtectedRoute component={DashboardPage} path="/dashboard" />}
-      />
-      <Route
-        path="/new-order"
-        component={() => <ProtectedRoute component={NewOrderPage} path="/new-order" />}
-      />
-      <Route
-        path="/new-order/cart"
-        component={() => <ProtectedRoute component={CartStepPage} path="/new-order" />}
-      />
-      <Route
-        path="/new-order/customer"
-        component={() => <ProtectedRoute component={CustomerStepPage} path="/new-order" />}
-      />
-      <Route
-        path="/new-order/review"
-        component={() => <ProtectedRoute component={ReviewStepPage} path="/new-order" />}
-      />
-      <Route
-        path="/orders"
-        component={() => <ProtectedRoute component={OrdersPage} path="/orders" />}
-      />
-      <Route
-        path="/orders/:id/invoice"
-        component={() => <ProtectedPrintRoute component={InvoicePage} path="/orders" />}
-      />
-      <Route
-        path="/branding"
-        component={() => <ProtectedRoute component={BrandingPage} path="/branding" />}
-      />
-      <Route path="/collections" component={() => <ProtectedRoute component={CollectionsPage} path="/collections" />} />
-      <Route path="/deliveries" component={() => <ProtectedRoute component={DeliveriesPage} path="/deliveries" />} />
-      <Route path="/commissions" component={() => <ProtectedRoute component={CommissionsPage} path="/commissions" />} />
-      <Route path="/alerts" component={() => <ProtectedRoute component={AlertsPage} path="/alerts" />} />
-      <Route path="/hydra" component={() => <ProtectedRoute component={HydraPage} path="/hydra" />} />
-      <Route path="/reports" component={() => <ProtectedRoute component={ReportsPage} path="/reports" />} />
-      <Route path="/targets" component={() => <ProtectedRoute component={TargetsPage} path="/targets" />} />
-      <Route path="/visits" component={() => <ProtectedRoute component={VisitsPage} path="/visits" />} />
-      <Route
-        path="/products"
-        component={() => <ProtectedRoute component={ProductsPage} path="/products" />}
-      />
-      <Route
-        path="/customers"
-        component={() => <ProtectedRoute component={CustomersPage} path="/customers" />}
-      />
-      <Route
-        path="/users"
-        component={() => <ProtectedRoute component={UsersPage} path="/users" />}
-      />
-      <Route
-        path="/profile"
-        component={() => <ProtectedRoute component={ProfilePage} path="/profile" />}
-      />
-      <Route
-        path="/dev-admin"
-        component={() => <ProtectedDevAdminRoute component={DevAdminOverviewPage} path="/dev-admin" />}
-      />
-      <Route
-        path="/dev-admin/errors"
-        component={() => <ProtectedDevAdminRoute component={DevAdminErrorsPage} path="/dev-admin" />}
-      />
-      <Route component={NotFound} />
-    </Switch>
+    <Suspense fallback={<div role="status" className="p-6 text-sm text-muted-foreground">در حال بارگذاری...</div>}>
+      <Switch>
+        <Route path="/login" component={LoginPage} />
+        <Route path="/">
+          {() => <ProtectedRoute component={DashboardPage} path="/" />}
+        </Route>
+        <Route path="/dashboard">
+          {() => <ProtectedRoute component={DashboardPage} path="/dashboard" />}
+        </Route>
+        <Route path="/new-order">
+          {() => <ProtectedRoute component={NewOrderPage} path="/new-order" />}
+        </Route>
+        <Route path="/new-order/cart">
+          {() => <ProtectedRoute component={CartStepPage} path="/new-order" />}
+        </Route>
+        <Route path="/new-order/customer">
+          {() => <ProtectedRoute component={CustomerStepPage} path="/new-order" />}
+        </Route>
+        <Route path="/new-order/review">
+          {() => <ProtectedRoute component={ReviewStepPage} path="/new-order" />}
+        </Route>
+        <Route path="/orders">
+          {() => <ProtectedRoute component={OrdersPage} path="/orders" />}
+        </Route>
+        <Route path="/orders/:id/invoice">
+          {() => <ProtectedPrintRoute component={InvoicePage} path="/orders" />}
+        </Route>
+        <Route path="/branding">
+          {() => <ProtectedRoute component={BrandingPage} path="/branding" />}
+        </Route>
+        <Route path="/collections">
+          {() => <ProtectedRoute component={CollectionsPage} path="/collections" />}
+        </Route>
+        <Route path="/deliveries">
+          {() => <ProtectedRoute component={DeliveriesPage} path="/deliveries" />}
+        </Route>
+        <Route path="/commissions">
+          {() => <ProtectedRoute component={CommissionsPage} path="/commissions" />}
+        </Route>
+        <Route path="/alerts">
+          {() => <ProtectedRoute component={AlertsPage} path="/alerts" />}
+        </Route>
+        <Route path="/hydra">
+          {() => <ProtectedRoute component={HydraPage} path="/hydra" />}
+        </Route>
+        <Route path="/reports">
+          {() => <ProtectedRoute component={ReportsPage} path="/reports" />}
+        </Route>
+        <Route path="/targets">
+          {() => <ProtectedRoute component={TargetsPage} path="/targets" />}
+        </Route>
+        <Route path="/visits">
+          {() => <ProtectedRoute component={VisitsPage} path="/visits" />}
+        </Route>
+        <Route path="/products">
+          {() => <ProtectedRoute component={ProductsPage} path="/products" />}
+        </Route>
+        <Route path="/customers">
+          {() => <ProtectedRoute component={CustomersPage} path="/customers" />}
+        </Route>
+        <Route path="/users">
+          {() => <ProtectedRoute component={UsersPage} path="/users" />}
+        </Route>
+        <Route path="/profile">
+          {() => <ProtectedRoute component={ProfilePage} path="/profile" />}
+        </Route>
+        <Route path="/dev-admin">
+          {() => <ProtectedDevAdminRoute component={DevAdminOverviewPage} path="/dev-admin" />}
+        </Route>
+        <Route path="/dev-admin/errors">
+          {() => <ProtectedDevAdminRoute component={DevAdminErrorsPage} path="/dev-admin" />}
+        </Route>
+        <Route component={NotFound} />
+      </Switch>
+    </Suspense>
   );
 }
 
