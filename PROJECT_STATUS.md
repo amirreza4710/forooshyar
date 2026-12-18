@@ -10,11 +10,12 @@
 | `#134` | سخت‌سازی CSV، `ChartStyle`، تب فاکتور و هدرهای Nginx | ✅ merged | `b47b54b` |
 | `#135` | رفع هم‌پوشانی مسیرهای macOS و Windows در Skill validator | ✅ merged | `5bc5113` |
 | `#136` | همگام‌سازی اسناد وضعیت با baseline شاخهٔ `main` | ✅ merged | `6406a71` |
+| `#137` | تأیید نهایی و همگام‌سازی پذیرش `V02-P0-01` | ✅ merged | `f8cff57` |
 
 - **وضعیت PRها:** در بررسی GitHub هیچ PR باز یا Draft باقی نمانده است (`open_pr_count = 0`).
-- **آخرین commit شاخهٔ `main`:** `6406a71` (`docs(status): sync project baseline with main 5bc5113 (#136)`).
-- **وضعیت انتشار:** Release رسمی همچنان `v0.1.0` است؛ برای PR `#136` هر ۹ check گیت‌هاب موفق شده‌اند و Release یا Tag جدیدی ایجاد نشده است.
-- **شواهد مستقیم:** `typecheck`، تست API، تست Library، Frontend Tests & Build، Mandatory Docs Check، Skill Validation، Dependency Audit و Documentation checks برای PR `#136` موفق گزارش شده‌اند.
+- **آخرین commit شاخهٔ `main`:** `f8cff57` (`docs(status): approve v0.2.0 P0-1 acceptance gate (#137)`).
+- **وضعیت انتشار:** Release رسمی همچنان `v0.1.0` است؛ برای PR `#137` هر ۹ check گیت‌هاب موفق شده‌اند و Release یا Tag جدیدی ایجاد نشده است.
+- **شواهد مستقیم:** `typecheck`، تست API، تست Library، Frontend Tests & Build، Mandatory Docs Check، Skill Validation، Dependency Audit و Documentation checks برای PR `#137` موفق گزارش شده‌اند.
 
 # وضعیت پروژه — فروشیار پلاس
 
@@ -33,7 +34,7 @@
 - **نسخهٔ محصول:** `Forooshyar Plus v0.1.0`
 - **نسخهٔ Skill:** `forooshyar-plus-skill 0.1.0`
 - **Tag/Release:** `v0.1.0`
-- **commit مرجع `main`:** `6406a71` — آخرین merge پس از تکمیل PRهای `#131` تا `#136`
+- **commit مرجع `main`:** `f8cff57` — آخرین merge پس از تکمیل PRهای `#131` تا `#137`
 - **وضعیت انتشار:** Release عمومی `v0.1.0` ساخته شده؛ Checkهای پس از Merge و Deploy صفحات GitHub سبز هستند.
 - **وضعیت فعلی توسعه:** آمادهٔ برنامه‌ریزی و اجرای پایلوت؛ تمرکز نسخهٔ بعد بر قابلیت اطمینان عملیاتی، صحت مالی، دادهٔ قابل‌ردیابی و بازگشت‌پذیری است، نه گسترش دامنهٔ محصول.
 
@@ -65,10 +66,10 @@
 |---|---|
 | **مالک اجرا** | `Muse` — مالک مستندات canonical و اجرای گیت‌های مستنداتی |
 | **بازبین و تأییدکننده** | بازبینی مستقل؛ تأیید نهایی: مالک پروژه/مهندس جان |
-| **وابستگی‌های تکمیل‌شده** | `main` روی `6406a71`، Release/Tag `v0.1.0`، PRهای merged `#131` تا `#136`، و وضعیت CI نهایی PR `#136` |
-| **وابستگی باقی‌مانده** | ثبت تصمیم نهایی مالک پروژه؛ Roadmap قدیمی به‌عنوان سابقه حفظ می‌شود و backlog جاری `v0.2.0` در همین اسناد canonical است |
+| **وابستگی‌های تکمیل‌شده** | `main` روی `f8cff57`، Release/Tag `v0.1.0`، PRهای merged `#131` تا `#137`، و وضعیت CI نهایی PR `#137` |
+| **وابستگی باقی‌مانده** | Roadmap قدیمی به‌عنوان سابقه حفظ می‌شود و backlog جاری `v0.2.0` در همین اسناد canonical است |
 | **معیار پذیرش** | baseline یکسان در `PROJECT_STATUS.md`، `PROJECT_STATE.md` و `AGENT_HANDOFF.md`؛ backlog با ترتیب Gateها و وضعیت هر ردیف؛ عدم وجود PR باز؛ ثبت مالک/وابستگی/معیار/شاهد؛ عدم ادعای Release جدید |
-| **شواهد قابل ردیابی** | PR [#136](https://github.com/amirreza4710/forooshyar/pull/136)، merge commit `6406a716681141c1742d36cfa0631ec7b9e36d69`، ۹ check موفق GitHub، `git diff --check` موفق و SHA مرجع `origin/main` |
+| **شواهد قابل ردیابی** | PR [#137](https://github.com/amirreza4710/forooshyar/pull/137)، merge commit `f8cff57c9489dae27f86b04f5504121c61973ffc`، ۹ check موفق GitHub، `git diff --check` موفق و SHA مرجع `origin/main` |
 | **وضعیت تحویل** | ✅ `APPROVED` — تأیید نهایی پس از موفقیت هر ۹ check PR `#137` |
 
 ### ترتیب اجرای مصوب

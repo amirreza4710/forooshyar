@@ -1,9 +1,9 @@
 ## وضعیت PRهای اخیر و baseline شاخهٔ `main` — ۲۰۲۶-۱۲-۱۹
 
-- `main` روی commit مرجع `6406a716681141c1742d36cfa0631ec7b9e36d69` (`6406a71`) قرار دارد.
-- PRهای `#131` تا `#136` همگی در GitHub merge شده‌اند؛ `open_pr_count = 0` و PR باز یا Draft باقی نمانده است.
-- آخرین merge، PR `#136` با عنوان `docs(status): sync project baseline with main 5bc5113` است.
-- **وضعیت پذیرش:** هر ۹ check PR `#136` شامل `typecheck`، تست API، تست Library، Frontend Tests & Build، Mandatory Docs Check، Skill Validation، Dependency Audit و Documentation checks موفق شده‌اند.
+- `main` روی commit مرجع `f8cff57c9489dae27f86b04f5504121c61973ffc` (`f8cff57`) قرار دارد.
+- PRهای `#131` تا `#137` همگی در GitHub merge شده‌اند؛ `open_pr_count = 0` و PR باز یا Draft باقی نمانده است.
+- آخرین merge، PR `#137` با عنوان `docs(status): approve v0.2.0 P0-1 acceptance gate` است.
+- **وضعیت پذیرش:** هر ۹ check PR `#137` شامل `typecheck`، تست API، تست Library، Frontend Tests & Build، Mandatory Docs Check، Skill Validation، Dependency Audit و Documentation checks موفق شده‌اند.
 
 ## اصلاح لندینگ و ممیزی جمع سفارش با VAT — ۲۰۲۶-۱۲-۱۵
 
@@ -30,7 +30,7 @@
 - **محصول:** `Forooshyar Plus v0.1.0`
 - **Skill پروژه:** `forooshyar-plus-skill 0.1.0`
 - **Tag/Release رسمی:** `v0.1.0`
-- **commit مرجع `main`:** `6406a716681141c1742d36cfa0631ec7b9e36d69`
+- **commit مرجع `main`:** `f8cff57c9489dae27f86b04f5504121c61973ffc`
 - **وضعیت انتشار:** Release رسمی `v0.1.0` ساخته شده و بررسی‌های پس از انتشار، شامل Documentation checks، Build، Deploy و ساختار Skill، موفق گزارش شده‌اند.
 - **وضعیت عملیاتی:** محصول در مرحلهٔ آماده‌سازی/اجرای پایلوت محدود است؛ دادهٔ پایهٔ شریک تجاری هنوز baseline واقعی محسوب نمی‌شود و KPIهای وابسته باید با `PENDING_PARTNER_DATA` باقی بمانند.
 - **موانع شناخته‌شده:** اجرای کانتینر در Kiri روی VM مسدود است و تانل عمومی Kiri نیازمند ورود است؛ این موارد نباید به‌عنوان شکست کد نسخهٔ `v0.1.0` ثبت شوند.
@@ -59,9 +59,9 @@
 ### رکورد پذیرش `V02-P0-01`
 
 - **مالک اجرا:** `Muse`؛ **بازبین:** مستقل؛ **تأییدکننده:** مالک پروژه/مهندس جان.
-- **وابستگی‌های انجام‌شده:** `main` روی `6406a71`، Release/Tag `v0.1.0`، PRهای `#131` تا `#136` و CI کامل PR `#136`.
+- **وابستگی‌های انجام‌شده:** `main` روی `f8cff57`، Release/Tag `v0.1.0`، PRهای `#131` تا `#137` و CI کامل PR `#137`.
 - **معیار پذیرش:** هم‌ترازی سه سند canonical، backlog مرتب با Gateهای P0/P1/P2، ثبت وضعیت/مالک/وابستگی/معیار/شاهد و عدم ایجاد Release جدید بدون عبور از Gateهای P0.
-- **شواهد:** PR [#136](https://github.com/amirreza4710/forooshyar/pull/136)، merge commit کامل `6406a716681141c1742d36cfa0631ec7b9e36d69`، ۹ check موفق GitHub و `git diff --check` موفق.
+- **شواهد:** PR [#137](https://github.com/amirreza4710/forooshyar/pull/137)، merge commit کامل `f8cff57c9489dae27f86b04f5504121c61973ffc`، ۹ check موفق GitHub و `git diff --check` موفق.
 - **وضعیت:** ✅ `APPROVED`؛ هر ۹ check PR `#137` موفق شده‌اند و Release/Tag جدیدی ایجاد نشده است.
 
 ---
