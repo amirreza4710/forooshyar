@@ -45,7 +45,7 @@ SECRET_PATTERNS = [
 ]
 LOCAL_PATH_PATTERNS = [
     ("Unix home path", re.compile(r"(?<![A-Za-z0-9_])/home/[A-Za-z0-9._~/-]+")),
-    ("macOS home path", re.compile(r"(?<![A-Za-z0-9_])/Users/[A-Za-z0-9._~/-]+")),
+    ("macOS home path", re.compile(r"(?<![A-Za-z0-9_/:])/Users/[A-Za-z0-9._~/-]+")),
     ("Windows absolute path", re.compile(r"\b[A-Za-z]:\\(?:[^\s`\\]+\\?)+")),
     ("Windows forward-slash path", re.compile(r"(?<![A-Za-z0-9_/:])[A-Za-z]:/(?:[^\s`/)\]>]+/?)+")),
     ("file URI", re.compile(r"\bfile://[^\s)`>]+", re.IGNORECASE)),
