@@ -3,6 +3,7 @@
 // دوباره از مسیرهای جدا برنگردد.
 
 const FA_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
+const FA_NUMBER_FORMATTER = new Intl.NumberFormat("fa-IR");
 
 /** ارقام لاتین رشته را به فارسی تبدیل می‌کند؛ ورودی خالی دست‌نخورده می‌ماند. */
 export function toFaDigits(value: string | number): string {
@@ -11,7 +12,7 @@ export function toFaDigits(value: string | number): string {
 
 /** عدد را با جداکننده هزارگان و ارقام فارسی برمی‌گرداند. */
 export function formatFaNumber(value: number): string {
-  return value.toLocaleString("fa-IR");
+  return FA_NUMBER_FORMATTER.format(value);
 }
 
 /** قالب یکتای نمایش مبلغ: «۱۲٬۵۰۰ ریال» — فقط ریال، بدون واحد دوم. */
