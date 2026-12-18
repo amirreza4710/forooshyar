@@ -29,7 +29,7 @@ export function OrderDetail({ id }: { id: number }) {
         <Switch dir="ltr" aria-label="برگه استاندارد A4 (فاکتور رسمی)" checked={a4} onCheckedChange={setA4} />
         <span>برگه استاندارد A4 (فاکتور رسمی)</span>
         <Button className="min-h-12" disabled={cannotPrint} onClick={() => window.print()}>ارسال به چاپگر</Button>
-        <Button variant="outline" className="min-h-12" disabled={cannotPrint} onClick={() => window.open(`/orders/${id}/invoice`, "_blank")}>مشاهده صفحه چاپ فاکتور</Button>
+        <Button variant="outline" className="min-h-12" disabled={cannotPrint} onClick={() => window.open(`/orders/${id}/invoice`, "_blank", "noopener,noreferrer")}>مشاهده صفحه چاپ فاکتور</Button>
       </div>
       <div className="receipt-preview-stage rounded-lg bg-slate-200 dark:bg-slate-950 p-4 overflow-auto">{receipt}</div>
     </DialogContent>}

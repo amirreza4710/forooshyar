@@ -169,3 +169,11 @@ it("جمع نهایی ناسازگار با مالیات ثبت‌شده چاپ 
   expect(screen.getByRole("alert")).toBeTruthy();
   expect((screen.getByRole("button", { name: "پیش‌نمایش چاپ" }) as HTMLButtonElement).disabled).toBe(true);
 });
+
+it("باز کردن صفحه چاپ فاکتور در تب جدید با noopener,noreferrer انجام می‌شود", () => {
+  const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+  render(<OrderDetail id={1} />);
+  fireEvent.click(screen.getByRole("button", { name: "پیش‌نمایش چاپ" }));
+  fireEvent.click(screen.getByRole("button", { name: "مشاهده صفحه چاپ فاکتور" }));
+  expect(openSpy).toHaveBeenCalledWith("/orders/1/invoice", "_blank", "noopener,noreferrer");
+});
