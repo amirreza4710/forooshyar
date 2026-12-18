@@ -1,8 +1,9 @@
-## رفع تعارض PR #134 پس از ادغام PRهای #132 و #133 — ۲۰۲۶-۱۲-۱۹
+## وضعیت PRهای اخیر و baseline شاخهٔ `main` — ۲۰۲۶-۱۲-۱۹
 
-- merge result رسمی GitHub با شناسهٔ `c79380b` بررسی و روی `main` محلی اعمال شد؛ تنها تعارض محتوایی در `CHANGELOG.md` بود و هر دو ورودی بدون حذف قابلیت حفظ شدند.
-- تغییرات PR #134 در مسیر `artifacts/nadraan/` شامل CSV Formula Injection، اعتبارسنجی `ChartStyle`، ایمن‌سازی تب فاکتور و هدرهای Nginx به‌همراه تست‌های رگرسیون حفظ شدند.
-- **وضعیت پذیرش:** بررسی‌های `git diff --check`، `typecheck`، تست فرانت‌اند، build وب و Documentation checks باید روی همین checkout ثبت شوند؛ هیچ commit یا push انجام نشده است.
+- `main` روی commit مرجع `5bc51130891d01e0f20adad345a37d108410b01e` (`5bc5113`) قرار دارد.
+- PRهای `#131`، `#132`، `#133`، `#134` و `#135` همگی در GitHub merge شده‌اند؛ `open_pr_count = 0` و PR باز یا Draft باقی نمانده است.
+- آخرین merge، PR `#135` با عنوان `fix(skill-validator): disambiguate macOS and Windows paths` است؛ دیپلوی GitHub Pages برای همین SHA در مراحل `build` و `deploy` موفق بوده است.
+- **وضعیت پذیرش:** `typecheck`، validator، `git diff --check`، `build` و Documentation checks برای وضعیت اخیر موفق گزارش شده‌اند؛ تست کامل API در اجرای محلی به PostgreSQL فعال نیاز دارد.
 
 ## اصلاح لندینگ و ممیزی جمع سفارش با VAT — ۲۰۲۶-۱۲-۱۵
 
@@ -29,8 +30,8 @@
 - **محصول:** `Forooshyar Plus v0.1.0`
 - **Skill پروژه:** `forooshyar-plus-skill 0.1.0`
 - **Tag/Release رسمی:** `v0.1.0`
-- **commit مرجع `main`:** `d445b4d04e7477855bcb99c668016aaaa4f07209`
-- **وضعیت انتشار:** Release رسمی ساخته شده و بررسی‌های پس از انتشار، شامل Documentation checks، Build، Deploy و ساختار Skill، موفق گزارش شده‌اند.
+- **commit مرجع `main`:** `5bc51130891d01e0f20adad345a37d108410b01e`
+- **وضعیت انتشار:** Release رسمی `v0.1.0` ساخته شده و بررسی‌های پس از انتشار، شامل Documentation checks، Build، Deploy و ساختار Skill، موفق گزارش شده‌اند.
 - **وضعیت عملیاتی:** محصول در مرحلهٔ آماده‌سازی/اجرای پایلوت محدود است؛ دادهٔ پایهٔ شریک تجاری هنوز baseline واقعی محسوب نمی‌شود و KPIهای وابسته باید با `PENDING_PARTNER_DATA` باقی بمانند.
 - **موانع شناخته‌شده:** اجرای کانتینر در Kiri روی VM مسدود است و تانل عمومی Kiri نیازمند ورود است؛ این موارد نباید به‌عنوان شکست کد نسخهٔ `v0.1.0` ثبت شوند.
 
@@ -55,7 +56,7 @@
 
 **ترتیب Gateها:** ابتدا P0-1 تا P0-4، سپس P1 و در پایان P2. ورود Billing Engine، Marketplace، Partner Portal، Microservices، Message Broker و Agent خودمختار به این نسخه ممنوع است مگر با تصمیم معماری و تغییر رسمی محدوده.
 
-**وضعیت P0-1:** baseline و backlog در `PROJECT_STATUS.md` ثبت شده‌اند. این سند اکنون با baseline انتشار `v0.1.0` هم‌تراز شده است؛ هم‌ترازی بخش‌های تاریخی `AGENT_HANDOFF.md` و ثبت مالک/شواهد هر ردیف backlog باید در ادامه تکمیل شود.
+**وضعیت P0-1:** baseline و backlog در `PROJECT_STATUS.md`، `AGENT_HANDOFF.md` و این سند با `main` روی `5bc5113` هم‌تراز شده‌اند. ثبت مالک، وابستگی و شواهد پذیرش هر ردیف backlog همچنان باقی‌ماندهٔ P0-1 است.
 
 ---
 
