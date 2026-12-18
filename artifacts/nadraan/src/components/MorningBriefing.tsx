@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Money } from "@/components/Money";
 import { displayCode, publicCode } from "@/lib/display-code";
+import { formatFaNumber } from "@/lib/money";
 
 function hasDisplayableData(data?: MorningBriefingData): data is MorningBriefingData {
   const overdue = data?.overdueCollections;
@@ -19,7 +20,6 @@ function hasDisplayableData(data?: MorningBriefingData): data is MorningBriefing
       && typeof item.amount === "number" && Number.isFinite(item.amount) && item.amount >= 0
       && (item.dueDate === null || (typeof item.dueDate === "string" && Number.isFinite(Date.parse(item.dueDate)))));
 }
-const n = (value: number) => value.toLocaleString("fa-IR");
 const card = "rounded-xl border bg-card p-3 sm:p-4 space-y-2 min-w-0";
 
 export function MorningBriefing() {
@@ -31,22 +31,22 @@ export function MorningBriefing() {
       <div className="grid gap-3 md:grid-cols-3">
         <section aria-label="وصولی‌های سررسیدشده" className={`${card} border-amber-500/30`}>
           <h3 className="text-sm text-muted-foreground">وصولی‌های سررسیدشده</h3>
-          <p className="text-2xl font-bold text-amber-700 dark:text-amber-400">{n(data.overdueCollections.count)} مورد</p>
+          <p className="text-2xl font-bold text-amber-700 dark:text-amber-400">{formatFaNumber(data.overdueCollections.count)} مورد</p>
           <p className="font-semibold"><Money value={data.overdueCollections.totalAmount} /></p>
         </section>
         <section aria-label="پیشرفت خطی تارگت‌ها" className={card}>
           <h3 className="text-sm text-muted-foreground">پیشرفت خطی تارگت‌ها</h3>
-          <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-2xl font-bold">{n(data.targetsPacing.pacingPercent)}٪</p>
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-2xl font-bold">{formatFaNumber(data.targetsPacing.pacingPercent)}٪</p>
             {data.targetsPacing.totalTargetAmount > 0 && <span className={`rounded-full px-2 py-1 text-xs ${data.targetsPacing.onTrack ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-amber-500/10 text-amber-700 dark:text-amber-400"}`}>{data.targetsPacing.onTrack ? "مطابق برنامه" : "نیاز به پیگیری"}</span>}
           </div>
-          <progress aria-label="پیشرفت تارگت‌ها" aria-valuetext={`${n(data.targetsPacing.pacingPercent)}٪`} max={100} value={Math.min(100, data.targetsPacing.pacingPercent)} className="h-2 w-full accent-primary" />
-          <p className="text-xs text-muted-foreground">پیشرفت مورد انتظار: {n(data.targetsPacing.expectedLinearPacingPercent)}٪</p>
+          <progress aria-label="پیشرفت تارگت‌ها" aria-valuetext={`${formatFaNumber(data.targetsPacing.pacingPercent)}٪`} max={100} value={Math.min(100, data.targetsPacing.pacingPercent)} className="h-2 w-full accent-primary" />
+          <p className="text-xs text-muted-foreground">پیشرفت مورد انتظار: {formatFaNumber(data.targetsPacing.expectedLinearPacingPercent)}٪</p>
           {data.targetsPacing.totalTargetAmount === 0 ? <p className="text-sm">هدف مبلغی ثبت نشده است.</p> : <div className="flex flex-wrap justify-between gap-2 text-xs"><span>محقق‌شده: <Money value={data.targetsPacing.achievedAmount} /></span><span>هدف: <Money value={data.targetsPacing.totalTargetAmount} /></span></div>}
         </section>
         <section aria-label="انطباق ویزیت‌های امروز" className={card}>
           <h3 className="text-sm text-muted-foreground">انطباق ویزیت‌های امروز</h3>
-          <p className="text-2xl font-bold">{n(data.visitCompliance.complianceRatePercent)}٪</p>
-          <dl className="grid grid-cols-2 gap-2 text-xs">{[["کل ویزیت‌ها", data.visitCompliance.totalVisitsToday], ["تکمیل‌شده", data.visitCompliance.completedVisitsToday], ["در حال انجام", data.visitCompliance.inProgressVisitsToday], ["دارای سفارش", data.visitCompliance.orderedVisitsToday]].map(([label, value]) => <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="font-semibold">{n(Number(value))}</dd></div>)}</dl>
+          <p className="text-2xl font-bold">{formatFaNumber(data.visitCompliance.complianceRatePercent)}٪</p>
+          <dl className="grid grid-cols-2 gap-2 text-xs">{[["کل ویزیت‌ها", data.visitCompliance.totalVisitsToday], ["تکمیل‌شده", data.visitCompliance.completedVisitsToday], ["در حال انجام", data.visitCompliance.inProgressVisitsToday], ["دارای سفارش", data.visitCompliance.orderedVisitsToday]].map(([label, value]) => <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="font-semibold">{formatFaNumber(Number(value))}</dd></div>)}</dl>
           {data.visitCompliance.totalVisitsToday === 0 && <p className="text-sm">امروز هنوز ویزیتی ثبت نشده است.</p>}
         </section>
       </div>
