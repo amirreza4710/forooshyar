@@ -1,7 +1,7 @@
 # 🤝 AGENT HANDOFF & DUAL-AGENT HARDENED PROTOCOL
 **Forooshyar Plus — historical Antigravity (Backend & Core) + VSCode Codex (Frontend) log; current handoff: Muse**
 
-> **وضعیت canonical — ۲۰۲۶-۱۲-۱۴:** نسخهٔ رسمی فعلی `v0.1.0` است و `main` روی commit مرجع `d445b4d04e7477855bcb99c668016aaaa4f07209` قرار دارد. Release/Tag `v0.1.0` ساخته شده و Checkهای پس از انتشار، Documentation checks، Build و Deploy موفق گزارش شده‌اند.
+> **وضعیت canonical — ۲۰۲۶-۱۲-۱۹:** نسخهٔ رسمی فعلی `v0.1.0` است و `main` روی commit مرجع `5bc51130891d01e0f20adad345a37d108410b01e` قرار دارد. PRهای اخیر `#131` تا `#135` همگی merge شده‌اند و PR باز باقی نمانده است. Release/Tag `v0.1.0` ساخته شده و Checkهای پس از انتشار، Documentation checks، Build و Deploy موفق گزارش شده‌اند.
 
 این سند اکنون ترکیبی از **لاگ تاریخی همکاری A2/A3/A4/A5** و قواعد handoff برای ادامهٔ کار است. بخش‌های پایین‌تر در زمان خود معتبر بوده‌اند اما وضعیت جاری را به‌تنهایی تعیین نمی‌کنند؛ برای وضعیت امروز، این سربرگ و `PROJECT_STATUS.md`/`PROJECT_STATE.md` مرجع هستند.
 
