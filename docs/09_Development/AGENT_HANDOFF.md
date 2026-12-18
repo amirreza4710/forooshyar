@@ -1,7 +1,7 @@
 # 🤝 AGENT HANDOFF & DUAL-AGENT HARDENED PROTOCOL
 **Forooshyar Plus — historical Antigravity (Backend & Core) + VSCode Codex (Frontend) log; current handoff: Muse**
 
-> **وضعیت canonical — ۲۰۲۶-۱۲-۱۹:** نسخهٔ رسمی فعلی `v0.1.0` است و `main` روی commit مرجع `5bc51130891d01e0f20adad345a37d108410b01e` قرار دارد. PRهای اخیر `#131` تا `#135` همگی merge شده‌اند و PR باز باقی نمانده است. Release/Tag `v0.1.0` ساخته شده و Checkهای پس از انتشار، Documentation checks، Build و Deploy موفق گزارش شده‌اند.
+> **وضعیت canonical — ۲۰۲۶-۱۲-۱۹:** نسخهٔ رسمی فعلی `v0.1.0` است و `main` روی commit مرجع `6406a716681141c1742d36cfa0631ec7b9e36d69` قرار دارد. PRهای `#131` تا `#136` همگی merge شده‌اند و PR باز باقی نمانده است. Release/Tag `v0.1.0` ساخته شده و هر ۹ check PR `#136` موفق گزارش شده‌اند.
 
 این سند اکنون ترکیبی از **لاگ تاریخی همکاری A2/A3/A4/A5** و قواعد handoff برای ادامهٔ کار است. بخش‌های پایین‌تر در زمان خود معتبر بوده‌اند اما وضعیت جاری را به‌تنهایی تعیین نمی‌کنند؛ برای وضعیت امروز، این سربرگ و `PROJECT_STATUS.md`/`PROJECT_STATE.md` مرجع هستند.
 
@@ -18,7 +18,7 @@
 
 | شناسه | اولویت | خروجی لازم | وضعیت |
 |---|---|---|---|
-| `V02-P0-01` | P0 | تطبیق اسناد با Release `v0.1.0` و تعیین مالک/وابستگی/معیار پذیرش backlog | 🟡 `IN_PROGRESS` |
+| `V02-P0-01` | P0 | تطبیق اسناد با Release `v0.1.0` و تعیین مالک/وابستگی/معیار پذیرش backlog | ✅ `APPROVED` |
 | `V02-P0-02` | P0 | کنترل سروری و تست منفی اعتبار، وصولی، تحویل، مرجوعی و tenant isolation | `NOT_STARTED` |
 | `V02-P0-03` | P0 | اجرای E2E روی DB تازه با artifact قابل ردیابی | `NOT_STARTED` |
 | `V02-P0-04` | P0 | شواهد Backup، Restore، `verify-integrity`، Rollback و Smoke Test | `NOT_STARTED` |
@@ -26,6 +26,8 @@
 | `V02-P2-01..02` | P2 | سخت‌سازی CI/Release و کیفیت RTL/دسترس‌پذیری | `NOT_STARTED` |
 
 **قانون ثبت شواهد:** هیچ تسک با وضعیت `APPROVED` یا «آمادهٔ Release» صرفاً بر اساس لاگ تاریخی اعلام نمی‌شود. هر تغییر باید commit/PR، تست تازه، معیار پذیرش و در صورت نیاز شواهد Deploy داشته باشد. قابلیت‌های Billing Engine، Marketplace، Partner Portal، Microservices، Message Broker و Agent خودمختار خارج از محدودهٔ `v0.2.0` هستند.
+
+**رکورد مالکیت `V02-P0-01`:** مالک اجرا `Muse`؛ بازبینی مستقل و تأیید نهایی با مالک پروژه/مهندس جان. وابستگی‌ها: `main@6406a71`، Release/Tag `v0.1.0`، PRهای `#131` تا `#136` و PR تأیید نهایی `#137`. هر ۹ check PR `#137` موفق شده‌اند؛ وضعیت `APPROVED` است و Release/Tag جدیدی ایجاد نشده است.
 
 این سند برای حفظ تاریخچهٔ همکاری قبلی عمداً بازنویسی کامل نشده است. جدول وظایف و بخش‌های پایین‌تر، **Historical Task Log** محسوب می‌شوند و برای تصمیم‌گیری جاری باید با بخش Handoff رسمی بالا و اسناد وضعیت پروژه تطبیق داده شوند.
 

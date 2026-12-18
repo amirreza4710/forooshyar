@@ -1,3 +1,8 @@
+## Unreleased — 2026-12-19 — ثبت مالکیت و شواهد backlog نسخهٔ v0.2.0
+
+- `V02-P0-01` با تأیید مالک پروژه/مهندس جان به وضعیت `APPROVED` رسید؛ مالک اجرا `Muse`، وابستگی‌ها و معیار پذیرش در `PROJECT_STATUS.md` و `PROJECT_STATE.md` ثبت شدند.
+- شواهد قابل ردیابی شامل `main@6406a71`، PRهای merged `#131` تا `#136`، PR تأیید نهایی `#137` و ۹ check موفق آن است؛ Release/Tag جدیدی ایجاد نشد و `v0.1.0` حفظ شد.
+
 ## Unreleased — 2026-12-15 — رفع باگ‌های لندینگ و یکپارچگی VAT
 
 - سخت‌سازی امنیتی فرانت‌اند (`artifacts/nadraan/`): خنثی‌سازی تزریق فرمول در خروجی CSV (CSV Formula Injection) در `csv.ts` با تست واحد (`csv.test.ts`)، پاک‌سازی شناسه‌ها و اعتبارسنجی رنگ‌های CSS پویا در `ChartStyle` (`chart.tsx`)، افزودن `noopener,noreferrer` به `window.open` در `OrderDetail.tsx` برای جلوگیری از reverse tabnabbing (ربایش تب مبدأ)، و افزودن هدرهای امنیتی Nginx (`server_tokens off`، `X-Content-Type-Options`، `X-Frame-Options`، `Referrer-Policy`).

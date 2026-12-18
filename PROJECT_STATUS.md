@@ -9,11 +9,12 @@
 | `#133` | یکپارچه‌سازی فرمت اعداد و مبالغ ریالی | ✅ merged | `40bfe8c` |
 | `#134` | سخت‌سازی CSV، `ChartStyle`، تب فاکتور و هدرهای Nginx | ✅ merged | `b47b54b` |
 | `#135` | رفع هم‌پوشانی مسیرهای macOS و Windows در Skill validator | ✅ merged | `5bc5113` |
+| `#136` | همگام‌سازی اسناد وضعیت با baseline شاخهٔ `main` | ✅ merged | `6406a71` |
 
 - **وضعیت PRها:** در بررسی GitHub هیچ PR باز یا Draft باقی نمانده است (`open_pr_count = 0`).
-- **آخرین commit شاخهٔ `main`:** `5bc5113` (`fix(skill-validator): disambiguate macOS and Windows paths`).
-- **وضعیت انتشار:** آخرین workflow دیپلوی GitHub Pages برای همین SHA با موفقیت در هر دو مرحلهٔ `build` و `deploy` پایان یافته است.
-- **شواهد مستقیم:** `typecheck`، validator، `git diff --check`، `build` و Documentation checks برای وضعیت اخیر موفق گزارش شده‌اند؛ تست کامل API در اجرای محلی فقط به PostgreSQL فعال نیاز دارد.
+- **آخرین commit شاخهٔ `main`:** `6406a71` (`docs(status): sync project baseline with main 5bc5113 (#136)`).
+- **وضعیت انتشار:** Release رسمی همچنان `v0.1.0` است؛ برای PR `#136` هر ۹ check گیت‌هاب موفق شده‌اند و Release یا Tag جدیدی ایجاد نشده است.
+- **شواهد مستقیم:** `typecheck`، تست API، تست Library، Frontend Tests & Build، Mandatory Docs Check، Skill Validation، Dependency Audit و Documentation checks برای PR `#136` موفق گزارش شده‌اند.
 
 # وضعیت پروژه — فروشیار پلاس
 
@@ -32,7 +33,7 @@
 - **نسخهٔ محصول:** `Forooshyar Plus v0.1.0`
 - **نسخهٔ Skill:** `forooshyar-plus-skill 0.1.0`
 - **Tag/Release:** `v0.1.0`
-- **commit مرجع `main`:** `5bc5113` — آخرین merge پس از تکمیل PRهای `#131` تا `#135`
+- **commit مرجع `main`:** `6406a71` — آخرین merge پس از تکمیل PRهای `#131` تا `#136`
 - **وضعیت انتشار:** Release عمومی `v0.1.0` ساخته شده؛ Checkهای پس از Merge و Deploy صفحات GitHub سبز هستند.
 - **وضعیت فعلی توسعه:** آمادهٔ برنامه‌ریزی و اجرای پایلوت؛ تمرکز نسخهٔ بعد بر قابلیت اطمینان عملیاتی، صحت مالی، دادهٔ قابل‌ردیابی و بازگشت‌پذیری است، نه گسترش دامنهٔ محصول.
 
@@ -48,7 +49,7 @@
 
 | شناسه | اولویت | موضوع | وضعیت | معیار پذیرش / خروجی |
 |---|---|---|---|---|
-| `V02-P0-01` | P0 | همگام‌سازی وضعیت اسناد و ایجاد backlog رسمی | 🟡 **IN_PROGRESS** | تطبیق `PROJECT_STATUS.md`، `PROJECT_STATE.md`، `AGENT_HANDOFF.md`، Roadmap و Changelog با `main`/Release؛ تعیین مالک، وابستگی و معیار پذیرش هر ردیف |
+| `V02-P0-01` | P0 | همگام‌سازی وضعیت اسناد و ایجاد backlog رسمی | ✅ **APPROVED** | مالک، وابستگی، معیار پذیرش و شواهد ثبت و با ۹ check موفق PR `#137` تأیید شد |
 | `V02-P0-02` | P0 | صحت مالی و یکپارچگی داده | ⏳ NOT_STARTED | کنترل سروری و تراکنشی اعتبار، وصولی، مرجوعی، تحویل، پورسانت و مانده؛ تست منفی tenant isolation و جلوگیری از fallback عددی ساختگی |
 | `V02-P0-03` | P0 | اجرای تازه و تکمیل E2E | ⏳ NOT_STARTED | اجرای قابل‌تکرار روی DB تازه، رفع شکست‌های واقعی، ثبت artifact و سبز شدن سناریوی ورود → ویزیت → سفارش → تحویل → وصول → گزارش |
 | `V02-P0-04` | P0 | Backup، Restore، Rollback و Smoke Test | ⏳ NOT_STARTED | snapshot معتبر، Restore و `verify-integrity` موفق، بازگشت آزمایشی به `v0.1.0` و Smoke Test پس از Deploy |
@@ -57,6 +58,18 @@
 | `V02-P1-03` | P1 | Observability و پنل دولوپر | ⏳ NOT_STARTED | نمایش version/SHA/build، خطاهای 5xx با `requestId`، سلامت API/DB و Audit بدون افشای دادهٔ سازمان‌ها |
 | `V02-P2-01` | P2 | سخت‌سازی CI و Release | ⏳ NOT_STARTED | کنترل هماهنگی Tag، `package.json` و Changelog، Smoke Test پس از Deploy و جلوگیری از Release تکراری |
 | `V02-P2-02` | P2 | دسترس‌پذیری و کیفیت RTL/موبایل | ⏳ NOT_STARTED | تست کیبورد و Focus، پیام خطای فارسی، اعداد/تاریخ محلی، کنتراست و تست دستگاه واقعی |
+
+### ثبت مالکیت، وابستگی و شواهد پذیرش `V02-P0-01`
+
+| فیلد | ثبت canonical |
+|---|---|
+| **مالک اجرا** | `Muse` — مالک مستندات canonical و اجرای گیت‌های مستنداتی |
+| **بازبین و تأییدکننده** | بازبینی مستقل؛ تأیید نهایی: مالک پروژه/مهندس جان |
+| **وابستگی‌های تکمیل‌شده** | `main` روی `6406a71`، Release/Tag `v0.1.0`، PRهای merged `#131` تا `#136`، و وضعیت CI نهایی PR `#136` |
+| **وابستگی باقی‌مانده** | ثبت تصمیم نهایی مالک پروژه؛ Roadmap قدیمی به‌عنوان سابقه حفظ می‌شود و backlog جاری `v0.2.0` در همین اسناد canonical است |
+| **معیار پذیرش** | baseline یکسان در `PROJECT_STATUS.md`، `PROJECT_STATE.md` و `AGENT_HANDOFF.md`؛ backlog با ترتیب Gateها و وضعیت هر ردیف؛ عدم وجود PR باز؛ ثبت مالک/وابستگی/معیار/شاهد؛ عدم ادعای Release جدید |
+| **شواهد قابل ردیابی** | PR [#136](https://github.com/amirreza4710/forooshyar/pull/136)، merge commit `6406a716681141c1742d36cfa0631ec7b9e36d69`، ۹ check موفق GitHub، `git diff --check` موفق و SHA مرجع `origin/main` |
+| **وضعیت تحویل** | ✅ `APPROVED` — تأیید نهایی پس از موفقیت هر ۹ check PR `#137` |
 
 ### ترتیب اجرای مصوب
 
@@ -72,7 +85,7 @@ V02-P0-01 → V02-P0-02 → V02-P0-03 → V02-P0-04
 
 ### اقدام فعلی P0-1
 
-این به‌روزرسانی وضعیت واقعی PRهای `#131` تا `#135`، آخرین SHA شاخهٔ `main` و نتیجهٔ دیپلوی را در این سند ثبت کرد. برای تکمیل `V02-P0-01`، تطبیق همین baseline با `PROJECT_STATE.md` و `docs/09_Development/AGENT_HANDOFF.md` و سپس ثبت مالک/وابستگی/شواهد هر ردیف backlog باقی مانده است؛ بنابراین وضعیت P0-1 فعلاً `IN_PROGRESS` است.
+این به‌روزرسانی مالک، وابستگی، معیار پذیرش و شواهد `V02-P0-01` را ثبت کرد. پس از موفقیت هر ۹ check PR `#137`، وضعیت P0-1 اکنون `APPROVED` است.
 
 
 ## سفارش‌های نقدی/کارتی از محاسبهٔ مانده و هشدار اعتبار کنار گذاشته شدند — 2026-12-10 (بدون مرج؛ در انتظار تایید مهندس جان)
