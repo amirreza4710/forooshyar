@@ -45,7 +45,7 @@
 
 | شناسه | اولویت | موضوع | وضعیت فعلی | مرجع اقدام |
 |---|---|---|---|---|
-| `V02-P0-01` | P0 | همگام‌سازی اسناد و backlog رسمی | 🟢 `READY_FOR_REVIEW` | تأیید مالک پروژه پس از بررسی رکورد مالکیت/شواهد P0-1 در `PROJECT_STATUS.md` |
+| `V02-P0-01` | P0 | همگام‌سازی اسناد و backlog رسمی | ✅ `APPROVED` | رکورد مالکیت/شواهد در `PROJECT_STATUS.md` و هر ۹ check PR `#137` موفق |
 | `V02-P0-02` | P0 | صحت مالی، مجوزها و tenant isolation | `NOT_STARTED` | تست تازهٔ سروری و منفی برای اعتبار، وصولی، تحویل و مرجوعی |
 | `V02-P0-03` | P0 | E2E قابل‌تکرار | `NOT_STARTED` | اجرای تازه روی DB Seed‌شده و ثبت artifact |
 | `V02-P0-04` | P0 | Backup/Restore/Rollback و Smoke Test | `NOT_STARTED` | Runbook عملیاتی و شواهد Restore/Integrity |
@@ -62,7 +62,7 @@
 - **وابستگی‌های انجام‌شده:** `main` روی `6406a71`، Release/Tag `v0.1.0`، PRهای `#131` تا `#136` و CI کامل PR `#136`.
 - **معیار پذیرش:** هم‌ترازی سه سند canonical، backlog مرتب با Gateهای P0/P1/P2، ثبت وضعیت/مالک/وابستگی/معیار/شاهد و عدم ایجاد Release جدید بدون عبور از Gateهای P0.
 - **شواهد:** PR [#136](https://github.com/amirreza4710/forooshyar/pull/136)، merge commit کامل `6406a716681141c1742d36cfa0631ec7b9e36d69`، ۹ check موفق GitHub و `git diff --check` موفق.
-- **وضعیت:** 🟢 `READY_FOR_REVIEW`؛ تا تأیید مالک پروژه، `APPROVED` یا آمادهٔ Release اعلام نمی‌شود.
+- **وضعیت:** ✅ `APPROVED`؛ هر ۹ check PR `#137` موفق شده‌اند و Release/Tag جدیدی ایجاد نشده است.
 
 ---
 
