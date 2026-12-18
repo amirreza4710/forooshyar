@@ -65,16 +65,13 @@ Skill جایگزین اسناد canonical پروژه نیست. Agent باید ب
 پس از تغییر Skill، آن را با دستور زیر اعتبارسنجی کنید:
 
 ```bash
-python3 /home/ubuntu/skills/skill-creator/scripts/quick_validate.py \
-  --path .agents/skills/forooshyar-plus
+python3 .github/scripts/validate-forooshyar-skill.py
 ```
 
-برای ساخت بستهٔ قابل نصب، از packager رسمی Skill Creator استفاده کنید. خروجی بسته را داخل Skill یا مسیرهای runtime برنامه قرار ندهید:
+برای ساخت بستهٔ قابل نصب، از دستور قابل‌حمل زیر استفاده کنید. خروجی بسته را داخل Skill یا مسیرهای runtime برنامه قرار ندهید:
 
 ```bash
-python3 /home/ubuntu/skills/skill-creator/scripts/package_skill.py \
-  .agents/skills/forooshyar-plus \
-  ./forooshyar-plus.skill
+python3 -m zipfile -c forooshyar-plus.skill .agents/skills/forooshyar-plus
 ```
 
 ## مرزهای ایمنی

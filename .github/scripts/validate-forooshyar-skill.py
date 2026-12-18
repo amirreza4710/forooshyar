@@ -13,13 +13,26 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SKILL_ROOT = ROOT / ".agents" / "skills" / "forooshyar-plus"
+SKILLS_DIR = ROOT / ".agents" / "skills"
+SKILL_ROOT = SKILLS_DIR / "forooshyar-plus"
 SKILL_FILE = SKILL_ROOT / "SKILL.md"
 REQUIRED_REFERENCES = {
     "agent-guide.md",
     "domain-reference.md",
     "api-reference.md",
 }
+# Active outer agent/skill docs scanned for secrets and local paths.
+# Historical logs (PROJECT_STATE.md, PROJECT_STATUS.md, AGENT_HANDOFF.md,
+# HANDOVER_SYSTEM_TRANSFER.md) are intentionally excluded.
+ACTIVE_AGENT_DOCS = [
+    ROOT / "CLAUDE.md",
+    ROOT / "CODEX.md",
+    ROOT / "GEMINI.md",
+    ROOT / "AGENTS.md",
+    ROOT / "README.md",
+    ROOT / "docs" / "08_AI" / "FOROOSHYAR_PLUS_AGENT_SKILL.md",
+    ROOT / ".github" / "copilot-instructions.md",
+]
 
 # These patterns target credential/path shapes, not ordinary words such as
 # "password" or "token" that are valid parts of security documentation.
@@ -34,6 +47,7 @@ LOCAL_PATH_PATTERNS = [
     ("Unix home path", re.compile(r"(?<![A-Za-z0-9_])/home/[A-Za-z0-9._~/-]+")),
     ("macOS home path", re.compile(r"(?<![A-Za-z0-9_])/Users/[A-Za-z0-9._~/-]+")),
     ("Windows absolute path", re.compile(r"\b[A-Za-z]:\\(?:[^\s`\\]+\\?)+")),
+    ("Windows forward-slash path", re.compile(r"(?<![A-Za-z0-9_/:])[A-Za-z]:/(?:[^\s`/)\]>]+/?)+")),
     ("file URI", re.compile(r"\bfile://[^\s)`>]+", re.IGNORECASE)),
 ]
 
@@ -118,18 +132,30 @@ def main() -> int:
     for name in sorted(REQUIRED_REFERENCES - actual_references):
         fail(errors, f"Required reference is missing: .agents/skills/forooshyar-plus/references/{name}")
 
-    files = [SKILL_FILE, *sorted(reference_dir.glob("*.md"))]
+    skill_files = [SKILL_FILE, *sorted(reference_dir.glob("*.md"))]
+    sensitive_scan_files = list(
+        dict.fromkeys(
+            [
+                *skill_files,
+                *[path for path in ACTIVE_AGENT_DOCS if path.is_file()],
+                *sorted(SKILLS_DIR.rglob("*.md")),
+            ]
+        )
+    )
     skill_text = SKILL_FILE.read_text(encoding="utf-8")
     check_front_matter(errors, skill_text)
     check_reference_mentions(errors, skill_text)
-    check_markdown_links(errors, files)
-    check_sensitive_content(errors, files)
+    check_markdown_links(errors, skill_files)
+    check_sensitive_content(errors, sensitive_scan_files)
 
     if errors:
         print(f"❌ Forooshyar Plus Skill validation failed with {len(errors)} error(s).")
         return 1
 
-    print(f"✅ Forooshyar Plus Skill is valid ({len(files)} Markdown files checked).")
+    print(
+        f"✅ Forooshyar Plus Skill is valid "
+        f"({len(skill_files)} Skill files and {len(sensitive_scan_files)} active Markdown files checked)."
+    )
     return 0
 
 

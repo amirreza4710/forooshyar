@@ -103,9 +103,7 @@ cd forooshyar
 برای Manus یا هر محیطی که بستهٔ `.skill` را می‌پذیرد، از ریشهٔ ریپو بسته بسازید:
 
 ```bash
-python3 /home/ubuntu/skills/skill-creator/scripts/package_skill.py \
-  .agents/skills/forooshyar-plus \
-  ./forooshyar-plus.skill
+python3 -m zipfile -c forooshyar-plus.skill .agents/skills/forooshyar-plus
 ```
 
 فایل `forooshyar-plus.skill` را در کتابخانهٔ اسکیل ایجنت ذخیره کنید یا به نشست ایجنت پیوست کنید. اگر ایجنت فایل `.skill` را نمی‌شناسد، آن را باز کنید و پوشهٔ `forooshyar-plus` را در پوشهٔ اسکیل همان ایجنت قرار دهید؛ فایل `SKILL.md` باید در ریشهٔ پوشه بماند.
