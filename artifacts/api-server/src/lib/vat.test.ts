@@ -1,9 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   assertValidVatRate,
   calcOrderTotalsWithVat,
   calcVatAmount,
   parseVatRate,
+  getOrgVatRate,
 } from "./vat";
 
 /**
@@ -105,5 +106,20 @@ describe("VAT rate validation + order totals (Fix B)", () => {
       vatAmount: 0,
       total: 0,
     });
+  });
+});
+
+
+describe("getOrgVatRate database failures", () => {
+  it("rethrows a rejected organization VAT query instead of defaulting to zero", async () => {
+    const databaseError = new Error("database unavailable");
+    const limit = vi.fn().mockRejectedValue(databaseError);
+    const where = vi.fn().mockReturnValue({ limit });
+    const from = vi.fn().mockReturnValue({ where });
+    const select = vi.fn().mockReturnValue({ from });
+    const tx = { select } as unknown as Parameters<typeof getOrgVatRate>[0];
+
+    await expect(getOrgVatRate(tx, 42)).rejects.toBe(databaseError);
+    expect(limit).toHaveBeenCalledOnce();
   });
 });
