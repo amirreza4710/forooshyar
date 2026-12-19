@@ -1,5 +1,6 @@
 import { db, organizationsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
+import { logger } from "./logger";
 
 /**
  * مالیات بر ارزش افزوده (VAT) — Fix B.
@@ -77,9 +78,9 @@ export function calcOrderTotalsWithVat(
 export type VatTx = Pick<typeof db, "select">;
 
 /**
- * نرخ مالیات سازمان فعال؛ خطا یا نبود سازمان = ۰ (رفتار امروز بدون
- * مالیات) تا مسیر ثبت سفارش در محیط‌های mock بدون جدول organizations
- * هم کار کند.
+ * نرخ مالیات سازمان فعال؛ نبود سازمان یا نرخ تنظیم‌نشده = ۰.
+ * خطای واقعی دیتابیس ثبت و دوباره پرتاب می‌شود تا سفارش بدون مالیات
+ * به‌اشتباه ثبت نشود.
  */
 export async function getOrgVatRate(
   tx: VatTx,
@@ -93,7 +94,11 @@ export async function getOrgVatRate(
       .limit(1);
     const rate = parseVatRate(org?.vatRate);
     return rate ?? 0;
-  } catch {
-    return 0;
+  } catch (error) {
+    logger.error(
+      { err: error, organizationId },
+      "Failed to load organization VAT rate",
+    );
+    throw error;
   }
 }
