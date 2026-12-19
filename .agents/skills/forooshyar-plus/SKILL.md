@@ -1,6 +1,6 @@
 ---
 name: forooshyar-plus
-description: Operate, analyze, extend, and troubleshoot the Forooshyar Plus (فروشیار پلاس) sales-and-distribution platform. Use for tasks involving field sales visits, customers, products, inventory-aware orders, collections, deliveries, targets, commissions, reports, operational alerts, tenant isolation, RBAC, audit logs, or the Forooshyar repository/demo.
+description: Operate, analyze, extend, troubleshoot, and audit the Forooshyar Plus (فروشیار پلاس) sales-and-distribution platform. Use for field sales visits, customers, products, inventory-aware orders, collections, deliveries, targets, commissions, reports, operational alerts, tenant isolation, RBAC, audit logs, security reviews, repository audits, and the Forooshyar repository/demo.
 ---
 
 # Forooshyar Plus
@@ -12,12 +12,13 @@ Use this skill as the domain and execution guide for the Forooshyar Plus / فر�
 - For live product behavior, use the public demo: `https://forooshyar.gerdoo.app`.
 - For the GitHub Pages demo, use `https://amirreza4710.github.io/forooshyar/` and treat it as demo data only.
 - For implementation work, use the repository at `https://github.com/Amirreza4710/forooshyar`.
-- In the repository, read `PROJECT_STATE.md`, `AGENTS.md`, `README.md`, `docs/09_Development/AGENT_HANDOFF.md`, and the relevant canonical document before changing code or business behavior.
+- In the repository, read `PROJECT_STATE.md`, `AGENTS.md`, `README.md`, `docs/09_Development/AGENT_HANDOFF.md`, any root `AGENT_HANDOFF.md`, and the relevant canonical document before changing code, business behavior, or issuing audit findings.
 - Treat the current product position as a Sales & Distribution Operating Platform. Do not expand the MVP into billing, subscriptions, partner portals, marketplace features, microservices, or autonomous agents without an explicit approved decision.
 
 Read `references/agent-guide.md` for the complete operating, security, development, and response workflow.
 Read `references/domain-reference.md` for the concise role matrix, route map, and business invariants.
 Read `references/api-reference.md` for the generated endpoint and schema reference; use `lib/api-spec/openapi.yaml` as the final contract if they differ.
+Read `references/audit-guide.md` before any repository, security, quality, compliance, or agent-coordination audit.
 
 ## Execute the operational workflow
 
@@ -50,6 +51,12 @@ Read `references/api-reference.md` for the generated endpoint and schema referen
 AI may summarize, classify, draft, suggest, and surface risks. It must not autonomously approve pricing, commissions, permissions, credit exceptions, destructive data actions, or other business-critical decisions. Keep a human approval path for high-risk actions.
 
 For the Hydra decision console, require the privileged admin gate, keep the maximum debate at two rounds, deduplicate repeated intent IDs, honor quota/fuse behavior, and escalate unresolved or critical decisions to a human. Treat a Hydra receipt as an auditable decision artifact, not as permission to bypass deterministic validation.
+
+## Audit mode
+
+When auditing, operate read-only by default. Do not change code, tests, governance files, production data, or repository history; do not commit, push, merge, or create a PR unless the user explicitly changes the assignment.
+
+Use a defined audit scope, inspect the actual branch or commit, read the repository governance documents first, trace the real execution path, and search existing Issues, PRs, and commits to prevent duplicate findings. Report only reproducible, actionable issues with file paths, line ranges, evidence, impact, severity, and a minimal remediation proposal. Write all audit communication in Persian and keep secrets out of findings and logs. Follow `references/audit-guide.md` for the complete workflow and Issue template.
 
 ## Development and verification
 
