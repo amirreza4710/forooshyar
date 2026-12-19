@@ -43,16 +43,16 @@
 
 ### پیگیری رسمی نسخهٔ `v0.2.0`
 
-| شناسه | اولویت | موضوع | وضعیت فعلی | مرجع اقدام |
-|---|---|---|---|---|
-| `V02-P0-01` | P0 | همگام‌سازی اسناد و backlog رسمی | ✅ `APPROVED` | رکورد مالکیت/شواهد در `PROJECT_STATUS.md` و هر ۹ check PR `#137` موفق |
-| `V02-P0-02` | P0 | صحت مالی، مجوزها و tenant isolation | `NOT_STARTED` | تست تازهٔ سروری و منفی برای اعتبار، وصولی، تحویل و مرجوعی |
-| `V02-P0-03` | P0 | E2E قابل‌تکرار | `NOT_STARTED` | اجرای تازه روی DB Seed‌شده و ثبت artifact |
-| `V02-P0-04` | P0 | Backup/Restore/Rollback و Smoke Test | `NOT_STARTED` | Runbook عملیاتی و شواهد Restore/Integrity |
-| `V02-P1-01` | P1 | تجربهٔ موبایل و Offline Sync | `NOT_STARTED` | تست قطع اتصال، Retry idempotent و تعارض |
-| `V02-P1-02` | P1 | Import داده و KPI پایلوت | `NOT_STARTED` | Import اعتبارسنجی‌شده و KPI بدون دادهٔ ساختگی |
-| `V02-P1-03` | P1 | Observability و پنل دولوپر | `NOT_STARTED` | SHA/Build، requestId، سلامت سرویس و خطاهای 5xx |
-| `V02-P2-01/02` | P2 | CI/Release و کیفیت RTL/موبایل | `NOT_STARTED` | Gate انتشار و بررسی دستگاه واقعی |
+| شناسه | اولویت | موضوع | وضعیت فعلی | مالک اجرا | وابستگی | مرجع اقدام |
+|---|---|---|---|---|---|---|
+| `V02-P0-01` | P0 | همگام‌سازی اسناد و backlog رسمی | ✅ `APPROVED` | Muse | baseline `main@f8cff57`، PRهای `#131` تا `#137` | رکورد مالکیت/شواهد در `PROJECT_STATUS.md` و هر ۹ check PR `#137` موفق |
+| `V02-P0-02` | P0 | صحت مالی، مجوزها و tenant isolation | `IN_PROGRESS` | Muse | `V02-P0-01`؛ baseline مستندات و قراردادهای فعلی | تست تازهٔ سروری و منفی برای اعتبار، وصولی، تحویل، مرجوعی و جداسازی سازمان |
+| `V02-P0-03` | P0 | E2E قابل‌تکرار | `NOT_STARTED` | Muse | `V02-P0-02`؛ DB Seed‌شده و مسیرهای مالی تأییدشده | اجرای تازه روی DB Seed‌شده و ثبت artifact |
+| `V02-P0-04` | P0 | Backup/Restore/Rollback و Smoke Test | `NOT_STARTED` | Muse | `V02-P0-03`؛ نسخهٔ پایلوت و محیط هدف | Runbook عملیاتی و شواهد Restore/Integrity |
+| `V02-P1-01` | P1 | تجربهٔ موبایل و Offline Sync | `NOT_STARTED` | Muse | عبور از `V02-P0-01` تا `V02-P0-04` | تست قطع اتصال، Retry idempotent و تعارض |
+| `V02-P1-02` | P1 | Import داده و KPI پایلوت | `NOT_STARTED` | Muse | `V02-P0-04`؛ دادهٔ تأییدشدهٔ شریک پایلوت | Import اعتبارسنجی‌شده و KPI بدون دادهٔ ساختگی |
+| `V02-P1-03` | P1 | Observability و پنل دولوپر | `NOT_STARTED` | Muse | `V02-P0-04`؛ قراردادهای API و استقرار پایلوت | SHA/Build، requestId، سلامت سرویس و خطاهای 5xx |
+| `V02-P2-01/02` | P2 | CI/Release و کیفیت RTL/موبایل | `NOT_STARTED` | Muse | تکمیل Gateهای P0 و P1؛ محیط انتشار و دستگاه واقعی | Gate انتشار و بررسی دستگاه واقعی |
 
 **ترتیب Gateها:** ابتدا P0-1 تا P0-4، سپس P1 و در پایان P2. ورود Billing Engine، Marketplace، Partner Portal، Microservices، Message Broker و Agent خودمختار به این نسخه ممنوع است مگر با تصمیم معماری و تغییر رسمی محدوده.
 
