@@ -1,0 +1,6 @@
+FROM node:24-bookworm-slim
+WORKDIR /probe
+COPY artifacts/api-server/src/services/megaman.ts ./src/services/
+COPY artifacts/api-server/scripts/megaman-probe.mjs ./scripts/
+USER node
+CMD ["node", "scripts/megaman-probe.mjs"]
