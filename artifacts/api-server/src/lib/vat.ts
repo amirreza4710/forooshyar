@@ -77,23 +77,26 @@ export function calcOrderTotalsWithVat(
 export type VatTx = Pick<typeof db, "select">;
 
 /**
- * نرخ مالیات سازمان فعال؛ خطا یا نبود سازمان = ۰ (رفتار امروز بدون
- * مالیات) تا مسیر ثبت سفارش در محیط‌های mock بدون جدول organizations
- * هم کار کند.
+ * نرخ ذخیره‌شدهٔ سازمان فعال باید یک عدد معتبر باشد. صفرِ صریح معتبر است؛
+ * نبود رکورد، دادهٔ نامعتبر یا خطای DB باید تراکنش مالی را متوقف کند.
  */
 export async function getOrgVatRate(
   tx: VatTx,
   organizationId: number,
 ): Promise<number> {
-  try {
-    const [org] = await tx
-      .select({ vatRate: organizationsTable.vatRate })
-      .from(organizationsTable)
-      .where(eq(organizationsTable.id, organizationId))
-      .limit(1);
-    const rate = parseVatRate(org?.vatRate);
-    return rate ?? 0;
-  } catch {
-    return 0;
+  const [org] = await tx
+    .select({ vatRate: organizationsTable.vatRate })
+    .from(organizationsTable)
+    .where(eq(organizationsTable.id, organizationId))
+    .limit(1);
+  const rate = org?.vatRate;
+  if (
+    typeof rate !== "number" ||
+    !Number.isFinite(rate) ||
+    rate < VAT_RATE_MIN ||
+    rate > VAT_RATE_MAX
+  ) {
+    throw new Error("Organization VAT rate is missing or invalid");
   }
+  return rate;
 }

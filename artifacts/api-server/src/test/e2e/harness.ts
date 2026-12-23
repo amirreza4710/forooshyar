@@ -66,6 +66,7 @@ export interface OrganizationRow {
   footerText: string | null;
   signatureText: string | null;
   invoicePrefix: string | null;
+  vatRate: number;
   createdAt: Date;
 }
 
@@ -206,6 +207,7 @@ function initialStoreState(): StoreState {
         footerText: null,
         signatureText: null,
         invoicePrefix: null,
+        vatRate: 0,
         createdAt: new Date("2026-01-01T00:00:00.000Z"),
       },
     ],
@@ -785,6 +787,7 @@ export function createDbMock() {
       footerText: "footer_text",
       signatureText: "signature_text",
       invoicePrefix: "invoice_prefix",
+      vatRate: "vat_rate",
       createdAt: "created_at",
       tableName: "organizations",
       _: { name: "organizations" },

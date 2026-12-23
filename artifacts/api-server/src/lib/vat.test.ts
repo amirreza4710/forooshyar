@@ -1,9 +1,13 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import { organizationsTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
 import {
   assertValidVatRate,
   calcOrderTotalsWithVat,
   calcVatAmount,
   parseVatRate,
+  getOrgVatRate,
+  type VatTx,
 } from "./vat";
 
 /**
@@ -105,5 +109,46 @@ describe("VAT rate validation + order totals (Fix B)", () => {
       vatAmount: 0,
       total: 0,
     });
+  });
+});
+
+describe("persisted organization VAT rate", () => {
+  function mockReader() {
+    const limit = vi.fn();
+    const where = vi.fn().mockReturnValue({ limit });
+    const from = vi.fn().mockReturnValue({ where });
+    const select = vi.fn().mockReturnValue({ from });
+    return { tx: { select } as unknown as VatTx, select, from, where, limit };
+  }
+
+  it.each([0, 10, 9.5, 100])("returns persisted numeric rate %s", async (rate) => {
+    const { tx, select, from, where, limit } = mockReader();
+    limit.mockResolvedValue([{ vatRate: rate }]);
+    await expect(getOrgVatRate(tx, 42)).resolves.toBe(rate);
+    expect(select).toHaveBeenCalledWith({ vatRate: organizationsTable.vatRate });
+    expect(from).toHaveBeenCalledWith(organizationsTable);
+    expect(where).toHaveBeenCalledWith(eq(organizationsTable.id, 42));
+    expect(limit).toHaveBeenCalledWith(1);
+  });
+
+  it("rejects a missing organization", async () => {
+    const { tx, limit } = mockReader();
+    limit.mockResolvedValue([]);
+    await expect(getOrgVatRate(tx, 42)).rejects.toThrow("Organization VAT rate is missing or invalid");
+  });
+
+  it.each([undefined, null, "10", "", false, true, [], {}, -1, 101, NaN, Infinity, -Infinity].map((rate) => ({ rate })))(
+    "rejects invalid persisted rate $rate", async ({ rate }) => {
+      const { tx, limit } = mockReader();
+      limit.mockResolvedValue([{ vatRate: rate }]);
+      await expect(getOrgVatRate(tx, 42)).rejects.toThrow("Organization VAT rate is missing or invalid");
+    },
+  );
+
+  it("propagates a database read failure rather than inventing a zero rate", async () => {
+    const { tx, limit } = mockReader();
+    const error = new Error("synthetic read failure");
+    limit.mockRejectedValue(error);
+    await expect(getOrgVatRate(tx, 42)).rejects.toBe(error);
   });
 });
