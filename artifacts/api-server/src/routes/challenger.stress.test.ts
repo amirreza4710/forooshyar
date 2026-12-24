@@ -36,6 +36,7 @@ vi.mock("@workspace/db", () => {
       footerText: "footer_text",
       signatureText: "signature_text",
       invoicePrefix: "invoice_prefix",
+      vatRate: "vat_rate",
       createdAt: "created_at",
     },
     userOrganizationsTable: {
@@ -279,7 +280,13 @@ describe("Empirical Challenger Stress Suite — Milestone 1 (D1, D2, D3)", () =>
       });
 
       const txMock = {
-        select: vi.fn().mockReturnValue(settingsSelect),
+        select: vi.fn((fields?: Record<string, unknown>) =>
+          fields && "vatRate" in fields
+            ? { from: vi.fn().mockReturnValue({
+                where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([{ vatRate: 0 }]) }),
+              }) }
+            : settingsSelect,
+        ),
         insert: txInsertMock,
         update: txUpdateMock,
         execute: db.execute,
@@ -377,7 +384,13 @@ describe("Empirical Challenger Stress Suite — Milestone 1 (D1, D2, D3)", () =>
       });
 
       const txMock = {
-        select: vi.fn().mockReturnValue(settingsSelect),
+        select: vi.fn((fields?: Record<string, unknown>) =>
+          fields && "vatRate" in fields
+            ? { from: vi.fn().mockReturnValue({
+                where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([{ vatRate: 0 }]) }),
+              }) }
+            : settingsSelect,
+        ),
         insert: txInsertMock,
         update: txUpdateMock,
         execute: db.execute,
@@ -585,7 +598,13 @@ describe("Empirical Challenger Stress Suite — Milestone 1 (D1, D2, D3)", () =>
       const auditFailure = new Error("DB_FATAL: audit_logs disk full / lock timeout");
 
       const txMock = {
-        select: vi.fn().mockReturnValue(settingsSelect),
+        select: vi.fn((fields?: Record<string, unknown>) =>
+          fields && "vatRate" in fields
+            ? { from: vi.fn().mockReturnValue({
+                where: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([{ vatRate: 0 }]) }),
+              }) }
+            : settingsSelect,
+        ),
         insert: vi.fn((table) => {
           if (table === auditLogsTable) {
             return {
