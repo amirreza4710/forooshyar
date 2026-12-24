@@ -1,3 +1,8 @@
+## Unreleased — 2026-12-23 — بیلد زندهٔ وب در Docker و Docker Compose (`VITE_DEMO_MODE=false`)
+
+- در `artifacts/nadraan/Dockerfile` متغیر ساخت `ARG VITE_DEMO_MODE=false` پیش از دستور بیلد اضافه شد و به `pnpm --filter @workspace/nadraan run build` پاس داده می‌شود؛ همچنین در مرحلهٔ بیلد بررسی می‌شود که در حالت زنده (`VITE_DEMO_MODE=false`) هیچ فایل JS در `artifacts/nadraan/dist/public/assets/` حاوی `forooshyar_demo_token` نباشد.
+- در `docker-compose.yml` زیر `services.web.build.args` مقدار `VITE_DEMO_MODE: ${VITE_DEMO_MODE:-false}` اضافه شد تا اجرای `docker compose up --build` به‌صورت پیش‌فرض باندل زنده بسازد و در صورت نیاز قابل override باشد.
+
 ## Unreleased — 2026-12-19 — ثبت مالکیت و شواهد backlog نسخهٔ v0.2.0
 
 - `V02-P0-01` با تأیید مالک پروژه/مهندس جان به وضعیت `APPROVED` رسید؛ مالک اجرا `Muse`، وابستگی‌ها و معیار پذیرش در `PROJECT_STATUS.md` و `PROJECT_STATE.md` ثبت شدند.
