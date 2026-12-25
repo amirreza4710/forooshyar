@@ -177,6 +177,33 @@ jobs:
         env:
           PORT: 3000
           BASE_PATH: /
+          VITE_DEMO_MODE: false
+
+      - name: Verify live web bundle excludes demo token
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const root = "artifacts/nadraan/dist/public/assets";
+            let count = 0;
+            function scan(dir) {
+              if (!fs.lstatSync(dir).isDirectory()) throw new Error("Expected assets directory: " + dir);
+              for (const name of fs.readdirSync(dir)) {
+                const file = path.join(dir, name);
+                const stat = fs.lstatSync(file);
+                if (stat.isDirectory()) scan(file);
+                else if (!stat.isFile()) throw new Error("Unexpected asset type: " + file);
+                else if (name.endsWith(".js")) {
+                  count++;
+                  if (fs.readFileSync(file).includes("forooshyar_demo_token")) {
+                    throw new Error("Live web build unexpectedly contains forooshyar_demo_token: " + file);
+                  }
+                }
+              }
+            }
+            scan(root);
+            if (count === 0) throw new Error("Live web build contains no JavaScript assets");
+          '
 
   docs-check:
     name: Mandatory Docs Check
