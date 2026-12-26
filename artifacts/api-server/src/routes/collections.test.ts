@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import request from "supertest";
 import { eq } from "drizzle-orm";
-import { db, customersTable } from "@workspace/db";
+import { db, customersTable, collectionsTable } from "@workspace/db";
 import app from "../app";
 import {
   createTestUser,
@@ -43,6 +43,106 @@ describe("collections routes", () => {
     createdProductIds.length = 0;
     createdCustomerIds.length = 0;
     createdUserIds.length = 0;
+  });
+
+  const roleCases = [
+    ["مدیر عامل", true], ["مدیر سیستم", true], ["admin", true],
+    ["مدیر فروش", true], ["مدیر فروش / نماینده", true], ["manager", true],
+    ["سرپرست فروش", true], ["سرپرست", true],
+    ["حسابدار / مدیر مالی", true], ["حسابدار", true],
+    ["انباردار", false], ["ویزیتور / نماینده فروش", false],
+    ["نماینده فروش", false], ["ویزیتور", false], ["بازاریاب", false], ["نماینده", false],
+    ["موزع / راننده", false], ["موزع", false], ["راننده", false],
+  ] as const;
+
+  it.each(roleCases)("وضعیت اولیه هر روش وصول برای نقش %s", async (role, finance) => {
+    const actor = await createTestUser(role);
+    createdUserIds.push(actor.id);
+    for (const method of ["CASH", "CARD", "CHEQUE"] as const) {
+      const response = await request(app)
+        .post("/api/collections")
+        .set("Authorization", `Bearer ${tokenFor(actor)}`)
+        .send({ customerId: customer.id, method, amount: 1000, ...(method === "CHEQUE" ? { chequeNumber: "TEST-CHEQUE" } : {}) });
+      expect(response.status).toBe(201);
+      createdCollectionIds.push(response.body.id);
+      const expected = finance && method !== "CHEQUE" ? "CLEARED" : "PENDING";
+      expect(response.body.status).toBe(expected);
+      const [stored] = await db.select().from(collectionsTable).where(eq(collectionsTable.id, response.body.id));
+      expect(stored).toMatchObject({ status: expected, method, userId: actor.id });
+    }
+  });
+
+  it.each(["CASH", "CARD"] as const)("وصول %s نماینده تا تایید مالی اثر ندارد و تکرار تایید مانده را دوباره کم نمی‌کند", async (method) => {
+    const rep = await createTestUser("نماینده فروش");
+    const finance = await createTestUser("حسابدار");
+    createdUserIds.push(rep.id, finance.id);
+    const prod = await createTestProduct(20, 50_000);
+    createdProductIds.push(prod.id);
+    const order = await request(app).post("/api/orders")
+      .set("Authorization", `Bearer ${managerToken}`)
+      .send({ customerId: customer.id, paymentMethod: "CREDIT", items: [{ productId: prod.id, productName: prod.name, qty: 2, price: 50_000 }] });
+    expect(order.status).toBe(201);
+    createdOrderIds.push(order.body.id);
+    const balance = async () => (await db.select().from(customersTable).where(eq(customersTable.id, customer.id)))[0]?.balance;
+    expect(await balance()).toBe(100_000);
+    const pending = await request(app).post("/api/collections")
+      .set("Authorization", `Bearer ${tokenFor(rep)}`)
+      .send({ customerId: customer.id, orderId: order.body.id, method, amount: 40_000 });
+    expect(pending.status).toBe(201);
+    createdCollectionIds.push(pending.body.id);
+    expect(pending.body.status).toBe("PENDING");
+    expect(await balance()).toBe(100_000);
+    const path = `/api/collections/${pending.body.id}`;
+    const approveAs = (token: string) => request(app).patch(path).set("Authorization", `Bearer ${token}`).send({ status: "CLEARED" });
+    expect((await approveAs(tokenFor(rep))).status).toBe(403);
+    expect((await request(app).delete(path).set("Authorization", `Bearer ${tokenFor(rep)}`)).status).toBe(403);
+    expect(await balance()).toBe(100_000);
+    const rejectedBounce = await request(app).patch(path).set("Authorization", `Bearer ${tokenFor(finance)}`).send({ status: "BOUNCED" });
+    expect(rejectedBounce.status).toBe(400);
+    expect(await balance()).toBe(100_000);
+    const [stillPending] = await db.select().from(collectionsTable).where(eq(collectionsTable.id, pending.body.id));
+    expect(stillPending).toMatchObject({status: "PENDING", deletedAt: null});
+    for (let i = 0; i < 2; i++) {
+      const confirmed = await approveAs(tokenFor(finance));
+      expect(confirmed.status).toBe(200);
+      expect(confirmed.body.status).toBe("CLEARED");
+      expect(await balance()).toBe(60_000);
+    }
+    const [cleared] = await db.select().from(collectionsTable).where(eq(collectionsTable.id, pending.body.id));
+    expect(cleared).toMatchObject({status: "CLEARED", deletedAt: null, userId: rep.id});
+  });
+
+  it.each(["CASH", "CARD"] as const)("وصول %s تسویه‌شده مالی را نمی‌توان برگشتی کرد", async (method) => {
+    const response = await request(app).post("/api/collections")
+      .set("Authorization", `Bearer ${managerToken}`)
+      .send({ customerId: customer.id, method, amount: 1000 });
+    expect(response.status).toBe(201);
+    createdCollectionIds.push(response.body.id);
+    expect(response.body.status).toBe("CLEARED");
+    const [before] = await db.select().from(collectionsTable).where(eq(collectionsTable.id, response.body.id));
+    const rejected = await request(app).patch(`/api/collections/${response.body.id}`)
+      .set("Authorization", `Bearer ${managerToken}`).send({ status: "BOUNCED" });
+    expect(rejected.status).toBe(400);
+    const [after] = await db.select().from(collectionsTable).where(eq(collectionsTable.id, response.body.id));
+    expect(after).toEqual(before);
+  });
+
+  it("رد وصول نقدی در انتظار با حذف مالی مانده را تغییر نمی‌دهد", async () => {
+    const rep = await createTestUser("نماینده فروش");
+    createdUserIds.push(rep.id);
+    const response = await request(app).post("/api/collections")
+      .set("Authorization", `Bearer ${tokenFor(rep)}`)
+      .send({ customerId: customer.id, method: "CASH", amount: 1000 });
+    expect(response.status).toBe(201);
+    createdCollectionIds.push(response.body.id);
+    expect(response.body.status).toBe("PENDING");
+    const [before] = await db.select().from(customersTable).where(eq(customersTable.id, customer.id));
+    const deleted = await request(app).delete(`/api/collections/${response.body.id}`).set("Authorization", `Bearer ${managerToken}`);
+    expect(deleted.status).toBe(204);
+    const [stored] = await db.select().from(collectionsTable).where(eq(collectionsTable.id, response.body.id));
+    expect(stored?.deletedAt).toBeInstanceOf(Date);
+    const [after] = await db.select().from(customersTable).where(eq(customersTable.id, customer.id));
+    expect(after?.balance).toBe(before?.balance);
   });
 
   it("نقدی بلافاصله CLEARED می‌شود و مانده بدهی مشتری را کاهش می‌دهد", async () => {
