@@ -1,0 +1,133 @@
+name: PR148 R2 Docker evidence
+
+'on':
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+    paths:
+      - '.github/workflows/pr148-r2-docker-evidence.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  docker-evidence:
+    name: Verify pinned PR148 R2 images
+    if: >-
+      github.repository == 'amirreza4710/forooshyar' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'test/pr148-r2-docker-evidence'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout only the reviewed PR148 revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: amirreza4710/forooshyar
+          ref: 45b7ac69a8dbee21f0dfa653a4bc048cbef8120c
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify revision and build four cases
+        shell: bash
+        env:
+          GIT_TERMINAL_PROMPT: '0'
+          DOCKER_BUILDKIT: '1'
+        run: |
+          set -euo pipefail
+          expected_head=45b7ac69a8dbee21f0dfa653a4bc048cbef8120c
+          expected_tree=b7ac03ecf379ac7b11b1fad701888d218ae94e95
+          assert_revision() {
+            test "$(git rev-parse HEAD)" = "$expected_head"
+            test "$(git rev-parse HEAD^{tree})" = "$expected_tree"
+            local status
+            status=$(git status --porcelain --untracked-files=all) || return 1
+            test -z "$status"
+            test "$(git ls-remote --exit-code https://github.com/amirreza4710/forooshyar.git refs/pull/148/head)" = "$(printf '%s\trefs/pull/148/head' "$expected_head")"
+          }
+          assert_revision
+          tmp=$(mktemp -d "${RUNNER_TEMP:?}/pr148-r2-docker.XXXXXX")
+          nonce="${tmp##*.}"
+          live="pr148-r2-live:$nonce"
+          demo="pr148-r2-demo:$nonce"
+          empty="pr148-r2-empty:$nonce"
+          invalid="pr148-r2-invalid:$nonce"
+          containers=()
+          cleanup() {
+            local id
+            for id in "${containers[@]}"; do
+              docker rm "$id" >/dev/null 2>&1 || true
+            done
+            docker image rm "$live" "$demo" "$empty" "$invalid" >/dev/null 2>&1 || true
+            rm -rf -- "$tmp"
+          }
+          trap cleanup EXIT
+          build_image() {
+            local tag="$1" label="$2"
+            shift 2
+            docker build --progress=plain --file artifacts/nadraan/Dockerfile --tag "$tag" "$@" . >"$tmp/$label.log" 2>&1
+          }
+          inspect_assets() {
+            local tag="$1" label="$2" expect_marker="$3" id
+            id=$(docker create "$tag")
+            containers+=("$id")
+            mkdir "$tmp/$label-assets"
+            docker cp "$id:/usr/share/nginx/html/assets/." "$tmp/$label-assets"
+            python3 - "$tmp/$label-assets" "$expect_marker" "$label" <<'PY'
+          import os
+          import stat
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          expected = sys.argv[2] == "present"
+          count = 0
+          found = False
+
+          def scan(directory):
+              global count, found
+              if not stat.S_ISDIR(directory.lstat().st_mode):
+                  raise ValueError("not a directory")
+              with os.scandir(directory) as entries:
+                  for entry in entries:
+                      mode = entry.stat(follow_symlinks=False).st_mode
+                      path = Path(entry.path)
+                      if stat.S_ISDIR(mode):
+                          scan(path)
+                      elif not stat.S_ISREG(mode):
+                          raise ValueError("unexpected asset type")
+                      elif entry.name.endswith(".js"):
+                          count += 1
+                          if b"forooshyar_demo_token" in path.read_bytes():
+                              found = True
+
+          try:
+              scan(root)
+          except (OSError, ValueError):
+              sys.exit("Asset read/traversal failed")
+          if count == 0 or found != expected:
+              sys.exit("JavaScript asset count or expected marker check failed")
+          print(f"{sys.argv[3]}: JavaScript assets={count}, demo marker={'present' if found else 'absent'}")
+          PY
+          }
+          reject_arg() {
+            local tag="$1" label="$2" argument="$3"
+            if build_image "$tag" "$label" --build-arg "VITE_DEMO_MODE=$argument"; then
+              echo "ERROR: invalid $label argument unexpectedly built an image" >&2
+              return 1
+            fi
+            # Match an emitted BuildKit step output line, not a command echo or
+            # an arbitrary registry, network, dependency or compiler failure.
+            if ! grep -Eq '^#[0-9]+ [0-9]+(\.[0-9]+)? ERROR: VITE_DEMO_MODE must be true or false$' "$tmp/$label.log"; then
+              echo "ERROR: invalid $label build did not prove strict argument rejection" >&2
+              return 1
+            fi
+            echo "$label: rejected by the strict argument guard before Vite"
+          }
+          build_image "$live" default
+          inspect_assets "$live" default absent
+          build_image "$demo" true --build-arg VITE_DEMO_MODE=true
+          inspect_assets "$demo" true present
+          reject_arg "$empty" empty ''
+          reject_arg "$invalid" yes yes
+          assert_revision
+          echo "All four Docker cases verified for $expected_head (tree $expected_tree)"
