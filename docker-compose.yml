@@ -59,6 +59,8 @@ services:
     build:
       context: .
       dockerfile: artifacts/nadraan/Dockerfile
+      args:
+        VITE_DEMO_MODE: ${VITE_DEMO_MODE:-false}
     ports:
       - "${WEB_PORT:-80}:80"
     depends_on:
