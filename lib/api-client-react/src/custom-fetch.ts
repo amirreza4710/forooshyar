@@ -408,6 +408,7 @@ export async function customFetch<T = unknown>(
       requestInfo.url,
       requestInfo.method,
       init.body,
+      headers.get("authorization"),
     );
     if (mockRes) {
       if (!mockRes.ok) {
@@ -429,6 +430,7 @@ export async function customFetch<T = unknown>(
       requestInfo.url,
       requestInfo.method,
       init.body,
+      headers.get("authorization"),
     );
     if (mockRes) {
       if (!mockRes.ok) {
@@ -456,6 +458,7 @@ export async function customFetch<T = unknown>(
         requestInfo.url,
         requestInfo.method,
         init.body,
+        headers.get("authorization"),
       );
       if (mockRes) {
         if (!mockRes.ok) {
@@ -490,6 +493,7 @@ export async function customFetch<T = unknown>(
         requestInfo.url,
         requestInfo.method,
         init.body,
+        headers.get("authorization"),
       );
       if (mockRes && (response.status === 404 || response.status === 502 || response.status === 503)) {
         if (!mockRes.ok) {

@@ -15,6 +15,7 @@ import {
   isNull,
 } from "@workspace/db";
 import bcrypt from "bcryptjs";
+import { isFinanceOrSupervisorRole } from "@workspace/db/role-policy";
 
 // PR-1 multi-tenancy: نام سازمان‌ها باید با ثابت‌های
 // artifacts/api-server/src/lib/organizations.ts یکسان بماند.
@@ -83,7 +84,7 @@ async function seed() {
   await db.insert(usersTable).values(pilotReps).onConflictDoNothing();
 
   const seededUsers = await db
-    .select({ id: usersTable.id, username: usersTable.username, name: usersTable.name })
+    .select({ id: usersTable.id, username: usersTable.username, name: usersTable.name, role: usersTable.role })
     .from(usersTable)
     .where(eq(usersTable.organizationId, defaultOrgId));
 
@@ -384,8 +385,8 @@ async function seed() {
         method: "CASH",
         amount: 18500000,
         dueDate: now,
-        status: "CLEARED",
-        notes: "تسویه نقدی فاکتور قبلی",
+        status: isFinanceOrSupervisorRole(seededUsers[2 % seededUsers.length]!.role) ? "CLEARED" : "PENDING",
+        notes: "وصول نقدی فاکتور قبلی",
       },
       {
         code: "COL-PILOT-004",
@@ -424,7 +425,7 @@ async function seed() {
     .onConflictDoNothing();
 
   const [secondUser] = await db
-    .select({ id: usersTable.id, name: usersTable.name })
+    .select({ id: usersTable.id, name: usersTable.name, role: usersTable.role })
     .from(usersTable)
     .where(eq(usersTable.username, "نماینده نمونه"));
 
@@ -520,8 +521,8 @@ async function seed() {
           method: "CASH",
           amount: 200000,
           dueDate: now,
-          status: "CLEARED",
-          notes: "تسویه نقدی نمایشی سازمان دوم",
+          status: isFinanceOrSupervisorRole(secondUser.role) ? "CLEARED" : "PENDING",
+          notes: "وصول نقدی نمایشی سازمان دوم",
         })
         .onConflictDoNothing();
     }

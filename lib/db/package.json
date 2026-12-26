@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./schema": "./src/schema/index.ts"
+    "./schema": "./src/schema/index.ts",
+    "./role-policy": "./src/role-policy.ts"
   },
   "scripts": {
     "push": "drizzle-kit push --config ./drizzle.config.ts",

@@ -15,8 +15,7 @@ import { logAudit } from "../lib/audit";
 import { broadcast } from "../lib/notifications";
 import {
   canViewAllCollections,
-  isAccountantRole,
-  isSupervisorOrAdminRole,
+  isFinanceOrSupervisorRole,
   lockCustomerRow,
   syncCustomerBalance,
 } from "../lib/ledger";
@@ -30,10 +29,6 @@ function serializeCollection(c: typeof collectionsTable.$inferSelect) {
     dueDate: c.dueDate ? c.dueDate.toISOString() : null,
     createdAt: c.createdAt.toISOString(),
   };
-}
-
-function isFinanceOrSupervisorRole(role?: string | null): boolean {
-  return isSupervisorOrAdminRole(role) || isAccountantRole(role);
 }
 
 router.get("/collections", requireAuth, requireOrg, async (req, res): Promise<void> => {
@@ -152,7 +147,7 @@ router.post("/collections", requireAuth, requireOrg, async (req, res): Promise<v
       }
     }
 
-    const initialStatus = method === "CHEQUE" ? "PENDING" : "CLEARED";
+    const initialStatus = method !== "CHEQUE" && isFinanceOrSupervisorRole(user.role) ? "CLEARED" : "PENDING";
 
     const [created] = await tx
       .insert(collectionsTable)
@@ -248,6 +243,10 @@ router.patch("/collections/:id", requireAuth, requireOrg, async (req, res): Prom
           { status: 403 },
         );
       }
+    }
+
+    if (body.data.status === "BOUNCED" && existing.method !== "CHEQUE") {
+      throw Object.assign(new Error("وضعیت برگشتی فقط برای چک مجاز است"), { status: 400 });
     }
 
     const updates: Partial<typeof collectionsTable.$inferInsert> = {};
