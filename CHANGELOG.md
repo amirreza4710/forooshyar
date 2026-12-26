@@ -5,6 +5,11 @@
 - سخت‌سازی `scripts/restore-db.mjs`: رد اسنپ‌شات‌های قدیمی ۱۱ جدولی یا ناقص پیش از هرگونه تغییر دیتابیس، درج به ترتیب امن FK، رد کردن ریست sequence برای جدول‌های بدون `id` سریالی (`invoice_sequences`)، پاک‌سازی کامل ۱۵ جدول در حالت `--seed` و به‌روزرسانی راهنما به `pnpm run db:restore`.
 - اصلاح `scripts/verify-integrity.mjs`: افزودن `o.vat_amount` به فرمول `order-parity`، چک انحراف اسکیما با `information_schema.tables`، چک رکوردهای یتیم در `user_organizations` و `invoice_sequences`، و افزودن wrapperهای `verify-integrity`، `db:restore` و `db:verify-integrity` در `scripts/package.json` و `package.json`.
 
+## Unreleased — 2026-12-23 — بیلد زندهٔ وب در Docker و Docker Compose (`VITE_DEMO_MODE=false`)
+
+- در `artifacts/nadraan/Dockerfile` متغیر ساخت `ARG VITE_DEMO_MODE=false` پیش از دستور بیلد اضافه شد؛ فقط مقادیر دقیق `true` و `false` پیش از اجرای بیلد پذیرفته و عیناً به `pnpm --filter @workspace/nadraan run build` پاس داده می‌شوند. در حالت زنده (`false`)، Node.js همهٔ فایل‌های JS را به‌صورت بازگشتی در `artifacts/nadraan/dist/public/assets/` بررسی می‌کند؛ نبود پوشه یا فایل JS، خطای پیمایش یا خواندن، نوع فایل غیرمنتظره یا وجود `forooshyar_demo_token` باعث شکست بیلد می‌شود. حالت نمایشی صریح (`true`) بدون گیت توکن دمو باقی می‌ماند.
+- در `docker-compose.yml` زیر `services.web.build.args` مقدار `VITE_DEMO_MODE: ${VITE_DEMO_MODE:-false}` اضافه شد تا اجرای `docker compose up --build` به‌صورت پیش‌فرض باندل زنده بسازد و در صورت نیاز قابل override باشد.
+
 ## Unreleased — 2026-12-19 — ثبت مالکیت و شواهد backlog نسخهٔ v0.2.0
 
 - `V02-P0-01` با تأیید مالک پروژه/مهندس جان به وضعیت `APPROVED` رسید؛ مالک اجرا `Muse`، وابستگی‌ها و معیار پذیرش در `PROJECT_STATUS.md` و `PROJECT_STATE.md` ثبت شدند.
