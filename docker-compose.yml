@@ -32,16 +32,21 @@ services:
     build:
       context: .
       dockerfile: artifacts/api-server/Dockerfile
+    env_file:
+      - path: .env
+        required: false
     ports:
       - "127.0.0.1:${API_PORT:-3000}:3000"
     environment:
       - PORT=3000
       - DATABASE_URL=postgresql://${POSTGRES_USER:-farakhorasan}:${POSTGRES_PASSWORD:-farakhorasan_password}@db:5432/${POSTGRES_DB:-farakhorasan_db}
-      - NODE_ENV=${NODE_ENV:-development}
+      - NODE_ENV=${NODE_ENV:-production}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - CORS_ORIGIN
       # Secrets are required, never defaulted: a known JWT signing key or a known
       # admin password shipped in the repo is not a secret. Copy .env.example to .env.
       - SESSION_SECRET=${SESSION_SECRET:?SESSION_SECRET is required — copy .env.example to .env}
-      - SEED_TOKEN=${SEED_TOKEN:-sprint0-dev-seed-token}
+      - SEED_TOKEN
       - SEED_ADMIN_USERNAME=${SEED_ADMIN_USERNAME:-امیررضا}
       - SEED_ADMIN_PASSWORD=${SEED_ADMIN_PASSWORD:?SEED_ADMIN_PASSWORD is required — copy .env.example to .env}
     depends_on:

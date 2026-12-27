@@ -1,3 +1,8 @@
+## Unreleased — 2026-12-26 — سخت‌سازی پیش‌فرض‌های Docker Compose و فوروارد پیکربندی (`NODE_ENV=production`)
+
+- در `docker-compose.yml` (سرویس `api`) پیش‌فرض `NODE_ENV` به `${NODE_ENV:-production}` تغییر یافت تا با `artifacts/api-server/Dockerfile` هم‌راستا شود، مقدار پیش‌فرض هاردکدشدهٔ `sprint0-dev-seed-token` از `SEED_TOKEN` حذف شد، `LOG_LEVEL=${LOG_LEVEL:-info}` اضافه شد و با `env_file` اختیاری (`.env` با `required: false`) و pass-through برای `CORS_ORIGIN` و `SEED_TOKEN` مقادیر `.env`/shell به‌صورت تمیز به کانتینر فوروارد می‌شوند.
+- در `.env.example` مقدار `NODE_ENV=production` اضافه شد؛ در `scripts/Verify-Sprint0.ps1` پیش از `docker compose up -d` مقدار `NODE_ENV=development` صریحاً تنظیم و `SEED_TOKEN` بدون fallback هاردکدشده الزامی شد؛ و `docs/09_Development/Deployment.md` برای مستندسازی `NODE_ENV`، `CORS_ORIGIN`، `LOG_LEVEL`، استفادهٔ opt-in از dev-seed و تصویر `postgres:15-alpine` به‌روز شد.
+
 ## Unreleased — 2026-12-23 — بیلد زندهٔ وب در Docker و Docker Compose (`VITE_DEMO_MODE=false`)
 
 - در `artifacts/nadraan/Dockerfile` متغیر ساخت `ARG VITE_DEMO_MODE=false` پیش از دستور بیلد اضافه شد؛ فقط مقادیر دقیق `true` و `false` پیش از اجرای بیلد پذیرفته و عیناً به `pnpm --filter @workspace/nadraan run build` پاس داده می‌شوند. در حالت زنده (`false`)، Node.js همهٔ فایل‌های JS را به‌صورت بازگشتی در `artifacts/nadraan/dist/public/assets/` بررسی می‌کند؛ نبود پوشه یا فایل JS، خطای پیمایش یا خواندن، نوع فایل غیرمنتظره یا وجود `forooshyar_demo_token` باعث شکست بیلد می‌شود. حالت نمایشی صریح (`true`) بدون گیت توکن دمو باقی می‌ماند.
