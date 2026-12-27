@@ -2,9 +2,9 @@
 // Restore farakhorasan_db from a backup-db.mjs JSON snapshot, transactionally,
 // or reset it to a fresh seeded state. Must run under tsx (it imports the
 // TypeScript @workspace/db source, which plain node cannot resolve). Usage:
-//   pnpm --filter @workspace/scripts run restore <backup-file.json>
-//   pnpm --filter @workspace/scripts run restore --seed
-//   node scripts/restore-db.mjs --help
+//   pnpm run db:restore <backup-file.json>
+//   pnpm run db:restore --seed
+//   pnpm run db:restore -- --help
 //
 // Safety: the snapshot is fully parsed and validated BEFORE any mutation, and
 // the truncate+insert runs inside a single transaction, so a corrupt snapshot
@@ -14,68 +14,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import {
-  db,
-  sql,
-  usersTable,
-  refreshTokensTable,
-  customersTable,
-  productsTable,
-  ordersTable,
-  visitsTable,
-  targetsTable,
-  collectionsTable,
-  deliveriesTable,
-  auditLogsTable,
-  settingsTable,
-} from "@workspace/db";
+import { db, sql } from "@workspace/db";
+import { TABLE_MAP, INSERT_ORDER, TIMESTAMP_COLUMNS, SERIAL_ID_TABLES } from "./db-recovery-manifest.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
-
-const TABLE_MAP = {
-  users: usersTable,
-  refresh_tokens: refreshTokensTable,
-  customers: customersTable,
-  products: productsTable,
-  orders: ordersTable,
-  visits: visitsTable,
-  targets: targetsTable,
-  collections: collectionsTable,
-  deliveries: deliveriesTable,
-  audit_logs: auditLogsTable,
-  settings: settingsTable,
-};
-
-// FK-safe insert order (parents before children).
-const INSERT_ORDER = [
-  "users",
-  "settings",
-  "customers",
-  "products",
-  "refresh_tokens",
-  "visits",
-  "orders",
-  "targets",
-  "collections",
-  "deliveries",
-  "audit_logs",
-];
-
-// Columns that hold timestamps (backup JSON stores them as ISO strings).
-const TIMESTAMP_COLUMNS = {
-  users: ["createdAt", "deletedAt"],
-  refresh_tokens: ["expiresAt", "revokedAt", "createdAt"],
-  customers: ["createdAt", "deletedAt"],
-  products: ["createdAt", "deletedAt"],
-  orders: ["createdAt", "deletedAt"],
-  visits: ["checkIn", "checkOut", "createdAt", "deletedAt"],
-  targets: ["startDate", "endDate", "createdAt", "deletedAt"],
-  collections: ["dueDate", "createdAt", "deletedAt"],
-  deliveries: ["deliveredAt", "createdAt", "deletedAt"],
-  audit_logs: ["createdAt"],
-  settings: ["updatedAt"],
-};
 
 function fail(message) {
   console.error(`[RESTORE] ${message}`);
@@ -86,11 +29,11 @@ function printHelp() {
   console.log(`Forooshyar Plus — restore-db.mjs
 
 Usage:
-  node scripts/restore-db.mjs <backup-file.json>   Restore a backup-db.mjs snapshot
-  node scripts/restore-db.mjs --seed               Reset DB to a fresh seeded state
-  node scripts/restore-db.mjs --help               Show this help
+  pnpm run db:restore <backup-file.json>   Restore a backup-db.mjs snapshot
+  pnpm run db:restore --seed               Reset DB to a fresh seeded state
+  pnpm run db:restore -- --help            Show this help
 
-The snapshot is validated (meta + data with all 11 tables, counts matching
+The snapshot is validated (meta + data with all ${INSERT_ORDER.length} tables, counts matching
 row arrays) before any mutation, and the restore runs in a single transaction.
 DATABASE_URL must be set (no silent fallback).`);
 }
@@ -116,7 +59,13 @@ function validateSnapshot(snapshot) {
   if (!snapshot.data || typeof snapshot.data !== "object") {
     return "Snapshot is missing data";
   }
-  for (const name of Object.keys(TABLE_MAP)) {
+  const missingTables = INSERT_ORDER.filter(
+    (name) => !(name in snapshot.data) || !(name in snapshot.meta.tables),
+  );
+  if (missingTables.length > 0) {
+    return `Legacy or incomplete snapshot — missing required table(s): ${missingTables.join(", ")} (expected all ${INSERT_ORDER.length} tables)`;
+  }
+  for (const name of INSERT_ORDER) {
     if (!Array.isArray(snapshot.data[name])) {
       return `Snapshot data.${name} must be an array`;
     }
@@ -152,10 +101,10 @@ async function insertSnapshot(tx, snapshot) {
 }
 
 async function resetSequences(tx) {
-  for (const name of Object.keys(TABLE_MAP)) {
+  for (const name of SERIAL_ID_TABLES) {
     await tx.execute(
       sql.raw(
-        `SELECT setval(pg_get_serial_sequence('${name}', 'id'), COALESCE((SELECT MAX(id) FROM ${name}), 1))`,
+        `SELECT setval(pg_get_serial_sequence('${name}', 'id'), COALESCE((SELECT MAX(id) FROM ${name}), 1), (SELECT MAX(id) IS NOT NULL FROM ${name}))`,
       ),
     );
   }
@@ -211,7 +160,13 @@ async function main() {
       const res = await db.execute(sql.raw(`SELECT COUNT(*)::int AS n FROM ${name}`));
       counts[name] = Number(res.rows[0].n);
     }
-    if (counts.users < 6 || counts.customers < 8 || counts.products < 200) {
+    if (
+      counts.organizations < 1 ||
+      counts.user_organizations < 6 ||
+      counts.users < 6 ||
+      counts.customers < 8 ||
+      counts.products < 200
+    ) {
       fail(`Seed verification failed: ${JSON.stringify(counts)}`);
     }
     console.log(`[RESTORE] Fresh seed restored: ${JSON.stringify(counts)}`);
@@ -219,7 +174,7 @@ async function main() {
   }
 
   if (!fileArg) {
-    console.error("[RESTORE] No backup file given. Usage: node scripts/restore-db.mjs <backup-file.json> | --seed");
+    console.error("[RESTORE] No backup file given. Usage: pnpm run db:restore <backup-file.json> | --seed");
     process.exit(1);
   }
 
