@@ -62,8 +62,9 @@ pnpm run preview:fullstack
 - **Docker (جایگزین):** `docker-compose.yml` سرویس‌های `db` (تصویر `postgres:15-alpine`)، `db-migrate`، `api`
   و `web` را تعریف می‌کند؛ `db-migrate` اسکیما را با `drizzle-kit push` اعمال می‌کند.
   سرویس `api` به‌صورت پیش‌فرض با `NODE_ENV=production` و `LOG_LEVEL=info` بالا می‌آید،
-  فایل `.env` را به‌صورت اختیاری (`required: false`) بارگذاری می‌کند و `CORS_ORIGIN` و
-  `SEED_TOKEN` را بدون مقدار پیش‌فرض از `.env` یا shell فوروارد می‌کند.
+  Docker Compose مقادیر صریح متغیرهای پیکربندی را از `.env` پروژه یا shell می‌گیرد.
+  کل فایل `.env` وارد محیط کانتینر نمی‌شود؛ `CORS_ORIGIN` و `SEED_TOKEN`
+  در صورت تنظیم‌نشدن خالی می‌مانند.
 - **سلامت:** `GET /api/healthz` باید ۲۰۰ با `{"status":"ok"}` بدهد؛
   `node scripts/tunnel-watchdog.mjs` سلامت محلی و تانل را با هم گزارش می‌کند.
 
@@ -75,6 +76,8 @@ pnpm run preview:fullstack
   تنها در صورت نیاز به تست محلی `POST /api/dev/seed-admin` (مانند `scripts/Verify-Sprint0.ps1`)
   مقدار آن را همراه با `NODE_ENV=development` در `.env` یا shell تنظیم کنید. در
   `NODE_ENV=production` روت dev-seed همیشه ۴۰۴ می‌دهد.
+  اسکریپت بررسی Sprint 0 پیش از شروع عملیات، وجود `SEED_TOKEN` و
+  `SEED_ADMIN_PASSWORD` را بررسی می‌کند.
 - بیلد زنده را فقط با `VITE_DEMO_MODE=false` منتشر کنید تا حالت دمو و توکن نمایشی
   از باندل حذف شود.
 - پشتیبان‌گیری قبل از هر استقرار: `node scripts/backup-db.mjs`؛ بازگشت:

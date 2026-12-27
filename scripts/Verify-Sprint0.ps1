@@ -14,6 +14,13 @@ if (Test-Path ".env") {
     }
 }
 
+# Check authentication prerequisites before any build, container startup or database operation.
+$InitialAdminPassword = $env:SEED_ADMIN_PASSWORD
+$RotatedAdminPassword = $env:TEST_ROTATED_PASSWORD ?? "TempRotate456!"
+if (-not $InitialAdminPassword) { throw "SEED_ADMIN_PASSWORD is not set — copy .env.example to .env and set it" }
+$SeedToken = $env:SEED_TOKEN
+if (-not $SeedToken) { throw "SEED_TOKEN is not set — copy .env.example to .env and set it" }
+
 function Assert-Command {
     param([scriptblock]$Command, [string]$Gate, [string]$Desc)
     Write-Host "`n[$Gate] $Desc" -ForegroundColor Cyan
@@ -100,12 +107,6 @@ Assert-Command -Gate "GATE-1.7-06" -Desc "PostgreSQL restore" -Command {
 }
 
 Write-Host "Sprint 0 Verification (Gates 4-6) complete!" -ForegroundColor Green
-
-$InitialAdminPassword = $env:SEED_ADMIN_PASSWORD
-$RotatedAdminPassword = $env:TEST_ROTATED_PASSWORD ?? "TempRotate456!"
-if (-not $InitialAdminPassword) { throw "SEED_ADMIN_PASSWORD is not set — copy .env.example to .env and set it" }
-$SeedToken = $env:SEED_TOKEN
-if (-not $SeedToken) { throw "SEED_TOKEN is not set — copy .env.example to .env and set it" }
 
 # 6.5. GATE-1.7-06.5 Schema sync after restore
 Assert-Command -Gate "GATE-1.7-06.5" -Desc "Drizzle schema sync after restore" -Command {
