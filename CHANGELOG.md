@@ -1,3 +1,7 @@
+## Unreleased — 2026-12-27 — رفع شیفت روزانهٔ `formatJalaliDate` برای تاریخ‌های `YYYY-MM-DD` در UTC
+
+- در `artifacts/nadraan/src/lib/jalali.ts` تابع `formatJalaliDate` اکنون فقط رشته‌های دقیق ۱۰کاراکتری و معتبر تقویمی `YYYY-MM-DD` (بدون سرریز تقویمی یا فاصله/خط جدید) را با `timeZone: "UTC"` قالب‌بندی می‌کند تا در مناطق زمانی با افست منفی (مانند `America/New_York`) دچار شیفت یک‌روزه نشوند؛ سایر ورودی‌ها (سرریز تقویمی، تاریخ نامعتبر، رشته‌های دارای فاصله/خط جدید، مهر زمان کامل و اشیای `Date`) بدون تغییر از مسیر قبلی عبور می‌کنند. تست رگرسیون در `artifacts/nadraan/src/lib/jalali.test.ts` اضافه شد.
+
 ## Unreleased — 2026-12-23 — بیلد زندهٔ وب در Docker و Docker Compose (`VITE_DEMO_MODE=false`)
 
 - در `artifacts/nadraan/Dockerfile` متغیر ساخت `ARG VITE_DEMO_MODE=false` پیش از دستور بیلد اضافه شد؛ فقط مقادیر دقیق `true` و `false` پیش از اجرای بیلد پذیرفته و عیناً به `pnpm --filter @workspace/nadraan run build` پاس داده می‌شوند. در حالت زنده (`false`)، Node.js همهٔ فایل‌های JS را به‌صورت بازگشتی در `artifacts/nadraan/dist/public/assets/` بررسی می‌کند؛ نبود پوشه یا فایل JS، خطای پیمایش یا خواندن، نوع فایل غیرمنتظره یا وجود `forooshyar_demo_token` باعث شکست بیلد می‌شود. حالت نمایشی صریح (`true`) بدون گیت توکن دمو باقی می‌ماند.
