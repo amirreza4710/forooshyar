@@ -20,7 +20,38 @@ COPY artifacts/nadraan ./artifacts/nadraan
 COPY --from=deps /app/lib/api-client-react/node_modules ./lib/api-client-react/node_modules
 COPY --from=deps /app/lib/api-zod/node_modules ./lib/api-zod/node_modules
 COPY --from=deps /app/artifacts/nadraan/node_modules ./artifacts/nadraan/node_modules
-RUN pnpm --filter @workspace/nadraan run build
+ARG VITE_DEMO_MODE=false
+RUN set -eu; \
+    case "${VITE_DEMO_MODE}" in \
+      true|false) ;; \
+      *) echo "ERROR: VITE_DEMO_MODE must be true or false" >&2; exit 1 ;; \
+    esac; \
+    VITE_DEMO_MODE="${VITE_DEMO_MODE}" pnpm --filter @workspace/nadraan run build; \
+    if [ "${VITE_DEMO_MODE}" = "false" ]; then \
+      node -e ' \
+        const fs = require("node:fs"); \
+        const path = require("node:path"); \
+        const root = "artifacts/nadraan/dist/public/assets"; \
+        let count = 0; \
+        function scan(dir) { \
+          if (!fs.lstatSync(dir).isDirectory()) throw new Error("Expected assets directory: " + dir); \
+          for (const name of fs.readdirSync(dir)) { \
+            const file = path.join(dir, name); \
+            const stat = fs.lstatSync(file); \
+            if (stat.isDirectory()) scan(file); \
+            else if (!stat.isFile()) throw new Error("Unexpected asset type: " + file); \
+            else if (name.endsWith(".js")) { \
+              count++; \
+              if (fs.readFileSync(file).includes("forooshyar_demo_token")) { \
+                throw new Error("Live web build unexpectedly contains forooshyar_demo_token: " + file); \
+              } \
+            } \
+          } \
+        } \
+        scan(root); \
+        if (count === 0) throw new Error("Live web build contains no JavaScript assets"); \
+      '; \
+    fi
 
 # ---- Runner Stage ----
 FROM nginx:alpine AS runner

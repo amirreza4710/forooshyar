@@ -219,14 +219,28 @@ router.patch("/collections/:id", requireAuth, requireOrg, async (req, res): Prom
   const orgId = (req as OrgRequest).orgId;
 
   const updated = await db.transaction(async (tx) => {
-    const [existing] = await tx
-      .select()
+    // The first read locates the customer lock only. Authorization and
+    // mutation must use the active row as it exists after acquiring that lock.
+    const [locator] = await tx
+      .select({ customerId: collectionsTable.customerId })
       .from(collectionsTable)
       .where(and(eq(collectionsTable.id, params.data.id), isNull(collectionsTable.deletedAt), orgEq(collectionsTable, orgId)));
 
-    if (!existing) return null;
+    if (!locator) return null;
 
-    await lockCustomerRow(tx, existing.customerId, orgId);
+    await lockCustomerRow(tx, locator.customerId, orgId);
+
+    const [existing] = await tx
+      .select()
+      .from(collectionsTable)
+      .where(and(
+        eq(collectionsTable.id, params.data.id),
+        eq(collectionsTable.customerId, locator.customerId),
+        isNull(collectionsTable.deletedAt),
+        orgEq(collectionsTable, orgId),
+      ));
+
+    if (!existing) return null;
 
     const isFinanceOrSupervisor = isFinanceOrSupervisorRole(user.role);
     if (!isFinanceOrSupervisor && existing.userId !== user.id) {
@@ -256,10 +270,17 @@ router.patch("/collections/:id", requireAuth, requireOrg, async (req, res): Prom
     const [saved] = await tx
       .update(collectionsTable)
       .set(updates)
-      .where(and(eq(collectionsTable.id, existing.id), orgEq(collectionsTable, orgId)))
+      .where(and(
+        eq(collectionsTable.id, existing.id),
+        eq(collectionsTable.customerId, existing.customerId),
+        isNull(collectionsTable.deletedAt),
+        orgEq(collectionsTable, orgId),
+      ))
       .returning();
 
-    await syncCustomerBalance(tx, saved!.customerId, orgId);
+    if (!saved) return null;
+
+    await syncCustomerBalance(tx, saved.customerId, orgId);
 
     await logAudit(tx, {
       userId: user.id,
@@ -267,12 +288,12 @@ router.patch("/collections/:id", requireAuth, requireOrg, async (req, res): Prom
       actorName: user.name,
       action: "COLLECTION_UPDATE",
       entity: "collection",
-      entityId: String(saved!.id),
-      details: { code: saved!.code, ...updates },
+      entityId: String(saved.id),
+      details: { code: saved.code, ...updates },
       ipAddress: req.ip || null,
     });
 
-    return saved!;
+    return saved;
   });
 
   if (!updated) {
@@ -305,14 +326,28 @@ router.delete("/collections/:id", requireAuth, requireOrg, async (req, res): Pro
   const orgId = (req as OrgRequest).orgId;
 
   const deleted = await db.transaction(async (tx) => {
-    const [existing] = await tx
-      .select()
+    // The first read locates the customer lock only. Authorization and
+    // mutation must use the active row as it exists after acquiring that lock.
+    const [locator] = await tx
+      .select({ customerId: collectionsTable.customerId })
       .from(collectionsTable)
       .where(and(eq(collectionsTable.id, params.data.id), isNull(collectionsTable.deletedAt), orgEq(collectionsTable, orgId)));
 
-    if (!existing) return null;
+    if (!locator) return null;
 
-    await lockCustomerRow(tx, existing.customerId, orgId);
+    await lockCustomerRow(tx, locator.customerId, orgId);
+
+    const [existing] = await tx
+      .select()
+      .from(collectionsTable)
+      .where(and(
+        eq(collectionsTable.id, params.data.id),
+        eq(collectionsTable.customerId, locator.customerId),
+        isNull(collectionsTable.deletedAt),
+        orgEq(collectionsTable, orgId),
+      ));
+
+    if (!existing) return null;
 
     if (!isFinanceOrSupervisorRole(user.role)) {
       throw Object.assign(
@@ -324,10 +359,17 @@ router.delete("/collections/:id", requireAuth, requireOrg, async (req, res): Pro
     const [removed] = await tx
       .update(collectionsTable)
       .set({ deletedAt: new Date() })
-      .where(and(eq(collectionsTable.id, existing.id), orgEq(collectionsTable, orgId)))
+      .where(and(
+        eq(collectionsTable.id, existing.id),
+        eq(collectionsTable.customerId, existing.customerId),
+        isNull(collectionsTable.deletedAt),
+        orgEq(collectionsTable, orgId),
+      ))
       .returning();
 
-    await syncCustomerBalance(tx, removed!.customerId, orgId);
+    if (!removed) return null;
+
+    await syncCustomerBalance(tx, removed.customerId, orgId);
 
     await logAudit(tx, {
       userId: user.id,
@@ -335,12 +377,12 @@ router.delete("/collections/:id", requireAuth, requireOrg, async (req, res): Pro
       actorName: user.name,
       action: "COLLECTION_DELETE",
       entity: "collection",
-      entityId: String(removed!.id),
-      details: { code: removed!.code, amount: removed!.amount },
+      entityId: String(removed.id),
+      details: { code: removed.code, amount: removed.amount },
       ipAddress: req.ip || null,
     });
 
-    return removed!;
+    return removed;
   });
 
   if (!deleted) {
