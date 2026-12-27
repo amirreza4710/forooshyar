@@ -185,7 +185,7 @@ forooshyar/
 
 ## ۱۰. دروازه‌های CI (CI Gates)
 
-- **`ai-pr-check.yml`:** تایپ‌چک، gitleaks (اسکن راز)، تست `lib/*`، تست `api-server` روی `postgres:15-alpine` + `db push`، تست+بیلد فرانت‌اند، چک مستندات، و audit وابستگی‌ها.
+- **`ai-pr-check.yml`:** تایپ‌چک، gitleaks (اسکن راز)، تست `lib/*`، تست `api-server` روی `postgres:15-alpine` + `db push`، تست+بیلد فرانت‌اند با `VITE_DEMO_MODE=false` و راستی‌آزمایی نبود `forooshyar_demo_token` در فایل‌های JS بیلدشده (باندل زنده)، چک مستندات، و audit وابستگی‌ها.
 - **`ci-docs-drift.sh` (چک مستندات):**
   - (a) تغییر کد محصول (`artifacts/`، `lib/`، `scripts/`، `package.json` ریشه، `pnpm-workspace.yaml`) بدون به‌روزرسانی `PROJECT_STATUS.md` یا `CHANGELOG.md` → FAIL.
   - (b) `README.md` باید نشانگرهای `<!-- FOROOSHYAR-BANNER:START/END -->` و `https://forooshyar.gerdoo.app` را داشته باشد.
