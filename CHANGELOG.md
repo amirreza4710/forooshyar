@@ -1,9 +1,14 @@
+## Unreleased — 2026-12-28 — کاندید گیت پذیرش بازیابی PR158 در CI
+
+- آماده‌سازی گیت PostgreSQL مصنوعی با پیش‌بررسی سخت‌گیرانهٔ هویت CI، دو دیتابیس و دو نقش تازهٔ محدود، دادهٔ آزمون قطعی ۱۵ جدول، بررسی مستقل محتوا/شمارنده و کنترل بازگشت تراکنش؛ اتصال به test job موجود بدون تغییر workflow. تا اجرای واقعی، بررسی مستقل شواهد و تکمیل گیت، وضعیت پذیرش NOT_RUN/نیازمند بازبینی است و نتیجه محدود، PASS تلقی نمی‌شود.
+
 ## Unreleased — 2026-12-25 — سخت‌سازی اسکریپت‌های بازیابی دیتابیس با مانیفست ۱۵ جدولی (`V02-P0-04`، PR 1)
 
 - ایجاد مانیفست مشترک `scripts/db-recovery-manifest.mjs` شامل همهٔ ۱۵ جدول `public` (از جمله `organizations`، `user_organizations`، `invoice_sequences` و `error_events`) به ترتیب امن FK (کلید خارجی)، ستون‌های timestamp و متادیتای sequence.
 - سخت‌سازی `scripts/backup-db.mjs`: بررسی `information_schema.tables` برای جلوگیری از انحراف اسکیما، خواندن همهٔ جدول‌ها داخل یک تراکنش `REPEATABLE READ` فقط‌خواندنی، توقف سریع با کد خروج ۱ در خطا، و نوشتن اتمیک فایل اسنپ‌شات از طریق فایل موقت و `rename`.
 - سخت‌سازی `scripts/restore-db.mjs`: رد اسنپ‌شات‌های قدیمی ۱۱ جدولی یا ناقص پیش از هرگونه تغییر دیتابیس، درج به ترتیب امن FK، رد کردن ریست sequence برای جدول‌های بدون `id` سریالی (`invoice_sequences`)، پاک‌سازی کامل ۱۵ جدول در حالت `--seed` و به‌روزرسانی راهنما به `pnpm run db:restore`.
 - اصلاح `scripts/verify-integrity.mjs`: افزودن `o.vat_amount` به فرمول `order-parity`، چک انحراف اسکیما با `information_schema.tables`، چک رکوردهای یتیم در `user_organizations` و `invoice_sequences`، و افزودن wrapperهای `verify-integrity`، `db:restore` و `db:verify-integrity` در `scripts/package.json` و `package.json`.
+- **اصلاحیهٔ R3-P0 (`scripts/restore-db.mjs` + `scripts/restore-db.test.mjs`):** افزودن گارد سخت‌گیرانهٔ هدف/محیط پیش از تغییر (`validateTargetEnvironment`: الزام هم‌زمان `NODE_ENV=test`، `RESTORE_DISPOSABLE_TARGET=1`، هاست loopback و `--confirm-target=<host>/<db>`، و رد بدون قیدوشرط `production`، محیط‌های مبهم و هاست‌های راه‌دور بدون override)، رد ایمن `--seed`، اعتبارسنجی دقیق `meta.createdAt`/جدول‌های ناقص یا اضافه/مجموع رکوردها/timestampهای نامعتبر در `validateSnapshot`، اجرای `checkPublicSchemaDrift` پیش از `TRUNCATE` و `verifyCounts` درون همان تراکنش پیش از `commit`، همراه با ۷ تست رگرسیون مصنوعی (in-memory/mock) شامل حفظ کامل ردیف‌های پیشین در شکست درج میانی.
 
 ## Unreleased — 2026-12-23 — بیلد زندهٔ وب در Docker و Docker Compose (`VITE_DEMO_MODE=false`)
 

@@ -12,30 +12,72 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { db, sql } from "@workspace/db";
-import { TABLE_MAP, INSERT_ORDER, TIMESTAMP_COLUMNS, SERIAL_ID_TABLES } from "./db-recovery-manifest.mjs";
+import {
+  TABLE_MAP,
+  INSERT_ORDER,
+  TIMESTAMP_COLUMNS,
+  SERIAL_ID_TABLES,
+  checkPublicSchemaDrift,
+} from "./db-recovery-manifest.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
-
-function fail(message) {
-  console.error(`[RESTORE] ${message}`);
-  process.exit(1);
-}
+const MANAGED_SET = new Set(INSERT_ORDER);
+const LOCAL_DB_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
 
 function printHelp() {
   console.log(`Forooshyar Plus — restore-db.mjs
 
 Usage:
-  pnpm run db:restore <backup-file.json>   Restore a backup-db.mjs snapshot
-  pnpm run db:restore --seed               Reset DB to a fresh seeded state
-  pnpm run db:restore -- --help            Show this help
+  NODE_ENV=test RESTORE_DISPOSABLE_TARGET=1 pnpm run db:restore <backup-file.json> --confirm-target=<host>/<db>
+  pnpm run db:restore -- --help
 
-The snapshot is validated (meta + data with all ${INSERT_ORDER.length} tables, counts matching
-row arrays) before any mutation, and the restore runs in a single transaction.
-DATABASE_URL must be set (no silent fallback).`);
+Safety: target must be a loopback PostgreSQL database with NODE_ENV=test, RESTORE_DISPOSABLE_TARGET=1,
+and exact --confirm-target=<host>/<db>. Remote/ambiguous hosts are unconditionally refused.
+The snapshot is validated (schema drift, meta.createdAt, meta.tables + data with all ${INSERT_ORDER.length} tables,
+valid timestamps, and exact counts) before any mutation, and restore + count verification run inside
+a single transaction. --seed is refused because non-transactional seeding is unsafe.`);
+}
+
+export function validateTargetEnvironment(env = process.env, args = []) {
+  if (!env.DATABASE_URL) {
+    return "DATABASE_URL is not set — refusing to restore against an unknown database.";
+  }
+  let parsed;
+  try {
+    parsed = new URL(env.DATABASE_URL);
+  } catch {
+    return "DATABASE_URL is invalid — refusing to restore against an unverified target.";
+  }
+  if (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") {
+    return `DATABASE_URL has unsupported protocol '${parsed.protocol}' — refusing to restore.`;
+  }
+  const dbName = parsed.pathname.replace(/^\/+/, "");
+  if (!dbName) {
+    return "DATABASE_URL is missing a database name — refusing to restore.";
+  }
+  if (env.NODE_ENV === "production") {
+    return "Refusing destructive restore when NODE_ENV=production.";
+  }
+  if (env.NODE_ENV !== "test") {
+    return `Refusing destructive restore when NODE_ENV is absent or ambiguous ('${env.NODE_ENV ?? ""}'); require NODE_ENV=test.`;
+  }
+  if (env.RESTORE_DISPOSABLE_TARGET !== "1") {
+    return "Refusing destructive restore without explicit disposable target opt-in (set RESTORE_DISPOSABLE_TARGET=1).";
+  }
+  const host = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (!LOCAL_DB_HOSTS.has(host)) {
+    return `Refusing destructive restore against non-loopback or ambiguous host '${host}': only local loopback targets are permitted.`;
+  }
+  const expectedTarget = `${host}/${dbName}`;
+  const confirmArg = Array.isArray(args) ? args.find((a) => a.startsWith("--confirm-target=")) : undefined;
+  const confirmedTarget = confirmArg ? confirmArg.slice("--confirm-target=".length) : "";
+  if (confirmedTarget !== expectedTarget) {
+    return `Refusing destructive restore against unconfirmed target '${expectedTarget}': pass --confirm-target=${expectedTarget}.`;
+  }
+  return null;
 }
 
 function normalizeRows(tableName, rows) {
@@ -49,14 +91,17 @@ function normalizeRows(tableName, rows) {
   });
 }
 
-function validateSnapshot(snapshot) {
+export function validateSnapshot(snapshot) {
   if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) {
     return "Snapshot root must be a JSON object";
   }
-  if (!snapshot.meta || typeof snapshot.meta !== "object" || !snapshot.meta.tables) {
+  if (!snapshot.meta || typeof snapshot.meta !== "object" || Array.isArray(snapshot.meta) || !snapshot.meta.tables || typeof snapshot.meta.tables !== "object" || Array.isArray(snapshot.meta.tables)) {
     return "Snapshot is missing meta.tables";
   }
-  if (!snapshot.data || typeof snapshot.data !== "object") {
+  if (typeof snapshot.meta.createdAt !== "string" || snapshot.meta.createdAt.trim() === "" || Number.isNaN(new Date(snapshot.meta.createdAt).getTime())) {
+    return "Snapshot is missing valid meta.createdAt timestamp";
+  }
+  if (!snapshot.data || typeof snapshot.data !== "object" || Array.isArray(snapshot.data)) {
     return "Snapshot is missing data";
   }
   const missingTables = INSERT_ORDER.filter(
@@ -65,22 +110,45 @@ function validateSnapshot(snapshot) {
   if (missingTables.length > 0) {
     return `Legacy or incomplete snapshot — missing required table(s): ${missingTables.join(", ")} (expected all ${INSERT_ORDER.length} tables)`;
   }
+  const extraDataTables = Object.keys(snapshot.data).filter((k) => !MANAGED_SET.has(k));
+  if (extraDataTables.length > 0) {
+    return `Snapshot data contains unknown/unexpected table(s): ${extraDataTables.join(", ")}`;
+  }
+  const extraMetaTables = Object.keys(snapshot.meta.tables).filter((k) => !MANAGED_SET.has(k));
+  if (extraMetaTables.length > 0) {
+    return `Snapshot meta.tables contains unknown/unexpected table(s): ${extraMetaTables.join(", ")}`;
+  }
+
+  let actualTotal = 0;
   for (const name of INSERT_ORDER) {
     if (!Array.isArray(snapshot.data[name])) {
       return `Snapshot data.${name} must be an array`;
     }
     const expected = snapshot.meta.tables[name];
-    if (typeof expected !== "number" || expected < 0) {
-      return `Snapshot meta.tables.${name} must be a non-negative number`;
+    if (!Number.isInteger(expected) || expected < 0) {
+      return `Snapshot meta.tables.${name} must be a non-negative integer`;
     }
     if (snapshot.data[name].length !== expected) {
       return `Snapshot meta.tables.${name} (${expected}) does not match data.${name}.length (${snapshot.data[name].length})`;
     }
+    actualTotal += expected;
+    const tsCols = TIMESTAMP_COLUMNS[name] || [];
     for (const row of snapshot.data[name]) {
       if (!row || typeof row !== "object" || Array.isArray(row)) {
         return `Snapshot data.${name} contains a non-object row`;
       }
+      for (const col of tsCols) {
+        const val = row[col];
+        if (val !== undefined && val !== null) {
+          if (typeof val !== "string" || val.trim() === "" || Number.isNaN(new Date(val).getTime())) {
+            return `Snapshot data.${name}.${col} contains invalid timestamp/date value`;
+          }
+        }
+      }
     }
+  }
+  if (!Number.isInteger(snapshot.meta.totalRecords) || snapshot.meta.totalRecords !== actualTotal) {
+    return `Snapshot meta.totalRecords (${snapshot.meta.totalRecords}) does not match sum of table counts (${actualTotal})`;
   }
   return null;
 }
@@ -110,103 +178,85 @@ async function resetSequences(tx) {
   }
 }
 
-async function verifyCounts(snapshot) {
+async function verifyCounts(tx, snapshot) {
   for (const name of Object.keys(TABLE_MAP)) {
-    const res = await db.execute(sql.raw(`SELECT COUNT(*)::int AS n FROM ${name}`));
+    const res = await tx.execute(sql.raw(`SELECT COUNT(*)::int AS n FROM ${name}`));
     const live = Number(res.rows[0].n);
     if (live !== snapshot.meta.tables[name]) {
-      fail(`Count mismatch after restore: ${name} live=${live}, snapshot=${snapshot.meta.tables[name]}`);
+      throw new Error(`Count mismatch after restore: ${name} live=${live}, snapshot=${snapshot.meta.tables[name]}`);
     }
   }
 }
 
-function runSeedScript() {
-  return new Promise((resolve) => {
-    const tsxCli = path.join(__dirname, "node_modules", "tsx", "dist", "cli.mjs");
-    const child = spawn(
-      process.execPath,
-      [tsxCli, path.join(__dirname, "src", "seed.ts")],
-      { cwd: rootDir, env: { ...process.env }, stdio: "inherit" },
-    );
-    child.on("close", (code) => resolve(code ?? 1));
-    child.on("error", () => resolve(1));
-  });
-}
+export async function runRestoreCli(args = [], { env = process.env, dbClient = db } = {}) {
+  const err = (msg) => {
+    console.error(`[RESTORE] ${msg}`);
+    return 1;
+  };
 
-async function main() {
-  const args = process.argv.slice(2);
   if (args.includes("--help") || args.includes("-h")) {
     printHelp();
-    process.exit(0);
+    return 0;
   }
-  if (!process.env.DATABASE_URL) {
-    fail("DATABASE_URL is not set — refusing to restore against an unknown database.");
-  }
+
+  const envError = validateTargetEnvironment(env, args);
+  if (envError) return err(envError);
 
   const seedMode = args.includes("--seed");
   const fileArg = args.find((a) => !a.startsWith("-"));
 
-  if (seedMode && fileArg) fail("Pass either a backup file or --seed, not both.");
-
+  if (seedMode && fileArg) return err("Pass either a backup file or --seed, not both.");
   if (seedMode) {
-    console.log("[RESTORE] Resetting database to a fresh seeded state...");
-    await db.transaction(async (tx) => {
-      await truncateAll(tx);
-    });
-    const seedCode = await runSeedScript();
-    if (seedCode !== 0) fail(`Seed script failed with exit code ${seedCode}`);
-    const counts = {};
-    for (const name of Object.keys(TABLE_MAP)) {
-      const res = await db.execute(sql.raw(`SELECT COUNT(*)::int AS n FROM ${name}`));
-      counts[name] = Number(res.rows[0].n);
-    }
-    if (
-      counts.organizations < 1 ||
-      counts.user_organizations < 6 ||
-      counts.users < 6 ||
-      counts.customers < 8 ||
-      counts.products < 200
-    ) {
-      fail(`Seed verification failed: ${JSON.stringify(counts)}`);
-    }
-    console.log(`[RESTORE] Fresh seed restored: ${JSON.stringify(counts)}`);
-    process.exit(0);
+    return err("--seed is refused: truncating before a non-transactional seed script risks data loss on failure. Restore a validated snapshot instead.");
   }
-
   if (!fileArg) {
-    console.error("[RESTORE] No backup file given. Usage: pnpm run db:restore <backup-file.json> | --seed");
-    process.exit(1);
+    return err("No backup file given. Usage: pnpm run db:restore <backup-file.json>");
   }
 
   const filePath = path.isAbsolute(fileArg) ? fileArg : path.join(rootDir, fileArg);
   if (!fs.existsSync(filePath)) {
-    fail(`Backup file not found: ${filePath}`);
+    return err(`Backup file not found: ${filePath}`);
   }
 
   let snapshot;
   try {
     snapshot = JSON.parse(fs.readFileSync(filePath, "utf8"));
-  } catch (err) {
-    fail(`Backup file is not valid JSON (${err.message}) — database untouched.`);
+  } catch (parseErr) {
+    return err(`Backup file is not valid JSON (${parseErr.message}) — database untouched.`);
   }
   const validationError = validateSnapshot(snapshot);
   if (validationError) {
-    fail(`Invalid backup snapshot (${validationError}) — database untouched.`);
+    return err(`Invalid backup snapshot (${validationError}) — database untouched.`);
   }
 
-  console.log(`[RESTORE] Restoring snapshot ${path.basename(filePath)} (${snapshot.meta.totalRecords ?? "?"} records)...`);
+  console.log(`[RESTORE] Restoring snapshot ${path.basename(filePath)} (${snapshot.meta.totalRecords} records)...`);
   try {
-    await db.transaction(async (tx) => {
+    await dbClient.transaction(async (tx) => {
+      const { unmanagedTables, missingTables } = await checkPublicSchemaDrift(tx);
+      if (unmanagedTables.length > 0) {
+        throw new Error(`Unmanaged public table(s) missing from recovery manifest: ${unmanagedTables.join(", ")}`);
+      }
+      if (missingTables.length > 0) {
+        throw new Error(`Expected table(s) missing from public schema: ${missingTables.join(", ")}`);
+      }
       await truncateAll(tx);
       await insertSnapshot(tx, snapshot);
       await resetSequences(tx);
+      await verifyCounts(tx, snapshot);
     });
-  } catch (err) {
-    fail(`Restore failed, transaction rolled back: ${err.message}`);
+  } catch (txErr) {
+    return err(`Restore failed, transaction rolled back: ${txErr.message}`);
   }
-  await verifyCounts(snapshot);
-  console.log("[RESTORE] Restore complete — row counts match the snapshot.");
-  process.exit(0);
+  console.log("[RESTORE] Restore complete — row counts verified inside transaction.");
+  return 0;
 }
 
-main().catch((err) => fail(err.message));
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  runRestoreCli(process.argv.slice(2))
+    .then((code) => process.exit(code))
+    .catch((e) => {
+      console.error(`[RESTORE] ${e.message}`);
+      process.exit(1);
+    });
+}
