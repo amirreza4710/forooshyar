@@ -18,6 +18,8 @@
     "preview:fullstack": "node scripts/start-preview.mjs",
     "kiri:share": "kiri share 3300 --name forooshyar",
     "db:backup": "pnpm --filter @workspace/scripts run backup",
+    "db:restore": "pnpm --filter @workspace/scripts run restore",
+    "db:verify-integrity": "pnpm --filter @workspace/scripts run verify-integrity",
     "watchdog": "node scripts/tunnel-watchdog.mjs",
     "graph:generate": "bash scripts/generate-graph.sh"
   },
