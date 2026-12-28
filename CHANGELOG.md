@@ -1,3 +1,8 @@
+## Unreleased — 2026-12-26 — سخت‌سازی پیش‌فرض‌های Docker Compose و فوروارد پیکربندی (`NODE_ENV=production`)
+
+- در `docker-compose.yml` (سرویس `api`) پیش‌فرض `NODE_ENV` به `${NODE_ENV:-production}` تغییر یافت تا با `artifacts/api-server/Dockerfile` هم‌راستا شود، مقدار پیش‌فرض هاردکدشدهٔ `sprint0-dev-seed-token` از `SEED_TOKEN` حذف شد، `LOG_LEVEL=${LOG_LEVEL:-info}` اضافه شد و با `env_file` اختیاری (`.env` با `required: false`) و pass-through برای `CORS_ORIGIN` و `SEED_TOKEN` مقادیر `.env`/shell به‌صورت تمیز به کانتینر فوروارد می‌شوند.
+- در `.env.example` مقدار `NODE_ENV=production` اضافه شد؛ در `scripts/Verify-Sprint0.ps1` پیش از `docker compose up -d` مقدار `NODE_ENV=development` صریحاً تنظیم و `SEED_TOKEN` بدون fallback هاردکدشده الزامی شد؛ و `docs/09_Development/Deployment.md` برای مستندسازی `NODE_ENV`، `CORS_ORIGIN`، `LOG_LEVEL`، استفادهٔ opt-in از dev-seed و تصویر `postgres:15-alpine` به‌روز شد.
+
 ## Unreleased — 2026-12-25 — سخت‌سازی اسکریپت‌های بازیابی دیتابیس با مانیفست ۱۵ جدولی (`V02-P0-04`، PR 1)
 
 - ایجاد مانیفست مشترک `scripts/db-recovery-manifest.mjs` شامل همهٔ ۱۵ جدول `public` (از جمله `organizations`، `user_organizations`، `invoice_sequences` و `error_events`) به ترتیب امن FK (کلید خارجی)، ستون‌های timestamp و متادیتای sequence.
