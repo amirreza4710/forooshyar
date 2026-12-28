@@ -81,4 +81,69 @@ class Trust(unittest.TestCase):
     def test_missing_or_false_evidence_cannot_be_approved(self):
         for c,h in (({},{}),({"evidenceKind":"isolated-pg-real-candidate","realPgAcceptanceStatus":"REQUIRES_INDEPENDENT_REVIEW","failure":None},{})):
             with self.assertRaises(v.Refused):v.evidence(c,h,H,T,B,RID,JID,{})
+    def test_diagnostic_only_static_fields_and_fail_closed(self):
+        import contextlib, io
+        secret="SYNTHETIC_SECRET https://signed.example.org/private?token=SECRET\nFAKE_RECORD"
+        cases=(
+            (v.Refused(secret),"guard-refused"),
+            (urllib.error.HTTPError(secret,403,secret,{},None),"http-403"),
+            (urllib.error.HTTPError(secret,418,secret,{},None),"http-other"),
+            (urllib.error.URLError(secret),"transport"),
+            (TimeoutError(secret),"timeout"),
+            (KeyError(secret),"data-or-context"),
+            (OSError(secret),"io"),
+            (RuntimeError(secret),"unexpected"),
+        )
+        for error,category in cases:
+            with self.subTest(category=category):
+                def fail():
+                    v.mark("evidence-logs")
+                    raise error
+                out,err=io.StringIO(),io.StringIO()
+                with patch.object(v,"approve",side_effect=fail),patch.object(v.sys,"argv",["receipt","approve"]),contextlib.redirect_stdout(out),contextlib.redirect_stderr(err),self.assertRaises(SystemExit) as raised:
+                    v.main()
+                self.assertEqual(raised.exception.code,1)
+                self.assertEqual(out.getvalue(),"")
+                self.assertEqual(err.getvalue(),"FY162 trusted receipt NOT_VERIFIED (refused or incomplete)\nFY162 trusted receipt diagnostic stage=evidence-logs category="+category+"\n")
+        v.mark(secret)
+        self.assertEqual(v.diagnostic(RuntimeError(secret)),"FY162 trusted receipt diagnostic stage=entry category=unexpected")
+    def test_main_approval_success_and_denial_unchanged(self):
+        import contextlib, io, datetime
+        env={"GITHUB_SHA":B,"GITHUB_RUN_ID":APR,"GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_ACTIONS":"true","RUNNER_ENVIRONMENT":"github-hosted","GITHUB_REPOSITORY":v.REPO,"GITHUB_ACTOR_ID":str(v.OWNER),"GITHUB_ACTOR":v.LOGIN,"GITHUB_TRIGGERING_ACTOR":v.LOGIN,"GITHUB_REF":"refs/heads/main","GITHUB_REF_PROTECTED":"true","GITHUB_RUN_ATTEMPT":"1","GITHUB_WORKFLOW_SHA":B,"GITHUB_WORKFLOW_REF":v.REPO+"/"+v.APPROVER+"@refs/heads/main","GITHUB_EVENT_PATH":"synthetic-event"}
+        data={"inputs":{"candidate_head":H,"candidate_tree":T,"evidence_run_id":RID,"evidence_job_id":JID,"evidence_digest":D}}
+        for digest,tree,stage in ((D,T,None),("f"*64,T,"approval-digest"),(D,"f"*40,"candidate-tree")):
+            def nested(*_):
+                v.mark("candidate-scope")
+                return tree
+            out,err=io.StringIO(),io.StringIO()
+            with patch.dict(os.environ,env,clear=True),patch.object(v.pathlib.Path,"read_bytes",return_value=json.dumps(data).encode()),patch.object(v,"candidate",side_effect=nested),patch.object(v,"verify_run",return_value=(digest,datetime.datetime(2000,1,1,tzinfo=datetime.timezone.utc))) as verify,patch.object(v,"final_binding") as final,patch.object(v.sys,"argv",["receipt","approve"]),contextlib.redirect_stdout(out),contextlib.redirect_stderr(err):
+                if stage is None:
+                    v.main()
+                    self.assertEqual(out.getvalue(),v.canonical({"FY162VerifiedReceipt":v.receipt_fields(H,T,B,RID,JID,D,APR)}).decode("ascii")+"\n")
+                    self.assertEqual(err.getvalue(),"")
+                    final.assert_called_once_with(H,B,T)
+                else:
+                    with self.assertRaises(SystemExit) as raised:v.main()
+                    self.assertEqual(raised.exception.code,1)
+                    self.assertEqual(out.getvalue(),"")
+                    self.assertEqual(err.getvalue(),"FY162 trusted receipt NOT_VERIFIED (refused or incomplete)\nFY162 trusted receipt diagnostic stage="+stage+" category=guard-refused\n")
+                    final.assert_not_called()
+                    if stage=="candidate-tree":verify.assert_not_called()
+    def test_final_binding_diagnostic_restores_stage_after_candidate(self):
+        import contextlib, io
+        for tree,merge in (("f"*40,None),(T,"e"*40)):
+            def nested(*_):
+                v.mark("candidate-scope")
+                return tree
+            def fail():
+                v.final_binding(H,B,T,merge)
+            out,err=io.StringIO(),io.StringIO()
+            bad_merge={"parents":[{"sha":B},{"sha":H}],"tree":{"sha":"f"*40}}
+            with patch.object(v,"candidate",side_effect=nested),patch.object(v,"api",return_value=bad_merge) as api,patch.object(v,"approve",side_effect=fail),patch.object(v.sys,"argv",["receipt","approve"]),contextlib.redirect_stdout(out),contextlib.redirect_stderr(err),self.assertRaises(SystemExit) as raised:
+                v.main()
+            self.assertEqual(raised.exception.code,1)
+            self.assertEqual(out.getvalue(),"")
+            self.assertEqual(err.getvalue(),"FY162 trusted receipt NOT_VERIFIED (refused or incomplete)\nFY162 trusted receipt diagnostic stage=final-binding category=guard-refused\n")
+            if merge is None:api.assert_not_called()
+            else:api.assert_called_once_with("/git/commits/"+merge)
 if __name__=="__main__":unittest.main()

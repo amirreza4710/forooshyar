@@ -36,6 +36,29 @@ NEGATIVE_TEXT=(('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b85
 F_DIAGNOSTICS=(('9a8d99ced9be5173fb66ebf2fe2ae2e7e23c4aa7cb60f4b36914ff8103a8d308', 'cb20e3f7abd9c21d98d3700aa070c685d33688689da0c3792d57e4ac327dd261', 'c1abd894e09ab0ffec880e199af8f79590bc50b953900ca417d481f2e8496566'), ('52e073a8db4e0d8a4232ab32abf73fa9e243b77de57ae69d5251515ff891aeaa', 'd0830f7834499dfad3df8e89f402ad5c858300907e8142ec7711f6a137902b08', 'f7a221355a0dbf33adabcb54d27ad52def861c2dd99dee9a86057fb65d41d762'), ('6744ff9a077b26b969a6d4345c8b7e2f16a871c63bfa6f38c76190432f726025', '67d05bfc28188ff6345cb087ab0335bb7d184519347b0130f5477021c9f467cf', '4e80f513b152bec1a7f55bd947e0494f13371713eae68e9387c43026229b917b'))
 MAX_LOG=4_000_000; MAX_API=3_000_000; MAX_APPROVAL_RUNS=30
 class Refused(Exception): pass
+# Coarse, static diagnostics only: never render exception text or API inputs.
+_DIAGNOSTIC_STAGES=frozenset((
+    "entry","approval-context","approval-inputs","candidate-pr","candidate-main",
+    "candidate-tree","candidate-scope","final-binding","pin-sources","pin-lock-workflow",
+    "evidence-run","evidence-job","evidence-logs","evidence-validation","approval-digest",
+    "preflight-context","preflight-merge","preflight-approvals","preflight-approval-run",
+    "preflight-approval-job","preflight-approval-log","preflight-approval-match",
+    "preflight-approval-digest","preflight-output",
+))
+_diagnostic_stage="entry"
+def mark(stage):
+    global _diagnostic_stage
+    _diagnostic_stage=stage if stage in _DIAGNOSTIC_STAGES else "entry"
+def diagnostic(error):
+    if isinstance(error,Refused): category="guard-refused"
+    elif isinstance(error,urllib.error.HTTPError):
+        category={401:"http-401",403:"http-403",404:"http-404",429:"http-429"}.get(error.code,"http-other") if type(error.code) is int else "http-other"
+    elif isinstance(error,urllib.error.URLError): category="transport"
+    elif isinstance(error,TimeoutError): category="timeout"
+    elif isinstance(error,(KeyError,TypeError,ValueError,UnicodeError)): category="data-or-context"
+    elif isinstance(error,OSError): category="io"
+    else: category="unexpected"
+    return "FY162 trusted receipt diagnostic stage="+(_diagnostic_stage if _diagnostic_stage in _DIAGNOSTIC_STAGES else "entry")+" category="+category
 def need(ok,stage):
     if not ok: raise Refused(stage)
 def sha(b): return hashlib.sha256(b).hexdigest()
@@ -199,21 +222,29 @@ def content(ref,name):
     need(hashlib.sha1(b"blob "+str(len(b)).encode()+b"\0"+b).hexdigest()==x["sha"],"Git blob bytes")
     return x["sha"],b
 def candidate(head,base):
+    mark("candidate-pr")
     need(hex40(head) and hex40(base),"revision syntax")
     p=api("/pulls/162"); need(p.get("state")=="open" and p["head"]["sha"]==head and p["head"]["ref"]==BRANCH and p["head"]["repo"]["full_name"]==REPO and p["base"]["sha"]==base and p["base"]["ref"]=="main" and p["base"]["repo"]["full_name"]==REPO,"current PR refs")
+    mark("candidate-main")
     need(api("/commits/main")["sha"]==base,"current main drift")
+    mark("candidate-tree")
     tree=api("/git/commits/"+head)["tree"]["sha"];need(hex40(tree),"candidate tree")
+    mark("candidate-scope")
     source_scope(api("/compare/"+base+"..."+head),base)
     return tree
 def final_binding(head,base,tree,merge=None):
-    need(candidate(head,base)==tree,"candidate drift immediately before output")
+    current_tree=candidate(head,base)
+    mark("final-binding")
+    need(current_tree==tree,"candidate drift immediately before output")
     if merge is not None:merge_binding(api("/git/commits/"+merge),base,head,tree)
 def pin_sources(head,base):
+    mark("pin-sources")
     pins={name:sha(content(head,name)[1]) for name in FIXED_PINS}
     need(pins==FIXED_PINS,"reviewed source drift")
     run=content(head,RUNNER)[1];p=("const REVIEWED_BASE=\""+base+"\";").encode()
     need(run.count(p)==1 and sha(run.replace(p,("const REVIEWED_BASE=\""+HISTORIC_BASE+"\";").encode(),1))==HISTORIC_RUNNER_SHA,"runner changes beyond reviewed base")
     pins[RUNNER]=sha(run)
+    mark("pin-lock-workflow")
     need(sha(content(head,"pnpm-lock.yaml")[1])==LOCK and content(base,ISOLATED)[0]==ISOLATED_BLOB,"trusted lock/workflow drift")
     return pins
 def get_single_job(rid):
@@ -221,56 +252,78 @@ def get_single_job(rid):
     need(x.get("total_count")==1 and len(x.get("jobs",[]))==1,"exact job count")
     return x["jobs"][0]
 def verify_run(head,tree,base,rid,jid):
+    mark("evidence-run")
     need(hex40(tree) and ident(rid) and ident(jid),"exact evidence IDs")
     r=api("/actions/runs/"+rid);run_metadata(r,rid,base,ISOLATED,"failure")
+    mark("evidence-job")
     j=get_single_job(rid);job_metadata(j,rid,jid,base,"isolated-recovery-evidence","Build then collect isolated synthetic evidence")
+    mark("evidence-logs")
     raw=records(logs(jid),("candidateEvidence","hostObserver"))
-    digest=evidence(raw["candidateEvidence"],raw["hostObserver"],head,tree,base,rid,jid,pin_sources(head,base))
+    pins=pin_sources(head,base)
+    mark("evidence-validation")
+    digest=evidence(raw["candidateEvidence"],raw["hostObserver"],head,tree,base,rid,jid,pins)
     return digest,timestamp(j["completed_at"])
 def receipt_fields(head,tree,base,rid,jid,digest,approval):
     need(all(hex40(x) for x in (head,tree,base)) and all(ident(x) for x in (rid,jid,approval)) and hex64(digest),"receipt fields")
     return {"kind":"FY162_VERIFIED_EXACT_RECEIPT_V1","repository":REPO,"pr":PR,"head":head,"tree":tree,"base":base,"evidenceRunId":rid,"evidenceJobId":jid,"digest":digest,"approvalRunId":approval}
 def approve():
+    mark("approval-context")
     env=os.environ;base=env["GITHUB_SHA"]; appr=env["GITHUB_RUN_ID"]
     need(env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and env.get("GITHUB_ACTIONS")=="true" and env.get("RUNNER_ENVIRONMENT")=="github-hosted" and env.get("GITHUB_REPOSITORY")==REPO and env.get("GITHUB_ACTOR_ID")==str(OWNER) and env.get("GITHUB_ACTOR")==LOGIN and env.get("GITHUB_TRIGGERING_ACTOR")==LOGIN and env.get("GITHUB_REF")=="refs/heads/main" and env.get("GITHUB_REF_PROTECTED")=="true" and env.get("GITHUB_RUN_ATTEMPT")=="1" and env.get("GITHUB_WORKFLOW_SHA")==base and env.get("GITHUB_WORKFLOW_REF")==REPO+"/"+APPROVER+"@refs/heads/main","owner approval context")
+    mark("approval-inputs")
     e=strict(pathlib.Path(env["GITHUB_EVENT_PATH"]).read_bytes());inputs=e.get("inputs",{})
     need(set(inputs)=={"candidate_head","candidate_tree","evidence_run_id","evidence_job_id","evidence_digest"},"owner explicit inputs")
     head,tree,rid,jid,digest=(inputs[k] for k in ("candidate_head","candidate_tree","evidence_run_id","evidence_job_id","evidence_digest"))
     rec=receipt_fields(head,tree,base,rid,jid,digest,appr)
-    need(candidate(head,base)==tree,"candidate tree")
+    current_tree=candidate(head,base)
+    mark("candidate-tree")
+    need(current_tree==tree,"candidate tree")
     actual,ended=verify_run(head,tree,base,rid,jid)
+    mark("approval-digest")
     need(actual==digest and ended<datetime.datetime.now(datetime.timezone.utc),"owner exact digest")
     final_binding(head,base,tree)
     print(canonical({"FY162VerifiedReceipt":rec}).decode("ascii"))
 def preflight():
+    mark("preflight-context")
     env=os.environ
     need(env.get("GITHUB_EVENT_NAME")=="pull_request" and env.get("GITHUB_REPOSITORY")==REPO and env.get("GITHUB_ACTIONS")=="true" and env.get("RUNNER_ENVIRONMENT")=="github-hosted","ordinary preflight context")
     e=strict(pathlib.Path(env["GITHUB_EVENT_PATH"]).read_bytes());target_context(e);p=e["pull_request"]
     head,base,merge=p["head"]["sha"],p["base"]["sha"],env["GITHUB_SHA"]
     need(hex40(merge) and env.get("GITHUB_REF")=="refs/pull/162/merge","ordinary merge context")
     tree=candidate(head,base)
+    mark("preflight-merge")
     merge_binding(api("/git/commits/"+merge),base,head,tree)
+    mark("preflight-approvals")
     runs=api("/actions/workflows/recovery-receipt-verifier.yml/runs?event=workflow_dispatch&head_sha="+base+"&status=success&per_page="+str(MAX_APPROVAL_RUNS))
     need(type(runs.get("total_count")) is int and runs["total_count"]<=MAX_APPROVAL_RUNS and len(runs.get("workflow_runs",[]))==runs["total_count"],"bounded approval runs")
     matches=[]
     for r in runs["workflow_runs"]:
+        mark("preflight-approval-run")
         appr=str(r["id"]);run_metadata(r,appr,base,APPROVER,"success")
+        mark("preflight-approval-job")
         j=get_single_job(appr);jid=str(j["id"]);job_metadata(j,appr,jid,base,"approve-receipt")
+        mark("preflight-approval-log")
         rec=records(logs(jid),("FY162VerifiedReceipt",))["FY162VerifiedReceipt"]
         need(rec==receipt_fields(rec["head"],rec["tree"],rec["base"],rec["evidenceRunId"],rec["evidenceJobId"],rec["digest"],appr),"receipt strict fields")
         if (rec["head"],rec["tree"],rec["base"])==(head,tree,base):
             matches.append((rec,r,j))
+    mark("preflight-approval-match")
     need(len(matches)==1,"one matching post-run owner approval")
     rec,r,j=matches[0];digest,ended=verify_run(head,tree,base,rec["evidenceRunId"],rec["evidenceJobId"])
+    mark("preflight-approval-digest")
     need(digest==rec["digest"] and ended<timestamp(r["created_at"])<=timestamp(j["completed_at"]),"approval digest/time")
     final_binding(head,base,tree,merge)
     # Native needs output, not a GitHub API write. Candidate receives no token.
+    mark("preflight-output")
     with open(env["GITHUB_OUTPUT"],"a",encoding="utf8") as f:f.write("receipt="+canonical({**rec,"merge":merge}).decode("ascii")+"\n")
-if __name__=="__main__":
+def main():
+    mark("entry")
     try:
         need(len(sys.argv)==2 and sys.argv[1] in ("approve","preflight"),"mode")
         (approve if sys.argv[1]=="approve" else preflight)()
-    except Exception:
+    except Exception as error:
         # Never print URLs, credentials, raw evidence or untrusted exception text.
         sys.stderr.write("FY162 trusted receipt NOT_VERIFIED (refused or incomplete)\n")
+        sys.stderr.write(diagnostic(error)+"\n")
         sys.exit(1)
+if __name__=="__main__":main()
