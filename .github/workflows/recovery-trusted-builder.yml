@@ -1,0 +1,120 @@
+# Candidate-free preparation only, not PR162 acceptance.
+# Requires owner/CODEOWNER review and separate owner manual approval.
+name: PR162 trusted builder preparation (not recovery acceptance)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate-free-builder:
+    if: github.repository == 'amirreza4710/forooshyar' && github.ref == 'refs/heads/main' && github.actor == 'amirreza4710' && github.triggering_actor == 'amirreza4710'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check owner-only context
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_ACTOR_ID" = 81428749
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_REF_PROTECTED" = true
+          test "$GITHUB_WORKFLOW_REF" = amirreza4710/forooshyar/.github/workflows/recovery-trusted-builder.yml@refs/heads/main
+          # External exact revision approval must be verified by human reviewer.
+          printf 'workflowRevision=%s\nindependentRevisionApproval=UNVERIFIED_BY_WORKFLOW\n' "$GITHUB_WORKFLOW_SHA"
+      - name: Read fixed trusted base as inert input only
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: d26abeb62e93a85414db0f4aea28efe444866213
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Prepare candidate-free builder
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = d26abeb62e93a85414db0f4aea28efe444866213
+          scratch=$(mktemp -d "${RUNNER_TEMP}/fy-builder.XXXXXX")
+          docker_home=$(mktemp -d "${RUNNER_TEMP}/fy-builder-docker.XXXXXX")
+          mkdir -m 700 "$docker_home/config"
+          trap 'rm -rf -- "$scratch" "$docker_home"' EXIT
+          clean_docker() { env -i PATH="$PATH" HOME="$docker_home" DOCKER_CONFIG="$docker_home/config" DOCKER_BUILDKIT=1 docker "$@"; }
+          export BUILDER_SCRATCH="$scratch"
+          python3 - <<'PY'
+          import base64, hashlib, json, os, pathlib, re, shutil, subprocess, urllib.request, urllib.parse
+          import yaml
+          root=pathlib.Path(os.environ['BUILDER_SCRATCH'])
+          pins={'pnpm-lock.yaml':'055f265ea4acdd96404ab98af35b07ea8db31af4',
+                'pnpm-workspace.yaml':'500e8e2fda1eab2473e2e4842634ec92f9c23dfb',
+                '.npmrc':'61e34c2e5dde6b5b6b9d1a478945726c27993d4b'}
+          for name,digest in pins.items():
+              p=pathlib.Path(name)
+              if not p.is_file() or p.is_symlink(): raise SystemExit('trusted input missing')
+              b=p.read_bytes()
+              if hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()!=digest: raise SystemExit('trusted input pin mismatch')
+              (root/name).write_bytes(b)
+          if hashlib.sha256((root/'pnpm-lock.yaml').read_bytes()).hexdigest()!='30a9cf8b70f7a86634f0f6e08f7792b7d52ef45cb756b610644fa33771163979': raise SystemExit('lock SHA mismatch')
+          lock=yaml.safe_load((root/'pnpm-lock.yaml').read_bytes())
+          packages=lock.get('packages') if isinstance(lock,dict) else None
+          if not isinstance(packages,dict) or not packages: raise SystemExit('lock format unverified')
+          # Registry packages only. Unknown resolutions are a blocker, never a fallback.
+          for entry in packages.values():
+              r=entry.get('resolution',{}) if isinstance(entry,dict) else {}
+              if set(r)-{'integrity','tarball'}: raise SystemExit('nonstandard resolution unverified')
+              if not isinstance(r.get('integrity'),str) or not r['integrity'].startswith('sha512-'): raise SystemExit('package integrity absent')
+              if 'tarball' in r:
+                  u=urllib.parse.urlparse(r['tarball'])
+                  if u.scheme!='https' or u.netloc!='registry.npmjs.org' or u.query or u.fragment or not u.path.startswith('/'): raise SystemExit('nonregistry resolution')
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  raise ValueError("registry redirect refused before follow")
+          opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+          def read_fixed(url,limit):
+              with opener.open(url,timeout=45) as response:
+                  if response.geturl()!=url: raise SystemExit('unexpected redirect')
+                  b=response.read(limit+1)
+                  if len(b)>limit: raise SystemExit('registry response over limit')
+                  return b
+          metadata=json.loads(read_fixed('https://registry.npmjs.org/pnpm/11.21.0',2_000_000))
+          url='https://registry.npmjs.org/pnpm/-/pnpm-11.21.0.tgz'
+          dist=metadata.get('dist',{})
+          if metadata.get('name')!='pnpm' or metadata.get('version')!='11.21.0' or dist.get('tarball')!=url: raise SystemExit('pnpm metadata mismatch')
+          archive=read_fixed(url,50_000_000)
+          observed='sha512-'+base64.b64encode(hashlib.sha512(archive).digest()).decode()
+          if observed!=dist.get('integrity'): raise SystemExit('pnpm integrity mismatch')
+          (root/'pnpm.tgz').write_bytes(archive)
+          print(json.dumps({'pnpmIntegrity':observed,'scope':'REGISTRY_METADATA_CONSISTENCY_ONLY'}))
+          PY
+          cat > "$scratch/Dockerfile" <<'DOCKER'
+          FROM docker.io/library/node@sha256:b68355f52e69a1401b0dfa53f8655f4fe906cf92729e6a5a4b25966de109c975 AS node
+          FROM docker.io/library/postgres@sha256:9b8a3e9df409af98166c2faa940273f65a7a09fe4d5639c12027106aaaf3f8c1
+          COPY --from=node /usr/local/bin/node /usr/local/bin/node
+          COPY --from=node /usr/local/lib/node_modules/npm /opt/npm
+          COPY --from=node /usr/lib/libatomic.so.1* /opt/node-libs/
+          COPY --from=node /usr/lib/libstdc++.so.6* /opt/node-libs/
+          ENV LD_LIBRARY_PATH=/opt/node-libs
+          COPY pnpm.tgz /tmp/pnpm.tgz
+          RUN mkdir -p /opt/pnpm /builder /store && tar -xzf /tmp/pnpm.tgz -C /opt/pnpm --strip-components=1 && rm /tmp/pnpm.tgz && chown -R postgres:postgres /builder /store
+          COPY --chown=postgres:postgres pnpm-lock.yaml pnpm-workspace.yaml .npmrc /builder/
+          USER postgres
+          WORKDIR /builder
+          RUN --network=none test "$(node --version)" = v22.24.0 && test "$(node /opt/npm/bin/npm-cli.js --version)" = 10.9.9 && test "$(node /opt/pnpm/bin/pnpm.cjs --version)" = 11.21.0 && postgres --version | grep -E "^postgres \(PostgreSQL\) 15\."
+          # Only fixed trusted lock/config is present; no project package manifest or candidate code.
+          RUN npm_config_registry=https://registry.npmjs.org/ npm_config_ignore_scripts=true node /opt/pnpm/bin/pnpm.cjs fetch --ignore-scripts --frozen-lockfile --store-dir=/store && test "$(sha256sum pnpm-lock.yaml | cut -d ' ' -f 1)" = 30a9cf8b70f7a86634f0f6e08f7792b7d52ef45cb756b610644fa33771163979
+          ENTRYPOINT []
+          CMD ["node","--version"]
+          DOCKER
+          # Fixed trusted official image refs, build occurs before any acceptance measurement.
+          # No container runtime, PG startup, publication, candidate checkout or execution.
+          # The preparation fetch is networked; independent destination coverage is UNVERIFIED.
+          image_tag="fy162-builder:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          if clean_docker image inspect "$image_tag" >/dev/null 2>&1; then exit 1; fi
+          clean_docker build --platform linux/amd64 -t "$image_tag" "$scratch"
+          image_id=$(clean_docker image inspect --format '{{.Id}}' "$image_tag")
+          test "$(clean_docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image_tag")" = linux/amd64
+          printf 'imageId=%s\n' "$image_id"
+          printf '%s\n' 'BUILDER_PREPARATION_ONLY_PENDING_REVIEW; packageFetchDestinationCoverage=UNVERIFIED; offlineInstall=NOT_RUN; nativeDependencies=UNVERIFIED; imageTransfer=NOT_RUN; pr162AcceptanceStatus=NOT_RUN'
+          # This is an ephemeral hosted runner; do not publish/save/export the image.
