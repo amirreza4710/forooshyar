@@ -34,7 +34,7 @@ const SOURCE_PINS=Object.freeze({
   "scripts/db-recovery-manifest.mjs":"c709026f67a27c3dde7d69e24478f7ec4b4dfbac8d560869186ae55fb2f96eb6",
 });
 const WORKFLOW_BLOB="1dfada2580959b1d8ff6dc66667d8d6948e7cb8c";
-const REVIEWED_BASE="baf30609ae84975c4943b2e3b43fda0160e5b7d9";
+const REVIEWED_BASE="65dbc624c66887c6cee8b3dd92adb6c1e95c3fc0";
 const CI_CONTROL_URL_SHA="5e7fa3cf076fcbfae304254ed5ed9f2b24ac553270c29a9ea4d80819e14e0157";
 const sha256=x=>createHash("sha256").update(x).digest("hex");
 const uniq=()=>randomBytes(12).toString("hex");
