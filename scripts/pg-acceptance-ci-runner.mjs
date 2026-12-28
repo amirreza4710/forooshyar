@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { evaluateCiPreflight, PRECHECK_ONLY, APPROVED_HEAD_REF } from "./pg-acceptance-ci-preflight.mjs";
 import { MANAGED_TABLES, SERIAL_TABLES, makeSyntheticRows } from "./pg-acceptance-ci-fixtures.mjs";
+import { ACCOUNTING_CASES, makeAccountingRows } from "./pg-acceptance-accounting-fixtures.mjs";
 import { canonicalRows,compareRows,expectedSequenceState,compareSequenceState,makeSnapshot,sqlColumn } from "./pg-acceptance-ci-oracle.mjs";
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
@@ -21,7 +22,13 @@ const SOURCE_PINS=Object.freeze({
   "scripts/restore-db.mjs":"b0f96ce2a2c26d3530ff5daf8ba617293d97777f7e8babe6931c8c2c14d0e7d9",
   "scripts/restore-db.test.mjs":"72c865e457da75a8af8d2cc5c635b96fa787e78a79e778fc68da42f955426134",
   "scripts/backup-db.mjs":"491605a06962f214d2cf200820f5ee03841e1e85473398776ce43772ca59369c",
-  "scripts/verify-integrity.mjs":"952e3b76b22411e49f385310f127bb29c15606bdf778ffeb5732806969428389",
+  "scripts/verify-integrity.mjs":"89bc9116a3af47c6b98d5da3e83bb643d41160a25e018203349d19b16b89c6ea",
+  "scripts/customer-balance-check.mjs":"6ddc06b33d4422fe99f7e034f3f66ee173b1a5f67aa339af780847494c35f07c",
+  "scripts/customer-balance-check.test.mjs":"86bf451dca41a32fb78fcb668ba04f3bb28f152db8fb6d11c49811620f59948d",
+  "scripts/pg-acceptance-accounting-fixtures.mjs":"83ba11dfc4ba8b111619b7f3790d98ce46bfc9b12e04d82b575f229c873da8be",
+  "scripts/pg-acceptance-accounting-fixtures.test.mjs":"9518446599dc0efffce9280c47a5ed0890875c1b3ea3e21a4570731a34ee1f97",
+  "scripts/pg-acceptance-ci-fixtures.mjs":"ce498f1262fb78ed560bd77a785babfb0cefd67a86ee8178b5f7cca1451299a9",
+  "scripts/pg-acceptance-ci-oracle.mjs":"ff19e4f74fb8e9b01fbd0e8af29c1fd9f419c062b951615c0b7ac2c0d45e316d",
   "scripts/db-recovery-manifest.mjs":"c709026f67a27c3dde7d69e24478f7ec4b4dfbac8d560869186ae55fb2f96eb6",
 });
 const WORKFLOW_BLOB="1dfada2580959b1d8ff6dc66667d8d6948e7cb8c";
@@ -354,6 +361,46 @@ export async function runCiAcceptance(){
     assert.equal(verified.exitCode,0,"synthetic fixture integrity verification failed");
     assertPreserved(afterRows,afterSeq,await readRows(a),await readSequences(a));
     // The fixture-source database is independent and must be unchanged.
+    assertPreserved(backupBefore,backupSeqBefore,await readRows(b),await readSequences(b));
+
+    // Separate accounting witness F, only after the original A-E/D2 evidence.
+    // Reuse the already attested disposable target A. B remains unchanged.
+    for(const spec of ACCOUNTING_CASES){
+      await attestTarget(admin,a);
+      const rows=makeAccountingRows(spec.id);
+      const f={id:"F",case:spec.id,expected:spec,steps:[]};observations.push(f);
+      const fixtureFile=write("accounting-"+spec.id+".json",makeSnapshot(rows,"2026-01-15T10:00:00.000Z"));
+      f.snapshotSha256=sha256(fs.readFileSync(fixtureFile));
+      const loaded=child(path.join(ROOT,"scripts/restore-db.mjs"),[fixtureFile,confirm],a,home,redactions);
+      f.steps.push({operation:"fixture-load",...loaded});
+      assert.equal(loaded.executionStatus,"COMPLETED");
+      assert.equal(loaded.exitCode,0,"synthetic accounting fixture failed to load");
+      await attestTarget(admin,a);
+      f.beforeRows=await readRows(a);f.beforeSeq=await readSequences(a);
+      assert.deepEqual(compareRows(rows,f.beforeRows),[]);
+      assert.deepEqual(compareSequenceState(expectedSequenceState(rows),f.beforeSeq),[]);
+      const checkedAccounting=child(path.join(ROOT,"scripts/verify-integrity.mjs"),[],a,home,redactions);
+      f.steps.push({operation:"accounting-verify",...checkedAccounting});
+      assert.equal(checkedAccounting.executionStatus,"COMPLETED");
+      f.afterRows=await readRows(a);f.afterSeq=await readSequences(a);
+      assertPreserved(f.beforeRows,f.beforeSeq,f.afterRows,f.afterSeq);
+      assert.equal(checkedAccounting.exitCode,spec.exitCode,"unexpected accounting verifier result");
+      const output=checkedAccounting.stdout;
+      assert.ok(output.includes(spec.noOrder+" customer(s) without scoped order history retain the opening-balance exception"),"opening-balance witness missing");
+      if(spec.drift){
+        assert.ok(output.includes(spec.drift+" of "+(spec.matched+spec.drift)+" checked customer(s) have balance drift"),"wrong-balance witness missing");
+      }else{
+        assert.ok(output.includes(spec.matched+" checked customer(s) match the scoped ledger"),"scoped ledger witness missing");
+      }
+      if(spec.unverified){
+        assert.ok(output.includes(spec.unverified+" customer(s) cannot be verified because relevant organization data is missing"),"legacy organization witness missing");
+      }
+      if(spec.exitCode===0){
+        assert.ok(output.includes("[INTEGRITY] PASSED"),"positive verifier witness missing");
+      }else{
+        assert.ok(output.includes("[INTEGRITY] FAILED — 1 check(s) failed."),"unexpected additional verifier failure");
+      }
+    }
     assertPreserved(backupBefore,backupSeqBefore,await readRows(b),await readSequences(b));
   }catch(e){
     failure=redact(String(e?.message??e),[process.env.DATABASE_URL,...resources.flatMap(r=>[r.url,r.password])]);

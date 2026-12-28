@@ -7,6 +7,19 @@ import { spawnSync } from "node:child_process";
 import { test, expect } from "vitest";
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"../../../..");
+// Pure tests are discovered by existing API CI even outside the real recovery
+// gate; the child gets no DB URL or other ambient connection configuration.
+test("PR162 accounting source and synthetic fixture contracts (no DB)",()=>{
+  const r=spawnSync(process.execPath,["--test",
+    path.join(root,"scripts/customer-balance-check.test.mjs"),
+    path.join(root,"scripts/pg-acceptance-accounting-fixtures.test.mjs"),
+  ],{cwd:root,env:{CI:"true",TZ:"UTC"},timeout:10_000,shell:false,encoding:"utf8",maxBuffer:256*1024});
+  if(r.stdout)console.info(r.stdout);
+  if(r.stderr)console.error(r.stderr);
+  expect(r.error).toBeUndefined();expect(r.signal).toBeNull();
+  expect(r.status,"pure accounting tests failed or did not complete").toBe(0);
+});
+
 const ci=process.env.GITHUB_ACTIONS==="true";
 let eventHeadRef;
 if(ci&&process.env.GITHUB_EVENT_PATH){
