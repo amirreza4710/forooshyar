@@ -10,13 +10,13 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 const REPO = "amirreza4710/forooshyar";
-const BASE = "4e1458b05c03131560ac481444e37a1ab499a646";
+const BASE = "65dbc624c66887c6cee8b3dd92adb6c1e95c3fc0";
 const HEAD_REF = "stitch/harden-docker-compose-defaults-jm0-55f35bf5-f6f8-46e0-b179-a8478a9c0d2b";
 const PR_REF = "refs/pull/160/merge";
 const PINS = {
   "docker-compose.yml": "374466bf974a72025415bb4c0c80e412b89f41ae",
   "scripts/Verify-Sprint0.ps1": "df490a8b7502bdfcf7fba897be2f9c6ebb9e52a9",
-  ".github/workflows/ai-pr-check.yml": "1dfada2580959b1d8ff6dc66667d8d6948e7cb8c",
+  ".github/workflows/ai-pr-check.yml": "09898974d6cb5f239ccd05bd89e916f1512f6d44",
   "artifacts/api-server/vitest.config.ts": "e0404124275a5dbf5cd6ea4446b7df64ea293e73",
 };
 const requireCheck = (condition, label) => { if (!condition) throw Error("PR160 config check: " + label); };
