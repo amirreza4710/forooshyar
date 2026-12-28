@@ -1,0 +1,351 @@
+# LOCAL REVIEW CANDIDATE. Separate capability probe, NOT PR162 acceptance.
+# Manual execution requires separate owner/CODEOWNER approval on trusted main.
+# No checkout, arbitrary inputs, candidate code, PostgreSQL, or external probe.
+name: PR162 isolation capability probe (not recovery acceptance)
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  capability-only:
+    name: Synthetic network-none capability only
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Inspect fixed official image and own disposable container
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import datetime
+          import hashlib
+          import json
+          import os
+          import platform
+          import re
+          import secrets
+          import shutil
+          import subprocess
+          import tempfile
+          import time
+
+          REPO = "amirreza4710/forooshyar"
+          OWNER_LOGIN = "amirreza4710"
+          OWNER_ACTOR_ID = "81428749"
+          WORKFLOW_REF = REPO + "/.github/workflows/recovery-isolation-capability-probe.yml@refs/heads/main"
+          IMAGE_DIGEST = "sha256:9b8a3e9df409af98166c2faa940273f65a7a09fe4d5639c12027106aaaf3f8c1"
+          IMAGE_REF = "docker.io/library/postgres:15-alpine@" + IMAGE_DIGEST
+          DATA_VOLUME = "/var/lib/postgresql/data"
+          USER = "65534:65534"
+          RUN_COMMAND = "exec sleep 120"
+          META = 'set -eu; test "$(id -u)" = 65534; n=$(ls -1 /sys/class/net); test "$n" = lo'
+          META_VOLUME = META + '; v=$(ls -A /var/lib/postgresql/data); test -z "$v"'
+          OWNER_LABEL = "org.forooshyar.capability-probe"
+          ANONYMOUS_LABEL = "com.docker.volume.anonymous"
+          HEX40 = r"[a-f0-9]{40}"
+          HEX64 = r"[a-f0-9]{64}"
+
+          def require(ok):
+              if not ok:
+                  raise ValueError("capability precondition not satisfied")
+
+          def match(pattern, value):
+              return isinstance(value, str) and re.fullmatch(pattern, value) is not None
+
+          def utc():
+              return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+          def context():
+              env = os.environ
+              require(env.get("GITHUB_ACTIONS") == "true" and env.get("RUNNER_ENVIRONMENT") == "github-hosted")
+              require(env.get("GITHUB_REPOSITORY") == REPO and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch")
+              require(env.get("GITHUB_REF") == "refs/heads/main" and env.get("GITHUB_WORKFLOW_REF") == WORKFLOW_REF)
+              sha = env.get("GITHUB_SHA")
+              require(match(HEX40, sha) and env.get("GITHUB_WORKFLOW_SHA") == sha)
+              run_id, attempt = env.get("GITHUB_RUN_ID"), env.get("GITHUB_RUN_ATTEMPT")
+              require(match(r"[1-9][0-9]{0,19}", run_id) and match(r"[1-9][0-9]{0,19}", attempt))
+              require(platform.system() == "Linux" and platform.machine() == "x86_64")
+              return {"workflowRevision": sha, "runId": run_id, "runAttempt": attempt}
+
+          def require_owner_manual_dispatch(env):
+              # The external operator must be the owner manually dispatching
+              # the independently reviewed exact default-branch revision/YAML.
+              # No app/agent dispatch or retry. These GitHub context checks do
+              # not authenticate the separate human revision approval receipt;
+              # reviewers must match the logged actual revision/hash afterward.
+              require(env.get("GITHUB_ACTOR") == OWNER_LOGIN and
+                      env.get("GITHUB_TRIGGERING_ACTOR") == OWNER_LOGIN and
+                      env.get("GITHUB_ACTOR_ID") == OWNER_ACTOR_ID and
+                      env.get("GITHUB_RUN_ATTEMPT") == "1")
+
+          class Probe:
+              def __init__(self, info, temp):
+                  self.info = info
+                  self.temp = temp
+                  self.docker = shutil.which("docker")
+                  require(self.docker and os.path.isabs(self.docker))
+                  # No ambient Docker context, credentials, secrets or GitHub token.
+                  self.env = {"PATH": os.environ.get("PATH", ""), "HOME": temp,
+                              "DOCKER_CONFIG": os.path.join(temp, "docker-config"), "LANG": "C.UTF-8"}
+                  os.mkdir(self.env["DOCKER_CONFIG"], 0o700)
+                  self.deadline = time.monotonic() + 300
+                  self.cleanup_deadline = None
+                  self.nonce = secrets.token_hex(16)
+                  self.name = "fy162-cap-" + info["runId"] + "-" + info["runAttempt"] + "-" + self.nonce
+                  self.label = OWNER_LABEL + "=" + self.nonce
+                  self.stage = "image-prepare"
+                  self.image_id = None
+                  self.volume_declared = False
+                  self.declared_volume_paths = ()
+                  self.previous_volumes = None
+                  self.create_attempted = False
+                  self.create_confirmed = False
+                  self.run_policy_completed = False
+                  self.cid = None
+                  self.owned_volumes = set()
+
+              def command(self, args, timeout=10):
+                  # All args are fixed or independently validated run-owned identifiers.
+                  deadline = self.cleanup_deadline or self.deadline
+                  remaining = int(deadline - time.monotonic())
+                  require(remaining > 0)
+                  r = subprocess.run([self.docker, *args], cwd=self.temp, env=self.env,
+                                     stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                     timeout=min(timeout, remaining), shell=False, check=False)
+                  require(r.returncode == 0 and len(r.stdout) <= 2 * 1024 * 1024 and
+                          len(r.stderr) <= 2 * 1024 * 1024)
+                  return r.stdout.strip()
+
+              def one_json(self, args):
+                  result = json.loads(self.command(args))
+                  require(isinstance(result, list) and len(result) == 1 and isinstance(result[0], dict))
+                  return result[0]
+
+              def volume_names(self):
+                  # Read-only host inventory; never printed or used for broad removal.
+                  names = self.command(["volume", "ls", "--format", "{{.Name}}"]).splitlines()
+                  require(len(names) == len(set(names)))
+                  return set(names)
+
+              def container_ids(self, selector):
+                  ids = self.command(["container", "ls", "--all", "--no-trunc",
+                                      "--filter", selector, "--format", "{{.ID}}"]).splitlines()
+                  require(all(match(HEX64, x) for x in ids) and len(ids) == len(set(ids)))
+                  return ids
+
+              def verified_image(self, reference):
+                  image = self.one_json(["image", "inspect", reference])
+                  require(image.get("Os") == "linux" and image.get("Architecture") == "amd64")
+                  image_id = image.get("Id")
+                  require(match("sha256:" + HEX64, image_id))
+                  names = {"postgres@" + IMAGE_DIGEST, "library/postgres@" + IMAGE_DIGEST,
+                           "docker.io/library/postgres@" + IMAGE_DIGEST}
+                  require(any(x in names for x in (image.get("RepoDigests") or [])))
+                  config = image["Config"]
+                  declared = config.get("Volumes") or {}
+                  require(isinstance(declared, dict) and set(declared) in (set(), {DATA_VOLUME}))
+                  require(not declared or declared[DATA_VOLUME] == {})
+                  image_env = config.get("Env") or []
+                  forbidden = {"POSTGRES_PASSWORD", "POSTGRES_PASSWORD_FILE", "SESSION_SECRET",
+                               "SEED_TOKEN", "SEED_ADMIN_PASSWORD", "DATABASE_URL", "GITHUB_TOKEN"}
+                  require(not any(x.split("=", 1)[0] in forbidden for x in image_env))
+                  return image_id, tuple(sorted(declared)), image_env
+
+              def image_prepare(self):
+                  # The ONLY permitted registry operation, before measurement.
+                  self.command(["pull", "--platform", "linux/amd64", IMAGE_REF], timeout=120)
+                  self.image_id, self.declared_volume_paths, self.image_env = self.verified_image(IMAGE_REF)
+                  self.volume_declared = DATA_VOLUME in self.declared_volume_paths
+                  self.previous_volumes = self.volume_names()
+
+              def reverify_image_provenance(self):
+                  # Local inspect only. No pull or mutable tag resolution.
+                  require(self.verified_image(self.image_id) ==
+                          (self.image_id, self.declared_volume_paths, self.image_env))
+
+              def owned_container(self, cid):
+                  require(match(HEX64, cid))
+                  c = self.one_json(["container", "inspect", cid])
+                  require(c.get("Id") == cid and c.get("Name") == "/" + self.name and c.get("Image") == self.image_id)
+                  require((c.get("Config", {}).get("Labels") or {}).get(OWNER_LABEL) == self.nonce)
+                  return c
+
+              def verified_volumes(self, c):
+                  # Repeat explicit-mount exclusion on every provenance check,
+                  # not only in the initial or successful observation path.
+                  host = c["HostConfig"]
+                  require(not host.get("Binds") and not host.get("Mounts") and not host.get("VolumesFrom"))
+                  mounts = c.get("Mounts") or []
+                  require(len(mounts) == int(self.volume_declared))
+                  if not self.volume_declared:
+                      return set()
+                  mount = mounts[0]
+                  name = mount.get("Name")
+                  require(mount.get("Type") == "volume" and mount.get("Destination") == DATA_VOLUME)
+                  require(self.declared_volume_paths == (DATA_VOLUME,))
+                  require(mount.get("Driver") == "local" and match(HEX64, name))
+                  require(self.previous_volumes is not None and name not in self.previous_volumes)
+                  volume = self.one_json(["volume", "inspect", name])
+                  require(volume.get("Name") == name and volume.get("Driver") == "local")
+                  require(volume.get("Scope") == "local" and not volume.get("Options"))
+                  # Random-looking name alone does not prove anonymity. Refuse
+                  # volume deletion if the daemon's anonymous marker is missing,
+                  # unexpected, or accompanied by other ownership labels.
+                  require(volume.get("Labels") == {ANONYMOUS_LABEL: ""})
+                  require(self.container_ids("volume=" + name) == [c["Id"]])
+                  return {name}
+
+              def policy(self, c, running):
+                  host, config, net = c["HostConfig"], c["Config"], c["NetworkSettings"]
+                  require(c["State"]["Running"] is running and host.get("NetworkMode") == "none")
+                  require(host.get("IpcMode") == "none" and host.get("PidMode") in ("", "private", None))
+                  require(host.get("UTSMode") in ("", "private", None) and host.get("CgroupnsMode") in ("", "private", None))
+                  require(host.get("Privileged") is False and host.get("ReadonlyRootfs") is True)
+                  require(not host.get("CapAdd") and "ALL" in (host.get("CapDrop") or []))
+                  require(set(host.get("SecurityOpt") or []) in ({"no-new-privileges"}, {"no-new-privileges:true"}))
+                  for key in ("Binds", "Mounts", "VolumesFrom", "Tmpfs", "Devices",
+                              "DeviceRequests", "DeviceCgroupRules", "ExtraHosts", "Links", "PortBindings"):
+                      require(not host.get(key))
+                  require(host.get("PublishAllPorts") is False)
+                  require(config.get("User") == USER and config.get("Entrypoint") == ["/bin/sh"])
+                  require(config.get("Cmd") == ["-c", RUN_COMMAND] and (config.get("Env") or []) == self.image_env)
+                  health = config.get("Healthcheck")
+                  require(health is None or health.get("Test") == ["NONE"])
+                  require(config.get("OpenStdin") is False and config.get("Tty") is False)
+                  require(all(not bindings for bindings in (net.get("Ports") or {}).values()))
+                  networks = net.get("Networks") or {}
+                  require(set(networks) <= {"none"})
+                  for endpoint in networks.values():
+                      require(not any(endpoint.get(k) for k in ("IPAddress", "Gateway", "GlobalIPv6Address", "IPv6Gateway")))
+                  return self.verified_volumes(c)
+
+              def run(self):
+                  self.image_prepare()
+                  self.stage = "create"
+                  start = utc()
+                  self.create_attempted = True
+                  # No explicit mount. Only the image's single declared anonymous
+                  # volume, if any, may exist, and its unique ownership is proven.
+                  cid = self.command(["create", "--pull=never", "--name", self.name,
+                      "--label", self.label, "--network", "none", "--ipc", "none",
+                      "--user", USER, "--read-only", "--cap-drop", "ALL",
+                      "--security-opt", "no-new-privileges:true", "--pids-limit", "32", "--memory", "128m",
+                      "--no-healthcheck", "--entrypoint", "/bin/sh", self.image_id, "-c", RUN_COMMAND])
+                  require(match(HEX64, cid))
+                  self.cid, self.create_confirmed = cid, True
+                  self.owned_volumes = self.policy(self.owned_container(cid), False)
+                  self.stage = "observe"
+                  self.command(["start", cid])
+                  observed = self.policy(self.owned_container(cid), True)
+                  require(observed == self.owned_volumes)
+                  # Fixed read-only metadata command in the official inert image.
+                  script = META_VOLUME if self.volume_declared else META
+                  require(self.command(["exec", "--user", USER, cid, "/bin/sh", "-c", script]) == "")
+                  require(self.command(["exec", "--user", USER, cid, "/bin/sh", "-c", script]) == "")
+                  require(self.policy(self.owned_container(cid), True) == observed)
+                  self.run_policy_completed = True
+                  return {"measurementStartUtc": start, "measurementEndUtc": utc(),
+                          "configuredNetworkNone": True, "observedLoopbackOnly": True,
+                          "nonRootMetadataProcess": True, "imageDeclaredVolumeCount": len(observed),
+                          "declaredVolumeContent": "VERIFIED_EMPTY" if observed else "NOT_APPLICABLE",
+                          "containerIdDigest": hashlib.sha256(cid.encode("ascii")).hexdigest()}
+
+              def cleanup(self):
+                  if not self.create_attempted:
+                      return "NOT_CREATED", 0
+                  self.cleanup_deadline = time.monotonic() + 75
+                  ids = self.container_ids("label=" + self.label)
+                  if not ids:
+                      # A failed/timed-out create is never a clean receipt.
+                      require(self.create_confirmed and self.cid is not None)
+                      raise ValueError("container disappeared without observed removal")
+                  require(len(ids) == 1 and (self.cid is None or ids[0] == self.cid))
+                  cid = ids[0]
+                  owned = self.owned_container(cid)
+                  volumes = None
+                  # A create timeout/uncertain result or any rejected measured
+                  # policy cannot authorize deleting a volume. Only a completed
+                  # exact run may attempt to re-prove the image and full policy.
+                  if self.create_confirmed and self.cid == cid and self.run_policy_completed:
+                      try:
+                          self.reverify_image_provenance()
+                          running = owned["State"]["Running"]
+                          require(isinstance(running, bool))
+                          volumes = self.policy(owned, running)
+                          require(volumes == self.owned_volumes)
+                      except Exception:
+                          volumes = None
+                  if owned["State"]["Running"]:
+                      self.command(["stop", "--time", "5", cid])
+                  stopped = self.owned_container(cid)
+                  require(stopped["State"]["Running"] is False)
+                  if volumes is not None:
+                      try:
+                          self.reverify_image_provenance()
+                          require(self.policy(stopped, False) == volumes)
+                      except Exception:
+                          volumes = None
+                  # -v is allowed only with positive proof of the exact
+                  # image-declared anonymous volume(s), before AND after stop.
+                  if volumes:
+                      self.command(["rm", "-v", cid])
+                  else:
+                      # Identity-confirmed own container only; no ambiguous
+                      # volume deletion, even when one was seen earlier.
+                      self.command(["rm", cid])
+                  require(self.container_ids("label=" + self.label) == [])
+                  require(volumes is not None and self.create_confirmed and self.run_policy_completed)
+                  after = self.volume_names()
+                  require(not (after & volumes) and not (after - self.previous_volumes))
+                  return "VERIFIED_OWN_CONTAINER_AND_VOLUMES_ABSENT", len(volumes)
+
+          def main():
+              status, stage, cleanup, removed = "HOLD", "context", "NOT_CREATED", 0
+              owner_context = "NOT_VERIFIED"
+              info, record, image_id = {}, {}, None
+              probe = None
+              try:
+                  info = context()
+                  stage = "owner-manual-dispatch"
+                  require_owner_manual_dispatch(os.environ)
+                  owner_context = "MATCHED_OWNER_FIRST_ATTEMPT"
+                  stage = "host-tool"
+                  with tempfile.TemporaryDirectory(prefix="fy162-cap-") as temp:
+                      try:
+                          probe = Probe(info, temp)
+                          record = probe.run()
+                          image_id = probe.image_id
+                          status = "CAPABILITY_ONLY_PASS_PENDING_EXTERNAL_REVIEW"
+                      except Exception:
+                          status = "HOLD"
+                      finally:
+                          if probe is not None:
+                              stage = probe.stage
+                              image_id = probe.image_id if match("sha256:" + HEX64, probe.image_id) else None
+                              try:
+                                  cleanup, removed = probe.cleanup()
+                              except Exception:
+                                  cleanup = "UNVERIFIED"
+                                  status = "HOLD"
+                  if cleanup != "VERIFIED_OWN_CONTAINER_AND_VOLUMES_ABSENT":
+                      status = "HOLD"
+              except Exception:
+                  status = "HOLD"
+              # Emit bounded metadata only. No rendered env, raw inspect/logs,
+              # paths, volume names, credentials, failure dumps or caller input.
+              result = {"scope": "CAPABILITY_ONLY_NOT_PR162_ACCEPTANCE", **info,
+                        "status": status, "stage": stage, "ownerDispatchContext": owner_context,
+                        "independentRevisionApproval": "UNVERIFIED_BY_WORKFLOW",
+                        "imageDigest": IMAGE_DIGEST,
+                        "imageId": image_id, "cleanup": cleanup, "removedOwnVolumeCount": removed,
+                        "cleanupCheckedUtc": utc(), "externalConnectionAttempts": "UNVERIFIED",
+                        "pr162AcceptanceStatus": "NOT_RUN"}
+              if status == "CAPABILITY_ONLY_PASS_PENDING_EXTERNAL_REVIEW":
+                  result.update(record)
+              print(json.dumps(result, sort_keys=True))
+              return 0 if status == "CAPABILITY_ONLY_PASS_PENDING_EXTERNAL_REVIEW" else 1
+
+          raise SystemExit(main())
+          PY

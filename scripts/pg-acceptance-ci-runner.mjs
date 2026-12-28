@@ -1,5 +1,6 @@
-// PR158 acceptance candidate. Intended ONLY for the existing GitHub-hosted
-// API test job using its disposable postgres:15-alpine service.
+// PR158/162 acceptance candidate. Hosted entry admits ONLY the existing CI
+// disposable postgres service. Separate isolated entry requires its own strict
+// local admission and independent owner-reviewed same-run observer.
 // Never run against a production, development or shared business database.
 // No caller-supplied database names, URLs or SQL; all test resources are fresh.
 // This runner is NOT_RUN until reviewed and actually executed in that CI job.
@@ -13,6 +14,7 @@ import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { evaluateCiPreflight, PRECHECK_ONLY, APPROVED_HEAD_REF } from "./pg-acceptance-ci-preflight.mjs";
+import { readIsolatedAdmission, checkControlIdentity, checkFreshControlWitness, ISOLATED_PATH, ISOLATED_LIBS } from "./pg-acceptance-isolated-admission.mjs";
 import { MANAGED_TABLES, SERIAL_TABLES, makeSyntheticRows } from "./pg-acceptance-ci-fixtures.mjs";
 import { ACCOUNTING_CASES, makeAccountingRows } from "./pg-acceptance-accounting-fixtures.mjs";
 import { canonicalRows,compareRows,expectedSequenceState,compareSequenceState,makeSnapshot,sqlColumn } from "./pg-acceptance-ci-oracle.mjs";
@@ -32,7 +34,7 @@ const SOURCE_PINS=Object.freeze({
   "scripts/db-recovery-manifest.mjs":"c709026f67a27c3dde7d69e24478f7ec4b4dfbac8d560869186ae55fb2f96eb6",
 });
 const WORKFLOW_BLOB="1dfada2580959b1d8ff6dc66667d8d6948e7cb8c";
-const REVIEWED_BASE="4e1458b05c03131560ac481444e37a1ab499a646";
+const REVIEWED_BASE="e5dea650d1535970130c359d0e3b4f0d27aa18ff";
 const CI_CONTROL_URL_SHA="5e7fa3cf076fcbfae304254ed5ed9f2b24ac553270c29a9ea4d80819e14e0157";
 const sha256=x=>createHash("sha256").update(x).digest("hex");
 const uniq=()=>randomBytes(12).toString("hex");
@@ -56,7 +58,7 @@ function checked(bin,args,opts) {
   if(r.executionStatus!=="COMPLETED"||r.exitCode!==0)throw Error("required precondition/child failed: "+bin+" exit="+r.exitCode);
   return r.stdout.trim();
 }
-function baseEnv(home) {return {PATH:process.env.PATH??"",HOME:home,CI:"true",NODE_ENV:"test",TZ:"UTC"}}
+function baseEnv(home,runtime) {return {PATH:runtime==="isolated"?ISOLATED_PATH:process.env.PATH??"",HOME:home,CI:"true",NODE_ENV:"test",TZ:"UTC",...(runtime==="isolated"?{LD_LIBRARY_PATH:ISOLATED_LIBS}:{})}}
 function redact(text,values){let out=text;for(const v of values)if(v)out=out.replaceAll(v,"[REDACTED]");return out}
 function checkHostAndService() {
   const localEnv={PATH:process.env.PATH??"",HOME:os.tmpdir()};
@@ -122,7 +124,7 @@ async function assertNoWritePrivilege(observer,role){
   const table=await observer.query("SELECT count(*)::int AS writable FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p') AND has_table_privilege($1,c.oid,'INSERT, UPDATE, DELETE, TRUNCATE')",[role]);
   assert.deepEqual(table.rows,[{writable:0}],"role may mutate out-of-scope tables");
 }
-async function createDisposable(admin,Client,session,suffix,resources,home,serviceIPs) {
+async function createDisposableImpl(admin,Client,session,suffix,resources,home,serviceIPs,runtime) {
   const name="fy_r158_"+session+"_"+suffix,role=name+"_role",password=randomBytes(24).toString("hex");
   assert.match(name,dbIdentifier);assert.match(role,roleIdentifier);
   assert.equal((await databaseRecord(admin,name)).length,0,"database name collision");
@@ -135,7 +137,7 @@ async function createDisposable(admin,Client,session,suffix,resources,home,servi
   await admin.query("CREATE DATABASE "+quoteName(name)+" OWNER "+quoteName(role)+" TEMPLATE template0");
   const dr=await databaseRecord(admin,name);assert.equal(dr.length,1);assert.equal(dr[0].owner,role);rec.dbOid=dr[0].oid;
   rec.url="postgresql://"+role+":"+password+"@127.0.0.1:5432/"+name;
-  const env={...baseEnv(home),DATABASE_URL:rec.url};
+  const env={...baseEnv(home,runtime),DATABASE_URL:rec.url};
   checked("pnpm",["--filter","@workspace/db","run","push"],{env,timeout:90_000});
   rec.client=new Client({connectionString:rec.url,connectionTimeoutMillis:5000,statement_timeout:10000});
   await rec.client.connect();
@@ -231,10 +233,10 @@ async function stats(admin,r){
   await delay(1200);const a=await once();await delay(1200);const b=await once();
   assert.deepEqual(a,b,"target server statistics not stable");return b;
 }
-function child(script,args,target,home,redactions){
+function childImpl(script,args,target,home,redactions,runtime){
   const cli=path.join(ROOT,"scripts/node_modules/tsx/dist/cli.mjs");
   assert.ok(fs.existsSync(cli),"tsx dependency absent");
-  const env={...baseEnv(home),DATABASE_URL:target.url,RESTORE_DISPOSABLE_TARGET:"1"};
+  const env={...baseEnv(home,runtime),DATABASE_URL:target.url,RESTORE_DISPOSABLE_TARGET:"1"};
   const r=command(process.execPath,[cli,script,...args],{env,timeout:45_000});
   return {...r,stdout:redact(r.stdout,redactions),stderr:redact(r.stderr,redactions)};
 }
@@ -242,10 +244,10 @@ function assertPreserved(beforeRows,beforeSeq,afterRows,afterSeq){
   assert.deepEqual(compareRows(beforeRows,afterRows),[],"row preservation failed");
   assert.deepEqual(compareSequenceState(beforeSeq,afterSeq),[],"sequence preservation failed");
 }
-async function negative(admin,r,id,args,home,redactions,expectRollback,observations){
+async function negativeImpl(admin,r,id,args,home,redactions,expectRollback,observations,runtime){
   await attestTarget(admin,r);
   const beforeRows=await readRows(r),beforeSeq=await readSequences(r),beforeStats=await stats(admin,r);
-  const observed=child(path.join(ROOT,"scripts/restore-db.mjs"),args,r,home,redactions);
+  const observed=childImpl(path.join(ROOT,"scripts/restore-db.mjs"),args,r,home,redactions,runtime);
   const evidence={id,observed,beforeStats,beforeRows,beforeSeq};
   observations.push(evidence); // preserve child receipt even if later observation fails
   assert.equal(observed.executionStatus,"COMPLETED","child timeout/spawn failure is not a valid negative result");
@@ -268,18 +270,51 @@ async function negative(admin,r,id,args,home,redactions,expectRollback,observati
   return evidence;
 }
 export async function runCiAcceptance(){
-  // No database module import, network or resource creation before all prerequisites.
+  // Hosted admission remains exactly the existing path, never a fallback.
   const provenance=checkHostAndService();
+  return runAcceptance({runtime:"hosted",provenance,adminUrl:process.env.DATABASE_URL,controlDb:"farakhorasan_db",controlRole:"farakhorasan"});
+}
+export async function runIsolatedAcceptance(){
+  // Reads actual fixed local context and source pins, never trusts caller values.
+  // Host observer and owner approval remain separate external proof obligations.
+  const admission=readIsolatedAdmission(ROOT,SOURCE_PINS,REVIEWED_BASE);
+  return runAcceptance(admission);
+}
+async function attestFreshIsolatedControl(admin,admission){
+  // The entire first witness is read-only. No CREATE/INSERT/cleanup of
+  // pre-existing resources until the exact local disposable control identity
+  // and empty synthetic cluster baseline are independently checked here.
+  const read=async sql=>(await admin.query(sql)).rows;
+  const identity=await read("SELECT current_database() AS db,current_user AS role,current_setting('server_version_num')::int AS version,host(inet_server_addr()) AS address,host(inet_client_addr()) AS client,inet_server_port() AS port,current_setting('listen_addresses') AS listen,current_setting('data_directory') AS directory,system_identifier::text AS \"systemId\" FROM pg_catalog.pg_control_system()");
+  // Stop at first location/cluster mismatch before inspecting other details.
+  checkControlIdentity(identity,admission);
+  const roles=await read("SELECT rolname AS name,rolsuper AS \"super\",rolcreatedb AS createdb,rolcreaterole AS createrole,rolcanlogin AS login FROM pg_catalog.pg_roles WHERE rolname !~ '^pg_' ORDER BY rolname");
+  const databases=await read("SELECT d.datname AS name,r.rolname AS owner,d.datistemplate AS template,d.datallowconn AS permit FROM pg_catalog.pg_database d JOIN pg_catalog.pg_roles r ON d.datdba=r.oid ORDER BY d.datname");
+  const schemas=await read("SELECT nspname FROM pg_catalog.pg_namespace WHERE nspname !~ '^pg_' AND nspname NOT IN ('public','information_schema') ORDER BY nspname");
+  const relations=await read("SELECT count(*)::int AS n FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'");
+  checkFreshControlWitness({identity,roles,databases,schemas,relations},admission);
+}
+
+// Private shared A-F execution; no generic exported admission API.
+async function runAcceptance(admission){
+  // No database module import, network or resource creation before admission.
+  const {provenance,runtime,adminUrl}=admission;
+  const child=(...args)=>childImpl(...args,runtime);
+  const createDisposable=(...args)=>createDisposableImpl(...args,runtime);
+  const negative=(...args)=>negativeImpl(...args,runtime);
   const require=createRequire(path.join(ROOT,"lib/db/package.json"));
   const {Client}=require("pg");
-  const admin=new Client({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:5000,statement_timeout:10000});
+  const admin=new Client({connectionString:adminUrl,connectionTimeoutMillis:5000,statement_timeout:10000});
   const resources=[];
   const observations=[];
-  let home,cleanupReceipts=[],failure=null,isolation=null;
+  let home,cleanupReceipts=[],failure=null,isolation=null,identityConfirmed=runtime==="hosted";
   try{
     home=fs.mkdtempSync(path.join(os.tmpdir(),"fy-r158-gate-"));
     await admin.connect();
-    await serverIdentity(admin,"farakhorasan_db","farakhorasan",provenance.serviceIPs);
+    if(runtime==="isolated"){
+      await attestFreshIsolatedControl(admin,admission);
+      identityConfirmed=true;
+    }else await serverIdentity(admin,admission.controlDb,admission.controlRole,provenance.serviceIPs);
     const session=uniq();
     const a=await createDisposable(admin,Client,session,"a",resources,home,provenance.serviceIPs);
     const b=await createDisposable(admin,Client,session,"b",resources,home,provenance.serviceIPs);
@@ -290,7 +325,7 @@ export async function runCiAcceptance(){
     await assertNoWritePrivilege(a.client,b.role);
     await assertNoWritePrivilege(b.client,a.role);
     isolation={host:"127.0.0.1",endpointMatchesService:true,freshDatabases:[{db:a.name,role:a.role,oid:a.dbOid},{db:b.name,role:b.role,oid:b.dbOid}],controlAndCrossTargetWritePrivilegesAbsent:true,postgresMajor:15,exactPublicTables:[...MANAGED_TABLES].sort()};
-    const redactions=[process.env.DATABASE_URL,...resources.flatMap(r=>[r.url,r.password])];
+    const redactions=[adminUrl,admission.password,...resources.flatMap(r=>[r.url,r.password])];
     const baseline=makeSyntheticRows("baseline"),snapshot=makeSyntheticRows("snapshot");
     await attestTarget(admin,a);await populate(a,baseline);
     await attestTarget(admin,b);await populate(b,snapshot);
@@ -403,7 +438,7 @@ export async function runCiAcceptance(){
     }
     assertPreserved(backupBefore,backupSeqBefore,await readRows(b),await readSequences(b));
   }catch(e){
-    failure=redact(String(e?.message??e),[process.env.DATABASE_URL,...resources.flatMap(r=>[r.url,r.password])]);
+    failure=identityConfirmed?redact(String(e?.message??e),[adminUrl,admission.password,...resources.flatMap(r=>[r.url,r.password])]):"isolated control witness failed before mutation";
   }finally{
     try{cleanupReceipts=await cleanup(admin,resources);if(cleanupReceipts.some(r=>r.errors.length||!r.databaseAbsent||!r.roleAbsent))failure=(failure??"")+"; partial cleanup recorded";}catch{failure=(failure??"")+"; cleanup could not be independently confirmed";}
     try{await admin.end()}catch{failure=(failure??"")+"; admin connection cleanup failed";}
