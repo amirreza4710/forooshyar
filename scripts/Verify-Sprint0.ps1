@@ -14,6 +14,13 @@ if (Test-Path ".env") {
     }
 }
 
+# Check authentication prerequisites before any build, container startup or database operation.
+$InitialAdminPassword = $env:SEED_ADMIN_PASSWORD
+$RotatedAdminPassword = $env:TEST_ROTATED_PASSWORD ?? "TempRotate456!"
+if (-not $InitialAdminPassword) { throw "SEED_ADMIN_PASSWORD is not set — copy .env.example to .env and set it" }
+$SeedToken = $env:SEED_TOKEN
+if (-not $SeedToken) { throw "SEED_TOKEN is not set — copy .env.example to .env and set it" }
+
 function Assert-Command {
     param([scriptblock]$Command, [string]$Gate, [string]$Desc)
     Write-Host "`n[$Gate] $Desc" -ForegroundColor Cyan
@@ -38,6 +45,7 @@ Assert-Command -Gate "GATE-1.7-01" -Desc "Frontend production build" -Command {
 Assert-Command -Gate "GATE-1.7-02" -Desc "Docker Compose build/up" -Command {
     docker compose build
     if ($LASTEXITCODE -ne 0) { throw "docker compose build failed" }
+    $env:NODE_ENV = "development"
     docker compose up -d
     if ($LASTEXITCODE -ne 0) { throw "docker compose up failed" }
 }
@@ -100,10 +108,6 @@ Assert-Command -Gate "GATE-1.7-06" -Desc "PostgreSQL restore" -Command {
 
 Write-Host "Sprint 0 Verification (Gates 4-6) complete!" -ForegroundColor Green
 
-$InitialAdminPassword = $env:SEED_ADMIN_PASSWORD
-$RotatedAdminPassword = $env:TEST_ROTATED_PASSWORD ?? "TempRotate456!"
-if (-not $InitialAdminPassword) { throw "SEED_ADMIN_PASSWORD is not set — copy .env.example to .env and set it" }
-
 # 6.5. GATE-1.7-06.5 Schema sync after restore
 Assert-Command -Gate "GATE-1.7-06.5" -Desc "Drizzle schema sync after restore" -Command {
     $env:DATABASE_URL = "postgresql://$($env:POSTGRES_USER ?? 'farakhorasan'):$($env:POSTGRES_PASSWORD ?? 'farakhorasan_password')@localhost:$($env:POSTGRES_PORT ?? '5432')/$($env:POSTGRES_DB ?? 'farakhorasan_db')"
@@ -113,7 +117,7 @@ Assert-Command -Gate "GATE-1.7-06.5" -Desc "Drizzle schema sync after restore" -
 
 # 6.6. GATE-1.7-06.6 Dev seed admin after restore
 Assert-Command -Gate "GATE-1.7-06.6" -Desc "Dev seed admin after restore" -Command {
-    $headers = @{ "x-seed-token" = ($env:SEED_TOKEN ?? "sprint0-dev-seed-token") }
+    $headers = @{ "x-seed-token" = $SeedToken }
     $seed = Invoke-WebRequest -Uri "http://localhost:3000/api/dev/seed-admin" -Method Post -Headers $headers -ErrorAction Stop
     if ($seed.StatusCode -notin @(200, 201)) { throw "Admin seed failed with status $($seed.StatusCode)" }
 }

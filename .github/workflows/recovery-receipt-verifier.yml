@@ -1,0 +1,46 @@
+# LOCAL CANDIDATE: owner-only read-only exact receipt approval.
+# This never dispatches PG, executes candidate code, or writes a GitHub status.
+name: PR162 exact receipt owner approval
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_head:
+        description: Exact independently reviewed candidate head SHA
+        required: true
+        type: string
+      candidate_tree:
+        description: Exact independently reviewed candidate tree SHA
+        required: true
+        type: string
+      evidence_run_id:
+        description: Completed isolated evidence run ID
+        required: true
+        type: string
+      evidence_job_id:
+        description: Completed isolated evidence job ID
+        required: true
+        type: string
+      evidence_digest:
+        description: Canonical evidence SHA256 from independent review
+        required: true
+        type: string
+permissions: {}
+jobs:
+  approve-receipt:
+    if: github.repository == 'amirreza4710/forooshyar' && github.ref == 'refs/heads/main' && github.actor == 'amirreza4710' && github.triggering_actor == 'amirreza4710'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Read trusted default branch only
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify exact owner approval
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/fy162-receipt.py approve
