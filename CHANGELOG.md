@@ -1,3 +1,9 @@
+## Unreleased — 2026-12-28 — رفع نقایص دسترس‌پذیری کیبورد و تمرکز جداول سفارشات، محصولات و مشتریان
+
+- در `artifacts/nadraan/src/pages/orders.tsx` و `artifacts/nadraan/src/pages/products.tsx`، سرستون‌های مرتب‌سازی جدول (`Th`) اکنون دارای `aria-sort` (`ascending`/`descending`/`none`) روی `<th>`، دکمهٔ `<button type="button">` با حلقهٔ تمرکز (`focus-visible:ring-2`) و `aria-hidden="true"` روی آیکون‌های مرتب‌سازی هستند.
+- در `artifacts/nadraan/src/pages/orders.tsx`، دکمه‌های انتخاب همه و انتخاب ردیف با کامپوننت `Checkbox` (`role="checkbox"` و `aria-checked` شامل حالت `mixed`) جایگزین شدند و حلقهٔ تمرکز آشکار برای فیلترهای تاریخ (`focus-within:ring-2`) و منوی وضعیت هر ردیف (`focus-visible:ring-2`) افزوده شد.
+- در `artifacts/nadraan/src/pages/customers.tsx`، کلاس `sm:group-focus-within:opacity-100` به ظرف عملیات ردیف اضافه شد تا دکمه‌های ویرایش و حذف با تمرکز کیبورد در دسکتاپ نمایان شوند؛ تست‌های واحد در `orders.test.tsx`، `products.test.tsx` و `customers.test.tsx` افزوده/به‌روز شدند.
+
 ## Unreleased — 2026-12-27 — رفع شیفت روزانهٔ `formatJalaliDate` برای تاریخ‌های `YYYY-MM-DD` در UTC
 
 - در `artifacts/nadraan/src/lib/jalali.ts` تابع `formatJalaliDate` اکنون فقط رشته‌های دقیق ۱۰کاراکتری و معتبر تقویمی `YYYY-MM-DD` (بدون سرریز تقویمی یا فاصله/خط جدید) را با `timeZone: "UTC"` قالب‌بندی می‌کند تا در مناطق زمانی با افست منفی (مانند `America/New_York`) دچار شیفت یک‌روزه نشوند؛ سایر ورودی‌ها (سرریز تقویمی، تاریخ نامعتبر، رشته‌های دارای فاصله/خط جدید، مهر زمان کامل و اشیای `Date`) بدون تغییر از مسیر قبلی عبور می‌کنند. تست رگرسیون در `artifacts/nadraan/src/lib/jalali.test.ts` اضافه شد.

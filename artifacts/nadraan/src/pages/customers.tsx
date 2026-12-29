@@ -360,7 +360,7 @@ export default function CustomersPage() {
                   </TableCell>
                   {showActions && (
                     <TableCell className="text-left">
-                      <div className="flex items-center gap-1 justify-end opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                      <div className="flex items-center gap-1 justify-end opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
                         {canEdit && (
                           <Button
                             variant="ghost"
