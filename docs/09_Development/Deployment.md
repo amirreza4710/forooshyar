@@ -44,9 +44,10 @@ VITE_DEMO_MODE=false pnpm --filter @workspace/nadraan build
 # ۴. بیلد سرور
 pnpm --filter @workspace/api-server build
 
-# ۵. اعمال اسکیما و سید داده پایلوت
-DATABASE_URL=<...> pnpm --filter @workspace/db push
-DATABASE_URL=<...> pnpm --filter @workspace/scripts exec tsx src/seed.ts
+# ۵. اعمال اسکیما و Seed در این راهنما فقط برنامه‌ریزی است.
+# تمرین جداگانه پس از مجوز مستقل، صرفاً روی دیتابیس مصنوعی تازه، مستقل،
+# دورریختنی و با هویت مقصد تأییدشده؛ نه روی دیتابیس موجود، پایلوت یا تولید.
+# هیچ فرمان تغییر اسکیما یا Seed در این مسیر اجرایی ارائه نمی‌شود.
 
 # ۶. راه‌اندازی سرور یکپارچه
 pnpm run preview:fullstack
@@ -80,5 +81,10 @@ pnpm run preview:fullstack
   `SEED_ADMIN_PASSWORD` را بررسی می‌کند.
 - بیلد زنده را فقط با `VITE_DEMO_MODE=false` منتشر کنید تا حالت دمو و توکن نمایشی
   از باندل حذف شود.
-- پشتیبان‌گیری قبل از هر استقرار: `node scripts/backup-db.mjs`؛ بازگشت:
-  `node scripts/restore-db.mjs <backup-file.json>`.
+- پشتیبان‌گیری پیش از استقرار فقط با مجوز و احراز هویت مقصد:
+  `pnpm run db:backup` اسنپ‌شات اتمیک ۱۵ جدول را می‌سازد و پنج نسخهٔ اخیر را نگه می‌دارد.
+  بازگشت عملیاتی به نسخهٔ پیشین، از جمله `v0.1.0`، فعلاً فقط برنامه‌ریزی است؛
+  سازگاری نسخه/اسکیما/اسنپ‌شات باید در تمرین مصنوعی ایزوله و مجزا تأیید شود.
+  Restore فعلی مقصد غیر-loopback، مبهم و تولیدی و حالت `--seed` را رد می‌کند.
+  برای گیت کامل به [Runbook، بخش ۳](Runbook.md#۳-بازیابی-از-پشتیبان-و-بازگشت-backup-recovery--rollback)
+  مراجعه کنید؛ هیچ اجرای Restore یا Seed روی دادهٔ عملیاتی مجاز نیست.
