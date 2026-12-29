@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Bell } from "lucide-react";
-import { getToken } from "@/lib/auth";
+import { getToken, clearActiveOrganization } from "@/lib/auth";
+import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/hooks/use-toast";
 
 interface AppNotification {
@@ -42,7 +43,8 @@ export default function NotificationBell() {
   const [readIds, setReadIds]             = useState<Set<string>>(new Set());
   const panelRef  = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const abortRef  = useRef<AbortController | null>(null);
+  const { user, token } = useAuth();
+  const orgId = user?.organization?.id;
   const { toast } = useToast();
 
   // Close on outside click
@@ -86,20 +88,37 @@ export default function NotificationBell() {
   // `Authorization: Bearer` header as every other API call. `EventSource` cannot send
   // headers, so the SSE frames are read from a plain fetch response instead — which
   // also keeps the access token out of the URL, where it would land in nginx logs.
-  const connect = useCallback(() => {
-    const token = getToken();
-    if (!token) return;
+  useEffect(() => {
+    setNotifications([]);
+    setUnread(0);
+    setReadIds(new Set());
+    setOpen(false);
+    if (!token || !orgId || import.meta.env.VITE_DEMO_MODE === "true") return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let disposed = false;
+    let controller: AbortController | undefined;
+    const isCurrent = () => !disposed && getToken() === token;
+    const connect = () => {
+    if (!isCurrent()) return;
 
     const base = import.meta.env.BASE_URL.replace(/\/$/, "");
-    const controller = new AbortController();
-    abortRef.current = controller;
+    const connection = new AbortController();
+    controller = connection;
 
     void (async () => {
       try {
         const res = await fetch(`${base}/api/notifications/stream`, {
           headers: { Authorization: `Bearer ${token}` },
-          signal: controller.signal,
+          signal: connection.signal,
         });
+        if (!isCurrent()) return;
+        if (res.status === 403) {
+          const data = await res.json().catch(() => null);
+          if (isCurrent() && (data?.code === "ORG_ACCESS_ENDED" || data?.code === "NO_ACTIVE_ORGANIZATION")) {
+            clearActiveOrganization();
+            return;
+          }
+        }
         if (!res.ok || !res.body) throw new Error(`notification stream: ${res.status}`);
 
         const reader = res.body.getReader();
@@ -108,7 +127,7 @@ export default function NotificationBell() {
 
         for (;;) {
           const { value, done } = await reader.read();
-          if (done) break;
+          if (done || !isCurrent()) break;
           if (value) buffer += decoder.decode(value, { stream: true });
 
           // SSE frames are separated by a blank line.
@@ -117,20 +136,22 @@ export default function NotificationBell() {
             const frame = buffer.slice(0, sep);
             buffer = buffer.slice(sep + 2);
             const dataLine = frame.split("\n").find(l => l.startsWith("data:"));
-            if (dataLine) handleMessage(dataLine.slice(5).trim());
+            if (dataLine && isCurrent()) handleMessage(dataLine.slice(5).trim());
             sep = buffer.indexOf("\n\n");
           }
         }
       } catch { /* aborted, or the connection dropped — retried below */ }
 
-      if (!controller.signal.aborted) setTimeout(connect, 5000);
+      if (isCurrent() && !connection.signal.aborted) timer = setTimeout(connect, 5000);
     })();
-  }, [handleMessage]);
-
-  useEffect(() => {
+    };
     connect();
-    return () => { abortRef.current?.abort(); };
-  }, [connect]);
+    return () => {
+      disposed = true;
+      if (timer !== undefined) clearTimeout(timer);
+      controller?.abort();
+    };
+  }, [handleMessage, token, orgId]);
 
   function togglePanel() {
     setOpen(o => {

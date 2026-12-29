@@ -320,7 +320,6 @@ export const ListOrganizationMembersParams = zod.object({
 
 export const ListOrganizationMembersResponseItem = zod.object({
   "userId": zod.int(),
-  "username": zod.string(),
   "name": zod.string(),
   "role": zod.enum(['manager', 'rep']),
   "approvedAt": zod.string().nullish(),
@@ -343,7 +342,6 @@ export const AddOrganizationMemberBody = zod.object({
 
 export const AddOrganizationMemberResponse = zod.object({
   "userId": zod.int(),
-  "username": zod.string(),
   "name": zod.string(),
   "role": zod.enum(['manager', 'rep']),
   "approvedAt": zod.string().nullish(),
@@ -356,13 +354,10 @@ export const AddOrganizationMemberResponse = zod.object({
  */
 export const ListUsersResponseItem = zod.object({
   "id": zod.int(),
-  "username": zod.string(),
   "name": zod.string(),
-  "phone": zod.string().optional(),
   "role": zod.string(),
-  "assignedZone": zod.string().nullish(),
-  "createdAt": zod.string().optional()
-})
+  "assignedZone": zod.string().nullish().describe('Working zone when authorized in the active organization; otherwise null.')
+}).describe('Minimal working directory entry for an approved member of the active organization.')
 export const ListUsersResponse = zod.array(ListUsersResponseItem)
 
 
@@ -373,20 +368,16 @@ export const CreateUserBody = zod.object({
   "username": zod.string(),
   "password": zod.string(),
   "name": zod.string(),
-  "phone": zod.string().optional(),
   "role": zod.string(),
   "assignedZone": zod.string().nullish()
 })
 
 export const CreateUserResponse = zod.object({
   "id": zod.int(),
-  "username": zod.string(),
   "name": zod.string(),
-  "phone": zod.string().optional(),
   "role": zod.string(),
-  "assignedZone": zod.string().nullish(),
-  "createdAt": zod.string().optional()
-})
+  "assignedZone": zod.string().nullish().describe('Working zone when authorized in the active organization; otherwise null.')
+}).describe('Minimal working directory entry for an approved member of the active organization.')
 
 
 /**
@@ -398,21 +389,16 @@ export const UpdateUserParams = zod.object({
 
 export const UpdateUserBody = zod.object({
   "name": zod.string().optional(),
-  "phone": zod.string().optional(),
   "role": zod.string().optional(),
-  "assignedZone": zod.string().nullish(),
-  "password": zod.string().nullish()
+  "assignedZone": zod.string().nullish()
 })
 
 export const UpdateUserResponse = zod.object({
   "id": zod.int(),
-  "username": zod.string(),
   "name": zod.string(),
-  "phone": zod.string().optional(),
   "role": zod.string(),
-  "assignedZone": zod.string().nullish(),
-  "createdAt": zod.string().optional()
-})
+  "assignedZone": zod.string().nullish().describe('Working zone when authorized in the active organization; otherwise null.')
+}).describe('Minimal working directory entry for an approved member of the active organization.')
 
 
 /**

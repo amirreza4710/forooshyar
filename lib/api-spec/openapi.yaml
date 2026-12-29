@@ -400,7 +400,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/User"
+                  $ref: "#/components/schemas/DirectoryUser"
     post:
       operationId: createUser
       tags: [users]
@@ -417,7 +417,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/User"
+                $ref: "#/components/schemas/DirectoryUser"
 
   /users/{id}:
     patch:
@@ -442,7 +442,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/User"
+                $ref: "#/components/schemas/DirectoryUser"
     delete:
       operationId: deleteUser
       tags: [users]
@@ -2037,12 +2037,10 @@ components:
 
     OrganizationMember:
       type: object
-      required: [userId, username, name, role]
+      required: [userId, name, role]
       properties:
         userId:
           type: integer
-        username:
-          type: string
         name:
           type: string
         role:
@@ -2073,6 +2071,21 @@ components:
         createdAt:
           type: string
 
+    DirectoryUser:
+      type: object
+      description: Minimal working directory entry for an approved member of the active organization.
+      required: [id, name, role]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        role:
+          type: string
+        assignedZone:
+          description: Working zone when authorized in the active organization; otherwise null.
+          type: ["string", "null"]
+
     UserInput:
       type: object
       required: [username, password, name, role]
@@ -2082,8 +2095,6 @@ components:
         password:
           type: string
         name:
-          type: string
-        phone:
           type: string
         role:
           type: string
@@ -2095,13 +2106,9 @@ components:
       properties:
         name:
           type: string
-        phone:
-          type: string
         role:
           type: string
         assignedZone:
-          type: ["string", "null"]
-        password:
           type: ["string", "null"]
 
     # ── Customer ──

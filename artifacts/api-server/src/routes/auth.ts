@@ -52,9 +52,10 @@ function serializeAuthUser(user: typeof usersTable.$inferSelect) {
 
 async function loadActiveOrganization(
   orgId: number | null | undefined,
+  executor: Pick<typeof db, "select"> = db,
 ): Promise<{ id: number; name: string; logoUrl: string | null } | null> {
   if (!orgId) return null;
-  const [org] = (await db
+  const [org] = (await executor
     .select({ id: organizationsTable.id, name: organizationsTable.name, logoUrl: organizationsTable.logoUrl })
     .from(organizationsTable)
     .where(eq(organizationsTable.id, orgId))) ?? [];
@@ -101,52 +102,25 @@ router.post("/auth/login", loginLimiter, async (req, res): Promise<void> => {
     res.status(401).json({ error: "نام کاربری یا رمز عبور اشتباه است" });
     return;
   }
-  // سازمان فعال: اولین عضویت تاییدشده (قدیمی‌ترین). کاربر بدون عضویت
-  // تاییدشده هنوز وارد می‌شود ولی توکنش orgId ندارد و روت‌های مستأجر
-  // او را با 403 رد می‌کنند تا مدیر سازمان او را عضو کند.
-  let orgId: number | null = null;
-  try {
-    orgId = await getFirstApprovedOrgId(db, user.id);
-  } catch {
-    orgId = null;
-  }
-  const token = signToken({
-    id: user.id,
-    username: user.username,
-    name: user.name,
-    role: user.role,
-    ...(orgId !== null ? { orgId } : {}),
-  });
-
-  const buf = await randomBytesAsync(40);
-  const rawRefreshToken = buf.toString('hex');
+  // Authenticate first, then issue under the membership lifecycle user lock.
+  // A user without an approved organization has a valid personal session.
+  const rawRefreshToken = (await randomBytesAsync(40)).toString('hex');
   const tokenHash = crypto.createHash('sha256').update(rawRefreshToken).digest('hex');
-  const expiresAt = new Date();
-  expiresAt.setDate(expiresAt.getDate() + 7);
-
-  await db.transaction(async (tx) => {
-    await tx.insert(refreshTokensTable).values({
-      userId: user.id,
-      tokenHash,
-      expiresAt,
-      organizationId: orgId,
-    });
-
-    await logAudit(tx, {
-      userId: user.id,
-      organizationId: orgId,
-      actorName: user.name,
-      action: "LOGIN_SUCCESS",
-      entity: "auth",
-      entityId: String(user.id),
-      details: { username: user.username },
-      ipAddress: req.ip,
-    });
+  const expiresAt = new Date(); expiresAt.setDate(expiresAt.getDate() + 7);
+  const session = await db.transaction(async (tx) => {
+    const [current] = await tx.select().from(usersTable)
+      .where(and(eq(usersTable.id, user.id), isNull(usersTable.deletedAt))).for("update");
+    if (!current || current.password !== user.password) return null;
+    const orgId = await getFirstApprovedOrgId(tx, current.id);
+    await tx.insert(refreshTokensTable).values({ userId: current.id, tokenHash, expiresAt, organizationId: orgId });
+    await logAudit(tx, { userId: current.id, organizationId: orgId, actorName: current.name,
+      action: "LOGIN_SUCCESS", entity: "auth", entityId: String(current.id), details: {}, ipAddress: req.ip });
+    return { current, orgId, organization: await loadActiveOrganization(orgId, tx) };
   });
-
-  req.log?.info({ ip: req.ip, username, userId: user.id }, "Successful login");
-  const organization = await loadActiveOrganization(orgId);
-  res.json({ token, refreshToken: rawRefreshToken, user: serializeAuthUser(user), organization });
+  if (!session) { res.status(401).json({ error: "نام کاربری یا رمز عبور اشتباه است" }); return; }
+  const token = signToken({ id: session.current.id, username: session.current.username, name: session.current.name,
+    role: session.current.role, ...(session.orgId !== null ? { orgId: session.orgId } : {}) });
+  res.json({ token, refreshToken: rawRefreshToken, user: serializeAuthUser(session.current), organization: session.organization });
 });
 
 router.get("/auth/me", requireAuth, async (req, res): Promise<void> => {
@@ -157,8 +131,8 @@ router.get("/auth/me", requireAuth, async (req, res): Promise<void> => {
     res.status(404).json({ error: "User not found" });
     return;
   }
-  // توکن قدیمی بدون orgId: سازمان فعال را از عضویت‌ها حل می‌کنیم.
-  const orgId = user.orgId ?? (await getFirstApprovedOrgId(db, user.id).catch(() => null));
+  // An old signed org claim is not proof of current membership; no implicit switch.
+  const orgId = user.orgId && await getApprovedMembership(db, user.id, user.orgId) ? user.orgId : null;
   const organization = await loadActiveOrganization(orgId);
   res.json({ ...serializeAuthUser(dbUser), organization });
 });
@@ -184,71 +158,34 @@ router.post("/auth/switch-org", requireAuth, async (req, res): Promise<void> => 
   const user = (req as Request & { user: JwtPayload }).user;
   const organizationId = parsed.data.organizationId;
 
-  const membership = await getApprovedMembership(db, user.id, organizationId);
-  if (!membership) {
-    res.status(403).json({ error: "عضویت تاییدشده‌ای در این سازمان ندارید" });
-    return;
-  }
-  const organization = await loadActiveOrganization(organizationId);
-  if (!organization) {
-    res.status(404).json({ error: "سازمان مورد نظر یافت نشد" });
-    return;
-  }
-  const [dbUser] = await db.select().from(usersTable)
-    .where(and(eq(usersTable.id, user.id), isNull(usersTable.deletedAt)));
-  if (!dbUser) {
-    res.status(404).json({ error: "User not found" });
-    return;
-  }
-
-  const token = signToken({
-    id: dbUser.id,
-    username: dbUser.username,
-    name: dbUser.name,
-    role: dbUser.role,
-    orgId: organizationId,
-  });
-
-  let refreshToken: string | undefined;
-  if (parsed.data.refreshToken) {
-    const oldHash = crypto.createHash('sha256').update(parsed.data.refreshToken).digest('hex');
-    const [record] = await db.select().from(refreshTokensTable)
-      .where(eq(refreshTokensTable.tokenHash, oldHash));
-    if (record && !record.revokedAt && record.expiresAt >= new Date() && record.userId === user.id) {
-      await db.update(refreshTokensTable)
-        .set({ revokedAt: new Date() })
-        .where(eq(refreshTokensTable.id, record.id));
-      const buf = await randomBytesAsync(40);
-      refreshToken = buf.toString('hex');
-      const newHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
-      const expiresAt = new Date();
-      expiresAt.setDate(expiresAt.getDate() + 7);
-      await db.insert(refreshTokensTable).values({
-        userId: user.id,
-        tokenHash: newHash,
-        expiresAt,
-        organizationId,
-      });
+  const switched = await db.transaction(async (tx) => {
+    const [dbUser] = await tx.select().from(usersTable)
+      .where(and(eq(usersTable.id, user.id), isNull(usersTable.deletedAt))).for("update");
+    if (!dbUser) return { status: 404 as const };
+    if (!(await getApprovedMembership(tx, user.id, organizationId))) return { status: 403 as const };
+    const organization = await loadActiveOrganization(organizationId, tx);
+    if (!organization) return { status: 404 as const };
+    let refreshToken: string | undefined;
+    if (parsed.data.refreshToken) {
+      const oldHash = crypto.createHash('sha256').update(parsed.data.refreshToken).digest('hex');
+      const [record] = await tx.select().from(refreshTokensTable).where(eq(refreshTokensTable.tokenHash, oldHash));
+      if (record && !record.revokedAt && record.expiresAt >= new Date() && record.userId === user.id) {
+        await tx.update(refreshTokensTable).set({ revokedAt: new Date() }).where(eq(refreshTokensTable.id, record.id));
+        refreshToken = (await randomBytesAsync(40)).toString('hex');
+        const newHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
+        const expiresAt = new Date(); expiresAt.setDate(expiresAt.getDate() + 7);
+        await tx.insert(refreshTokensTable).values({ userId: user.id, tokenHash: newHash, expiresAt, organizationId });
+      }
     }
-  }
-
-  await logAudit(db, {
-    userId: user.id,
-    organizationId: organizationId,
-    actorName: user.name,
-    action: "ORG_SWITCH",
-    entity: "organization",
-    entityId: String(organizationId),
-    details: { organizationName: organization.name },
-    ipAddress: req.ip,
+    await logAudit(tx, { userId: user.id, organizationId, actorName: dbUser.name, action: "ORG_SWITCH",
+      entity: "organization", entityId: String(organizationId), details: {}, ipAddress: req.ip });
+    return { status: 200 as const, dbUser, organization, refreshToken };
   });
-
-  res.json({
-    token,
-    ...(refreshToken ? { refreshToken } : {}),
-    user: serializeAuthUser(dbUser),
-    organization,
-  });
+  if (switched.status !== 200) { res.status(switched.status).json({ error: "سازمان فعال مجاز نیست" }); return; }
+  const token = signToken({ id: switched.dbUser.id, username: switched.dbUser.username, name: switched.dbUser.name,
+    role: switched.dbUser.role, orgId: organizationId });
+  res.json({ token, ...(switched.refreshToken ? { refreshToken: switched.refreshToken } : {}),
+    user: serializeAuthUser(switched.dbUser), organization: switched.organization });
 });
 
 router.post("/auth/change-password", requireAuth, async (req, res): Promise<void> => {
@@ -275,11 +212,12 @@ router.post("/auth/change-password", requireAuth, async (req, res): Promise<void
     return;
   }
 
+  const auditOrgId = currentUser.orgId && await getApprovedMembership(db, dbUser.id, currentUser.orgId) ? currentUser.orgId : null;
   const valid = await bcrypt.compare(parsed.data.currentPassword, dbUser.password);
   if (!valid) {
     await logAudit(db, {
       userId: dbUser.id,
-      organizationId: dbUser.organizationId ?? currentUser.orgId ?? null,
+      organizationId: auditOrgId,
       actorName: dbUser.name,
       action: "PASSWORD_CHANGE_FAILURE",
       entity: "auth",
@@ -316,7 +254,7 @@ router.post("/auth/change-password", requireAuth, async (req, res): Promise<void
 
     await logAudit(tx, {
       userId: dbUser.id,
-      organizationId: dbUser.organizationId ?? currentUser.orgId ?? null,
+      organizationId: auditOrgId,
       actorName: dbUser.name,
       action: "PASSWORD_CHANGE",
       entity: "user",
@@ -338,60 +276,31 @@ router.post("/auth/refresh", async (req, res): Promise<void> => {
 
   const tokenHash = crypto.createHash('sha256').update(parsed.data.refreshToken).digest('hex');
 
-  const [record] = await db.select().from(refreshTokensTable)
+  // The first lookup identifies the lock owner only. Re-read active user,
+  // refresh record and membership under the same user lock as removal.
+  const [hint] = await db.select({ userId: refreshTokensTable.userId }).from(refreshTokensTable)
     .where(eq(refreshTokensTable.tokenHash, tokenHash));
-
-  if (!record || record.revokedAt || record.expiresAt < new Date()) {
-    res.status(401).json({ error: "Invalid or expired refresh token" });
-    return;
-  }
-
-  const [user] = await db.select().from(usersTable)
-    .where(and(eq(usersTable.id, record.userId), isNull(usersTable.deletedAt)));
-
-  if (!user) {
-    res.status(401).json({ error: "User not found or deleted" });
-    return;
-  }
-
-  // Revoke old token
-  await db.update(refreshTokensTable)
-    .set({ revokedAt: new Date() })
-    .where(eq(refreshTokensTable.id, record.id));
-
-  // سازمان فعال از رکورد refresh خوانده می‌شود تا refresh باعث سوئیچ
-  // ناخواسته سازمان نشود؛ اگر عضویت لغو شده بود، به اولین عضویت تاییدشده برمی‌گردیم.
-  let orgId: number | null = record.organizationId ?? null;
-  if (orgId !== null) {
-    const stillMember = await getApprovedMembership(db, user.id, orgId).catch(() => null);
-    if (!stillMember) orgId = await getFirstApprovedOrgId(db, user.id).catch(() => null);
-  } else {
-    orgId = await getFirstApprovedOrgId(db, user.id).catch(() => null);
-  }
-
-  // Issue new tokens
-  const token = signToken({
-    id: user.id,
-    username: user.username,
-    name: user.name,
-    role: user.role,
-    ...(orgId !== null ? { orgId } : {}),
+  if (!hint) { res.status(401).json({ error: "Invalid or expired refresh token" }); return; }
+  const renewed = await db.transaction(async (tx) => {
+    const [user] = await tx.select().from(usersTable)
+      .where(and(eq(usersTable.id, hint.userId), isNull(usersTable.deletedAt))).for("update");
+    if (!user) return null;
+    const [record] = await tx.select().from(refreshTokensTable).where(eq(refreshTokensTable.tokenHash, tokenHash));
+    if (!record || record.userId !== user.id || record.revokedAt || record.expiresAt < new Date()) return null;
+    // Personal sessions remain personal. No automatic reassignment after removal.
+    const orgId = record.organizationId != null && await getApprovedMembership(tx, user.id, record.organizationId)
+      ? record.organizationId : null;
+    await tx.update(refreshTokensTable).set({ revokedAt: new Date() }).where(eq(refreshTokensTable.id, record.id));
+    const newRawRefreshToken = (await randomBytesAsync(40)).toString('hex');
+    const newTokenHash = crypto.createHash('sha256').update(newRawRefreshToken).digest('hex');
+    const expiresAt = new Date(); expiresAt.setDate(expiresAt.getDate() + 7);
+    await tx.insert(refreshTokensTable).values({ userId: user.id, tokenHash: newTokenHash, expiresAt, organizationId: orgId });
+    return { user, orgId, newRawRefreshToken, organization: await loadActiveOrganization(orgId, tx) };
   });
-  const buf2 = await randomBytesAsync(40);
-  const newRawRefreshToken = buf2.toString('hex');
-  const newTokenHash = crypto.createHash('sha256').update(newRawRefreshToken).digest('hex');
-  const expiresAt = new Date();
-  expiresAt.setDate(expiresAt.getDate() + 7);
-
-  await db.insert(refreshTokensTable).values({
-    userId: user.id,
-    tokenHash: newTokenHash,
-    expiresAt,
-    organizationId: orgId,
-  });
-
-  const organization = await loadActiveOrganization(orgId);
-  res.json({ token, refreshToken: newRawRefreshToken, user: serializeAuthUser(user), organization });
+  if (!renewed) { res.status(401).json({ error: "Invalid or expired refresh token" }); return; }
+  const token = signToken({ id: renewed.user.id, username: renewed.user.username, name: renewed.user.name,
+    role: renewed.user.role, ...(renewed.orgId !== null ? { orgId: renewed.orgId } : {}) });
+  res.json({ token, refreshToken: renewed.newRawRefreshToken, user: serializeAuthUser(renewed.user), organization: renewed.organization });
 });
 
 router.post("/auth/logout", requireAuth, async (req, res): Promise<void> => {

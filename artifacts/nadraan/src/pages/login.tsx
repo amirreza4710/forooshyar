@@ -6,7 +6,7 @@ import {
   useSwitchOrganization,
 } from "@workspace/api-client-react";
 import { useAuth } from "@/lib/auth-context";
-import { getRefreshToken, saveAuth } from "@/lib/auth";
+import { clearActiveOrganization, getRefreshToken, getUser, saveAuth } from "@/lib/auth";
 import { useToast } from "@/hooks/use-toast";
 import OrgPickerDialog from "@/components/OrgPickerDialog";
 
@@ -99,12 +99,13 @@ export default function LoginPage() {
     if (!orgs) return;
     const approved = orgs.filter((o) => o.isApproved);
     if (approved.length === 0) {
+      clearActiveOrganization();
       setNoOrg(true);
       return;
     }
     if (approved.length === 1) {
-      // فقط یک سازمان تاییدشده — همان سازمانِ پیش‌فرضِ پاسخ login است.
-      navigate("/");
+      // حالت عادی: همان سازمان تاییدشده در پاسخ ورود فعال است.
+      navigate(getUser()?.organization?.id === approved[0]?.id ? "/" : "/profile");
     }
     // بیش از یکی → پاپ‌آپ باز می‌شود (showPicker در رندر محاسبه می‌شود).
   }, [awaitingOrgChoice, orgsQuery.data, orgsQuery.isError, navigate]);
@@ -163,9 +164,9 @@ export default function LoginPage() {
           {noOrg ? (
             <div className="space-y-4 text-center">
               <p className="text-sm leading-6 text-foreground">
-                هنوز عضو هیچ سازمانی نیستید — از مدیر سازمان بخواهید شما را
-                اضافه کند.
+                سازمان فعالی ندارید. حساب شخصی شما همچنان قابل استفاده است.
               </p>
+              <button type="button" onClick={() => navigate("/profile")} className="w-full py-3 rounded-lg bg-primary text-primary-foreground font-semibold text-sm min-h-[48px]">ورود به حساب شخصی</button>
               <button
                 type="button"
                 onClick={handleLogout}

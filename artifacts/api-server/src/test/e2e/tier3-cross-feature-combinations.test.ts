@@ -223,47 +223,20 @@ describe("Tier 3 — Cross-Feature Pairwise Combinations", () => {
     });
   });
 
-  describe("Pair 5: Admin User Password Reset -> Target User Session Revocation & Audit", () => {
-    it("should revoke active refresh tokens and log USER_UPDATE when admin resets user password", async () => {
+  describe("Pair 5: Organization Working-Field Update -> Account Session & Audit", () => {
+    it("preserves active account sessions while a manager updates working fields", async () => {
       const adminToken = getAdminToken();
       const store = getStore();
-
-      // Seed an active refresh token for user 2 (rep)
-      const tokenHash = "dummy_hash_for_admin_reset_test_12345678901234567890";
-      store.refreshTokens.push({
-        id: 10,
-        userId: 2,
-        tokenHash,
-        expiresAt: new Date(Date.now() + 7 * 86400000),
-        revokedAt: null,
-        createdAt: new Date(),
-      });
-
-      // Admin patches user password
-      const patchRes = await request(app)
-        .patch("/api/users/2")
-        .set("Authorization", `Bearer ${adminToken}`)
-        .send({
-          password: "AdminResetNewPassword123!",
-        });
-
-      expect(patchRes.status).toBe(200);
-
-      // Verify refresh tokens were revoked
-      const token = store.refreshTokens.find((r) => r.userId === 2);
-      expect(token?.revokedAt).not.toBeNull();
-
-      // Verify audit log has USER_UPDATE
-      const auditRes = await request(app)
-        .get("/api/audit-logs")
-        .set("Authorization", `Bearer ${adminToken}`);
-
-      const audit = auditRes.body.find(
-        (l: any) => l.action === "USER_UPDATE" && l.entityId === "2"
-      );
+      store.refreshTokens.push({ id: 10, userId: 2, tokenHash: "synthetic_working_field_session", expiresAt: new Date(Date.now() + 7 * 86400000), revokedAt: null, createdAt: new Date() });
+      const res = await request(app).patch("/api/users/2").set("Authorization", `Bearer ${adminToken}`).send({ assignedZone: "شمال" });
+      expect(res.status).toBe(200);
+      expect(res.body.assignedZone).toBe("شمال");
+      expect(res.body).not.toHaveProperty("username");
+      expect(store.refreshTokens.find(r => r.userId === 2)?.revokedAt).toBeNull();
+      const auditRes = await request(app).get("/api/audit-logs").set("Authorization", `Bearer ${adminToken}`);
+      const audit = auditRes.body.find((l: any) => l.action === "USER_UPDATE" && l.entityId === "2");
       expect(audit).toBeDefined();
-      const details = typeof audit.details === "string" ? JSON.parse(audit.details) : audit.details;
-      expect(details?.passwordChanged).toBe(true);
+      expect(typeof audit.details === "string" ? JSON.parse(audit.details) : audit.details).toEqual({ updatedFields: ["assignedZone"] });
     });
   });
 

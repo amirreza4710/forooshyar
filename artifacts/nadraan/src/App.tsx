@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/lib/query-client";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { authScope } from "@/lib/auth";
 import { AuthProvider, useAuth } from "@/lib/auth-context";
 import { canAccessRoute } from "@/lib/permissions";
 
@@ -55,18 +56,22 @@ function ProtectedRoute({
   const [, navigate] = useLocation();
 
   useEffect(() => {
-    if (!token) {
+    if (!token || !user) {
       navigate("/login");
-    } else if (path && user && !canAccessRoute(user.role, path)) {
+    } else if (!user.organization && path !== "/profile") {
+      navigate("/profile");
+    } else if (path && !canAccessRoute(user.role, path)) {
       navigate(canAccessRoute(user.role, "/") ? "/" : "/profile");
     }
   }, [token, user, path, navigate]);
 
-  if (!token) return null;
+  if (!token || !user) return null;
+  if (!user.organization && path !== "/profile") return null;
   if (path && user && !canAccessRoute(user.role, path)) return null;
 
+  if (!user.organization) return <Component key={authScope(user)} />;
   return (
-    <AppLayout>
+    <AppLayout key={authScope(user)}>
       <Component />
     </AppLayout>
   );
@@ -87,17 +92,20 @@ function ProtectedPrintRoute({
   const [, navigate] = useLocation();
 
   useEffect(() => {
-    if (!token) {
+    if (!token || !user) {
       navigate("/login");
-    } else if (path && user && !canAccessRoute(user.role, path)) {
+    } else if (!user.organization && path !== "/profile") {
+      navigate("/profile");
+    } else if (path && !canAccessRoute(user.role, path)) {
       navigate(canAccessRoute(user.role, "/") ? "/" : "/profile");
     }
   }, [token, user, path, navigate]);
 
-  if (!token) return null;
+  if (!token || !user) return null;
+  if (!user.organization && path !== "/profile") return null;
   if (path && user && !canAccessRoute(user.role, path)) return null;
 
-  return <Component />;
+  return <Component key={authScope(user)} />;
 }
 
 /**

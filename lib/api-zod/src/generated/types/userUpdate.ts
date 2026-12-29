@@ -8,10 +8,7 @@
 
 export interface UserUpdate {
   name?: string;
-  phone?: string;
   role?: string;
   /** @nullable */
   assignedZone?: string | null;
-  /** @nullable */
-  password?: string | null;
 }

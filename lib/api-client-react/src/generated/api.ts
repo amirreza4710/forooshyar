@@ -49,6 +49,7 @@ import type {
   DevAdminOverview,
   DevAdminUser,
   DevAdminVersion,
+  DirectoryUser,
   ErrorResponse,
   GetLoadingSheetParams,
   GetPerformanceReportParams,
@@ -1446,9 +1447,9 @@ export const getListUsersUrl = () => {
 /**
  * @summary List all sales reps
  */
-export const listUsers = async ( options?: Parameters<typeof customFetch>[1]): Promise<User[]> => {
+export const listUsers = async ( options?: Parameters<typeof customFetch>[1]): Promise<DirectoryUser[]> => {
 
-  return customFetch<User[]>(getListUsersUrl(),
+  return customFetch<DirectoryUser[]>(getListUsersUrl(),
   {
     ...options,
     method: 'GET'
@@ -1547,7 +1548,7 @@ export const getCreateUserUrl = () => {
 /**
  * @summary Create a new user/sales rep
  */
-export const createUser = async (userInput: UserInput, options?: Parameters<typeof customFetch>[1]): Promise<User> => {
+export const createUser = async (userInput: UserInput, options?: Parameters<typeof customFetch>[1]): Promise<DirectoryUser> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -1563,7 +1564,7 @@ export const createUser = async (userInput: UserInput, options?: Parameters<type
     }
     return headers;
   };
-return customFetch<User>(getCreateUserUrl(),
+return customFetch<DirectoryUser>(getCreateUserUrl(),
   {
     ...options,
     method: 'POST',
@@ -1636,7 +1637,7 @@ export const getUpdateUserUrl = (id: number,) => {
  * @summary Update user
  */
 export const updateUser = async (id: number,
-    userUpdate: UserUpdate, options?: Parameters<typeof customFetch>[1]): Promise<User> => {
+    userUpdate: UserUpdate, options?: Parameters<typeof customFetch>[1]): Promise<DirectoryUser> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -1652,7 +1653,7 @@ export const updateUser = async (id: number,
     }
     return headers;
   };
-return customFetch<User>(getUpdateUserUrl(id),
+return customFetch<DirectoryUser>(getUpdateUserUrl(id),
   {
     ...options,
     method: 'PATCH',

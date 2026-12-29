@@ -60,11 +60,15 @@ describe("Users API Routes (Real PostgreSQL)", () => {
       expect(res.status).toBe(401);
     });
 
-    it("returns active users without password and excludes soft-deleted users", async () => {
+    it("returns only approved active working directory entries", async () => {
       const activeUser = await createTestUser("نماینده فروش");
       createdUserIds.push(activeUser.id);
       const deletedUser = await createTestUser("نماینده فروش");
       createdUserIds.push(deletedUser.id);
+      const pendingUser = await createTestUser("نماینده فروش");
+      createdUserIds.push(pendingUser.id);
+      await db.update(userOrganizationsTable).set({ approvedAt: null }).where(eq(userOrganizationsTable.userId, pendingUser.id));
+      await db.update(usersTable).set({ phone: "09000000000", assignedZone: "منطقه کاری آزمایشی" }).where(eq(usersTable.id, activeUser.id));
       await db
         .update(usersTable)
         .set({ deletedAt: new Date() })
@@ -79,11 +83,44 @@ describe("Users API Routes (Real PostgreSQL)", () => {
 
       const foundActive = res.body.find((u: { id: number }) => u.id === activeUser.id);
       expect(foundActive).toBeDefined();
-      expect(foundActive.username).toBe(activeUser.username);
-      expect("password" in foundActive).toBe(false);
+      expect(foundActive).toEqual({ id: activeUser.id, name: activeUser.name, role: activeUser.role, assignedZone: null });
+      expect(res.body.find((u: { id: number }) => u.id === pendingUser.id)).toBeUndefined();
 
       const foundDeleted = res.body.find((u: { id: number }) => u.id === deletedUser.id);
       expect(foundDeleted).toBeUndefined();
+    });
+  });
+
+  describe("Scoped working zone in the directory", () => {
+    it("shows a working zone only to an authorized manager for eligible members", async () => {
+      const single = await createTestUser("نماینده فروش");
+      const multiple = await createTestUser("نماینده فروش");
+      createdUserIds.push(single.id, multiple.id);
+      const [otherOrg] = await db.insert(organizationsTable).values({ name: uniqueTestUsername("org_other") }).returning();
+      try {
+        await db.update(usersTable).set({ assignedZone: "منطقه کاری آزمایشی" }).where(inArray(usersTable.id, [single.id, multiple.id]));
+        await db.insert(userOrganizationsTable).values({ userId: multiple.id, organizationId: otherOrg!.id, role: "rep", approvedBy: adminUser.id, approvedAt: new Date() });
+        const res = await request(app).get("/api/users").set("Authorization", `Bearer ${adminToken}`);
+        expect(res.status).toBe(200);
+        expect(res.body.find((u: { id: number }) => u.id === single.id)).toEqual({ id: single.id, name: single.name, role: single.role, assignedZone: "منطقه کاری آزمایشی" });
+        expect(res.body.find((u: { id: number }) => u.id === multiple.id)).toEqual({ id: multiple.id, name: multiple.name, role: multiple.role, assignedZone: null });
+      } finally {
+        await db.delete(userOrganizationsTable).where(and(eq(userOrganizationsTable.userId, multiple.id), eq(userOrganizationsTable.organizationId, otherOrg!.id)));
+        await db.delete(organizationsTable).where(eq(organizationsTable.id, otherOrg!.id));
+      }
+    });
+  });
+
+  describe("Organization member management directory", () => {
+    it("returns manager-visible membership metadata without private account fields", async () => {
+      const member = await createTestUser("نماینده فروش");
+      createdUserIds.push(member.id);
+      await db.update(usersTable).set({ phone: "09000000000" }).where(eq(usersTable.id, member.id));
+      const res = await request(app).get(`/api/organizations/${adminUser.organizationId}/members`)
+        .set("Authorization", `Bearer ${adminToken}`);
+      expect(res.status).toBe(200);
+      const row = res.body.find((m: { userId: number }) => m.userId === member.id);
+      expect(row).toEqual({ userId: member.id, name: member.name, role: "rep", approvedAt: expect.any(String), approvedBy: member.id });
     });
   });
 
@@ -247,14 +284,13 @@ describe("Users API Routes (Real PostgreSQL)", () => {
           username: `  ${username}  `,
           password: "StrongPassword123!",
           name: "  کاربر جدید  ",
-          phone: "09120000000",
           role: "نماینده فروش",
           assignedZone: "منطقه شمال",
         });
 
       expect(res.status).toBe(201);
       createdUserIds.push(res.body.id);
-      expect(res.body.username).toBe(username);
+      expect(res.body).not.toHaveProperty("username");
       expect(res.body.name).toBe("کاربر جدید");
       expect(res.body.role).toBe("نماینده فروش");
       expect(res.body.assignedZone).toBe("منطقه شمال");
@@ -262,6 +298,8 @@ describe("Users API Routes (Real PostgreSQL)", () => {
 
       const [dbUser] = await db.select().from(usersTable).where(eq(usersTable.id, res.body.id));
       expect(dbUser).toBeDefined();
+      expect(dbUser!.username).toBe(username);
+      expect(dbUser!.phone).toBeNull();
       expect(await bcrypt.compare("StrongPassword123!", dbUser!.password)).toBe(true);
 
       const [audit] = await db
@@ -272,6 +310,7 @@ describe("Users API Routes (Real PostgreSQL)", () => {
       expect(audit).toBeDefined();
       expect(audit!.action).toBe("USER_CREATE");
       expect(audit!.userId).toBe(adminUser.id);
+      expect(JSON.parse(audit!.details as string)).toEqual({ role: "نماینده فروش", initialProvisioning: true });
     });
 
     it("rejects duplicate username with 400", async () => {
@@ -457,14 +496,12 @@ describe("Users API Routes (Real PostgreSQL)", () => {
       expect(deletedRes.status).toBe(404);
     });
 
-    it("rejects empty {}, { password: null }, { password: '' }, and blank name/role with 400 (no 500)", async () => {
+    it("rejects empty and blank working-field updates with 400 (no 500)", async () => {
       const target = await createTestUser("نماینده فروش");
       createdUserIds.push(target.id);
 
       const badBodies = [
         {},
-        { password: null },
-        { password: "" },
         { name: "" },
         { name: "   " },
         { role: "" },
@@ -478,38 +515,6 @@ describe("Users API Routes (Real PostgreSQL)", () => {
           .send(body);
         expect(res.status, `Expected 400 for PATCH body ${JSON.stringify(body)}`).toBe(400);
       }
-    });
-
-    it("rejects weak passwords on update with 400 and leaves password & refresh tokens untouched", async () => {
-      const target = await createTestUser("نماینده فروش");
-      createdUserIds.push(target.id);
-
-      const [activeToken] = await db
-        .insert(refreshTokensTable)
-        .values({
-          userId: target.id,
-          tokenHash: `hash_${crypto.randomBytes(8).toString("hex")}`,
-          expiresAt: new Date(Date.now() + 3600_000),
-          revokedAt: null,
-        })
-        .returning();
-
-      const res = await request(app)
-        .patch(`/api/users/${target.id}`)
-        .set("Authorization", `Bearer ${adminToken}`)
-        .send({ password: "weak" });
-
-      expect(res.status).toBe(400);
-      expect(res.body.error).toContain("Password must be at least 8 characters long");
-
-      const [row] = await db.select().from(usersTable).where(eq(usersTable.id, target.id));
-      expect(row!.password).toBe(target.password);
-
-      const [rt] = await db
-        .select()
-        .from(refreshTokensTable)
-        .where(eq(refreshTokensTable.id, activeToken!.id));
-      expect(rt!.revokedAt).toBeNull();
     });
 
     it("updates profile without revoking active refresh tokens and writes USER_UPDATE audit log", async () => {
@@ -547,67 +552,27 @@ describe("Users API Routes (Real PostgreSQL)", () => {
         .where(and(eq(auditLogsTable.entity, "user"), eq(auditLogsTable.entityId, String(target.id))))
         .orderBy(desc(auditLogsTable.id));
       expect(audit!.action).toBe("USER_UPDATE");
-      const profileDetails = JSON.parse(audit!.details as string) as { passwordChanged?: boolean };
-      expect(profileDetails.passwordChanged).toBe(false);
+      expect(JSON.parse(audit!.details as string)).toEqual({ updatedFields: ["name", "assignedZone"] });
     });
 
-    it("updates strong password, revokes only active refresh tokens, keeps already-revoked tokens intact, and logs USER_UPDATE", async () => {
+    it("keeps account credentials and contact private during ordinary organization management", async () => {
       const target = await createTestUser("نماینده فروش");
       createdUserIds.push(target.id);
-
-      const previousRevokedAt = new Date("2025-01-01T00:00:00.000Z");
-      const [activeToken] = await db
-        .insert(refreshTokensTable)
-        .values({
-          userId: target.id,
-          tokenHash: `active_${crypto.randomBytes(8).toString("hex")}`,
-          expiresAt: new Date(Date.now() + 3600_000),
-          revokedAt: null,
-        })
-        .returning();
-      const [alreadyRevokedToken] = await db
-        .insert(refreshTokensTable)
-        .values({
-          userId: target.id,
-          tokenHash: `revoked_${crypto.randomBytes(8).toString("hex")}`,
-          expiresAt: new Date(Date.now() + 3600_000),
-          revokedAt: previousRevokedAt,
-        })
-        .returning();
-
-      const res = await request(app)
-        .patch(`/api/users/${target.id}`)
+      const [activeToken] = await db.insert(refreshTokensTable).values({
+        userId: target.id, tokenHash: `active_${crypto.randomBytes(8).toString("hex")}`,
+        expiresAt: new Date(Date.now() + 3600_000), revokedAt: null,
+      }).returning();
+      const res = await request(app).patch(`/api/users/${target.id}`)
         .set("Authorization", `Bearer ${adminToken}`)
         .send({ password: "NewStrongPassword123!" });
-
-      expect(res.status).toBe(200);
-      expect(res.body.id).toBe(target.id);
-      expect("password" in res.body).toBe(false);
-
-      const [updatedUser] = await db.select().from(usersTable).where(eq(usersTable.id, target.id));
-      expect(await bcrypt.compare("NewStrongPassword123!", updatedUser!.password)).toBe(true);
-
-      const [activeAfter] = await db
-        .select()
-        .from(refreshTokensTable)
-        .where(eq(refreshTokensTable.id, activeToken!.id));
-      expect(activeAfter!.revokedAt).not.toBeNull();
-
-      const [alreadyRevokedAfter] = await db
-        .select()
-        .from(refreshTokensTable)
-        .where(eq(refreshTokensTable.id, alreadyRevokedToken!.id));
-      expect(alreadyRevokedAfter!.revokedAt!.getTime()).toBe(previousRevokedAt.getTime());
-
-      const [audit] = await db
-        .select()
-        .from(auditLogsTable)
-        .where(and(eq(auditLogsTable.entity, "user"), eq(auditLogsTable.entityId, String(target.id))))
-        .orderBy(desc(auditLogsTable.id));
-      expect(audit!.action).toBe("USER_UPDATE");
-      const details = JSON.parse(audit!.details as string) as { passwordChanged?: boolean; updatedFields?: string[] };
-      expect(details.passwordChanged).toBe(true);
-      expect(details.updatedFields).not.toContain("password");
+      expect(res.status).toBe(403);
+      const contact = await request(app).patch(`/api/users/${target.id}`).set("Authorization", `Bearer ${adminToken}`).send({ phone: "09000000000" });
+      expect(contact.status).toBe(403);
+      const [after] = await db.select().from(usersTable).where(eq(usersTable.id, target.id));
+      const [session] = await db.select().from(refreshTokensTable).where(eq(refreshTokensTable.id, activeToken!.id));
+      expect(after!.password).toBe(target.password);
+      expect(after!.phone).toBe(target.phone);
+      expect(session!.revokedAt).toBeNull();
     });
 
     it("prevents admin from changing their own role (403)", async () => {
@@ -640,6 +605,24 @@ describe("Users API Routes (Real PostgreSQL)", () => {
 
       const [row] = await db.select().from(usersTable).where(eq(usersTable.id, target.id));
       expect(row!.role).toBe("مدیر فروش");
+    });
+
+    it("keeps account-wide working fields unchanged for members of multiple organizations", async () => {
+      const target = await createTestUser("نماینده فروش");
+      createdUserIds.push(target.id);
+      const [otherOrg] = await db.insert(organizationsTable).values({ name: uniqueTestUsername("org_other") }).returning();
+      try {
+        await db.insert(userOrganizationsTable).values({ userId: target.id, organizationId: otherOrg!.id, role: "rep", approvedBy: adminUser.id, approvedAt: new Date() });
+        const res = await request(app).patch(`/api/users/${target.id}`).set("Authorization", `Bearer ${adminToken}`)
+          .send({ assignedZone: "شمال" });
+        expect(res.status).toBe(403);
+        const [after] = await db.select().from(usersTable).where(eq(usersTable.id, target.id));
+        expect(after!.assignedZone).toBe(target.assignedZone);
+        expect(after!.role).toBe(target.role);
+      } finally {
+        await db.delete(userOrganizationsTable).where(and(eq(userOrganizationsTable.userId, target.id), eq(userOrganizationsTable.organizationId, otherOrg!.id)));
+        await db.delete(organizationsTable).where(eq(organizationsTable.id, otherOrg!.id));
+      }
     });
 
     it("returns 403 when مدیر فروش tries to promote a user to مدیر عامل", async () => {
@@ -727,7 +710,8 @@ describe("Users API Routes (Real PostgreSQL)", () => {
       expect(res.status).toBe(204);
 
       const [row] = await db.select().from(usersTable).where(eq(usersTable.id, peer.id));
-      expect(row!.deletedAt).not.toBeNull();
+      expect(row!.deletedAt).toBeNull();
+      expect(row!.organizationId).toBeNull();
     });
 
     it("removes only the active-org membership and preserves a user active in another org", async () => {
@@ -745,6 +729,9 @@ describe("Users API Routes (Real PostgreSQL)", () => {
         approvedAt: new Date(),
       });
 
+      const [remainingSession] = await db.insert(refreshTokensTable).values({ userId: target.id,
+        organizationId: otherOrg!.id, tokenHash: `other_${crypto.randomBytes(8).toString("hex")}`, expiresAt: new Date(Date.now() + 3600_000),
+      }).returning();
       const res = await request(app)
         .delete(`/api/users/${target.id}`)
         .set("Authorization", `Bearer ${adminToken}`);
@@ -758,6 +745,10 @@ describe("Users API Routes (Real PostgreSQL)", () => {
         .where(eq(userOrganizationsTable.userId, target.id));
       expect(memberships).toHaveLength(1);
       expect(memberships[0]!.organizationId).toBe(otherOrg!.id);
+      expect(row!.organizationId).toBeNull();
+      const [remaining] = await db.select().from(refreshTokensTable).where(eq(refreshTokensTable.id, remainingSession!.id));
+      expect(remaining!.revokedAt).toBeNull();
+      await db.delete(refreshTokensTable).where(eq(refreshTokensTable.id, remainingSession!.id));
       await db.delete(userOrganizationsTable).where(eq(userOrganizationsTable.userId, target.id));
       await db.delete(organizationsTable).where(eq(organizationsTable.id, otherOrg!.id));
     });
@@ -777,17 +768,31 @@ describe("Users API Routes (Real PostgreSQL)", () => {
       expect(row!.deletedAt).toBeNull();
     });
 
-    it("deactivates the account after its last membership is removed and logs USER_DELETE", async () => {
+    it("preserves the personal account after its last membership is removed and logs USER_DELETE", async () => {
       const target = await createTestUser("نماینده فروش");
       createdUserIds.push(target.id);
 
+      const [orgSession, personalSession] = await db.insert(refreshTokensTable).values([
+        { userId: target.id, tokenHash: `org_${crypto.randomBytes(8).toString("hex")}`, organizationId: target.organizationId, expiresAt: new Date(Date.now() + 3600_000) },
+        { userId: target.id, tokenHash: `personal_${crypto.randomBytes(8).toString("hex")}`, organizationId: null, expiresAt: new Date(Date.now() + 3600_000) },
+      ]).returning();
       const delRes = await request(app)
         .delete(`/api/users/${target.id}`)
         .set("Authorization", `Bearer ${adminToken}`);
       expect(delRes.status).toBe(204);
 
       const [row] = await db.select().from(usersTable).where(eq(usersTable.id, target.id));
-      expect(row!.deletedAt).not.toBeNull();
+      expect(row!.deletedAt).toBeNull();
+      expect(row!.organizationId).toBeNull();
+      expect(row!.password).toBe(target.password);
+      expect(row!.role).toBe(target.role);
+      const [revoked] = await db.select().from(refreshTokensTable).where(eq(refreshTokensTable.id, orgSession!.id));
+      const [personal] = await db.select().from(refreshTokensTable).where(eq(refreshTokensTable.id, personalSession!.id));
+      expect(revoked!.revokedAt).not.toBeNull();
+      expect(personal!.revokedAt).toBeNull();
+      const me = await request(app).get("/api/auth/me").set("Authorization", `Bearer ${tokenFor(target)}`);
+      expect(me.status).toBe(200);
+      expect(me.body.organization).toBeNull();
 
       const [audit] = await db
         .select()
@@ -826,7 +831,7 @@ describe("Users API Routes (Real PostgreSQL)", () => {
       expect(rows).toHaveLength(0);
     });
 
-    it("rolls back PATCH /api/users/:id and refresh token revocation when logAudit rejects", async () => {
+    it("rolls back ordinary working-field PATCH when logAudit rejects", async () => {
       const target = await createTestUser("نماینده فروش");
       createdUserIds.push(target.id);
       const [activeToken] = await db
@@ -844,7 +849,7 @@ describe("Users API Routes (Real PostgreSQL)", () => {
       const res = await request(app)
         .patch(`/api/users/${target.id}`)
         .set("Authorization", `Bearer ${adminToken}`)
-        .send({ name: "تغییر ناموفق", password: "NewStrongPassword123!" });
+        .send({ name: "تغییر ناموفق" });
 
       expect(res.status).toBe(500);
 

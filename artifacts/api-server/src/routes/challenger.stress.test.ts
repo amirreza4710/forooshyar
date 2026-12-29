@@ -542,11 +542,11 @@ describe("Empirical Challenger Stress Suite — Milestone 1 (D1, D2, D3)", () =>
       });
 
       const txMock = {
-        select: vi.fn().mockReturnValue({
-          from: vi.fn().mockReturnValue({
-            where: vi.fn().mockResolvedValue([{ id: 5, role: "نماینده فروش" }]),
-          }),
-        }),
+        select: vi.fn()
+          .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ for: vi.fn().mockResolvedValue([{ id: 5, role: "نماینده فروش" }]) }) }) })
+          .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([{ id: 5, role: "rep" }]) }) })
+          .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([{ id: 1, role: "manager" }]) }) })
+          .mockReturnValueOnce({ from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([{ id: 5, role: "rep" }]) }) }),
         update: txUpdateMock,
         insert: vi.fn().mockReturnValue({
           values: vi.fn().mockResolvedValue([{ id: 1 }]),

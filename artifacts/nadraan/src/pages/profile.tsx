@@ -1,4 +1,5 @@
 import { useState } from "react";
+import OrgSwitcher from "@/components/OrgSwitcher";
 import { useAuth } from "@/lib/auth-context";
 import { useListOrders, useChangePassword } from "@workspace/api-client-react";
 import { ShoppingCart, TrendingUp, Clock, CheckCircle2, UserCircle, LogOut, Download, KeyRound } from "lucide-react";
@@ -36,10 +37,11 @@ export default function ProfilePage() {
   const { user, logout } = useAuth();
   const [, navigate] = useLocation();
   const { toast } = useToast();
-  const { data: ordersRaw, isLoading } = useListOrders();
+  const hasOrg = Boolean(user?.organization);
+  const { data: ordersRaw, isLoading } = useListOrders({ query: { enabled: hasOrg } });
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
 
-  const allOrders: Order[] = Array.isArray(ordersRaw) ? ordersRaw : [];
+  const allOrders: Order[] = hasOrg && Array.isArray(ordersRaw) ? ordersRaw : [];
   const myOrders = allOrders.filter(o => o.userId === user?.id);
 
   const totalSales   = myOrders.reduce((s, o) => s + (o.total ?? 0), 0);
@@ -96,6 +98,12 @@ export default function ProfilePage() {
         </div>
       </div>
 
+      {!hasOrg && <section className="bg-card border border-card-border rounded-xl p-5 space-y-3">
+        <h2 className="font-semibold">حساب شخصی، بدون سازمان فعال</h2>
+        <p className="text-sm text-muted-foreground">می‌توانید حساب شخصی خود را مدیریت کنید. برای کار سازمانی، یکی از عضویت‌های تاییدشده را انتخاب کنید. اگر نشست پایان یافت، دوباره وارد شوید.</p>
+        <OrgSwitcher />
+      </section>}
+      {hasOrg && <>
       {/* ── Stats ── */}
       <section>
         <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">آمار فروش من</h2>
@@ -174,6 +182,7 @@ export default function ProfilePage() {
         </div>
       </section>
 
+      </>}
       {/* ── Security section ── */}
       <section className="bg-card border border-card-border rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

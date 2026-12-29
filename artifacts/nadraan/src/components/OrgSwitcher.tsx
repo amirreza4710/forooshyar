@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { Building2, Check, ChevronDown } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useListMyOrganizations, useSwitchOrganization } from "@workspace/api-client-react";
+import { getListMyOrganizationsQueryKey, useListMyOrganizations, useSwitchOrganization } from "@workspace/api-client-react";
 import { useAuth } from "@/lib/auth-context";
-import { saveAuth, getRefreshToken } from "@/lib/auth";
+import { authScope, getUser, saveAuth, getRefreshToken } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 /**
@@ -19,11 +19,13 @@ export default function OrgSwitcher() {
   const [, navigate] = useLocation();
   const [open, setOpen] = useState(false);
 
-  const { data: orgs, isLoading, isError } = useListMyOrganizations();
+  const requestedScope = useRef<string | null>(null);
+  const { data: orgs, isLoading, isError } = useListMyOrganizations({ query: { enabled: !!user, queryKey: [...getListMyOrganizationsQueryKey(), user?.id ?? null, user?.organization?.id ?? null] } });
   const switchMut = useSwitchOrganization({
     mutation: {
       onSuccess(res) {
-        const updatedUser = { ...(user ?? res.user), organization: res.organization };
+        if (requestedScope.current !== authScope(getUser()) || res.user.id !== getUser()?.id) return;
+        const updatedUser = { ...res.user, organization: res.organization };
         // refresh token چرخش‌یافته را هم ذخیره کن تا رکورد refresh سازمان جدید را دنبال کند.
         saveAuth(res.token, updatedUser, res.refreshToken ?? null);
         setAuth(updatedUser, res.token);
@@ -52,8 +54,8 @@ export default function OrgSwitcher() {
     );
   }
 
-  const active = approvedOrgs.find((o) => o.isActive) ?? approvedOrgs[0]!;
-  const hasMultiple = approvedOrgs.length > 1;
+  const active = approvedOrgs.find((o) => o.isActive && o.id === user?.organization?.id);
+  const hasMultiple = !active || approvedOrgs.length > 1;
 
   return (
     <div className="relative px-3 py-2.5 border-b border-sidebar-border">
@@ -70,7 +72,7 @@ export default function OrgSwitcher() {
         aria-label="سازمان فعال"
       >
         <Building2 size={15} className="shrink-0 text-primary" aria-hidden />
-        <span className="flex-1 min-w-0 text-right truncate font-bold">{active.name}</span>
+        <span className="flex-1 min-w-0 text-right truncate font-bold">{active?.name ?? "انتخاب سازمان"}</span>
         {switchMut.isPending ? (
           <span className="text-[10px] text-muted-foreground shrink-0">در حال تغییر...</span>
         ) : hasMultiple ? (
@@ -89,13 +91,14 @@ export default function OrgSwitcher() {
               <button
                 type="button"
                 role="option"
-                aria-selected={org.id === active.id}
+                aria-selected={org.id === active?.id}
                 onClick={() => {
-                  if (org.id === active.id) {
+                  if (org.id === active?.id) {
                     setOpen(false);
                     return;
                   }
                   // refresh token را بفرست تا رکورد refresh سازمان جدید را دنبال کند.
+                  requestedScope.current = authScope(user);
                   switchMut.mutate({ data: { organizationId: org.id, refreshToken: getRefreshToken() ?? undefined } });
                 }}
                 className="w-full flex items-center gap-2 px-3 py-2.5 text-xs text-right hover:bg-white/5 transition-colors"
@@ -104,7 +107,7 @@ export default function OrgSwitcher() {
                 <span className="text-[10px] text-muted-foreground shrink-0">
                   {org.role === "manager" ? "مدیر" : "نماینده"}
                 </span>
-                {org.id === active.id && <Check size={14} className="shrink-0 text-primary" aria-hidden />}
+                {org.id === active?.id && <Check size={14} className="shrink-0 text-primary" aria-hidden />}
               </button>
             </li>
           ))}

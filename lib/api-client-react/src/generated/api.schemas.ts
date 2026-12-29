@@ -397,7 +397,6 @@ export const OrganizationMemberRole = {
 
 export interface OrganizationMember {
   userId: number;
-  username: string;
   name: string;
   role: OrganizationMemberRole;
   /** @nullable */
@@ -406,11 +405,24 @@ export interface OrganizationMember {
   approvedBy?: number | null;
 }
 
+/**
+ * Minimal working directory entry for an approved member of the active organization.
+ */
+export interface DirectoryUser {
+  id: number;
+  name: string;
+  role: string;
+  /**
+     * Working zone when authorized in the active organization; otherwise null.
+     * @nullable
+     */
+  assignedZone?: string | null;
+}
+
 export interface UserInput {
   username: string;
   password: string;
   name: string;
-  phone?: string;
   role: string;
   /** @nullable */
   assignedZone?: string | null;
@@ -418,12 +430,9 @@ export interface UserInput {
 
 export interface UserUpdate {
   name?: string;
-  phone?: string;
   role?: string;
   /** @nullable */
   assignedZone?: string | null;
-  /** @nullable */
-  password?: string | null;
 }
 
 export interface Customer {

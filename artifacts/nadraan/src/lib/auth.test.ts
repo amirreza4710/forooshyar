@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { getToken, getUser, saveAuth, clearAuth, isAuthenticated, AuthUser } from "./auth";
+import { getToken, getUser, saveAuth, clearAuth, isAuthenticated, getRefreshToken, clearActiveOrganization, authScope, AuthUser } from "./auth";
 
 let storage: Record<string, string> = {};
 const localStorageMock = {
@@ -79,5 +79,38 @@ describe("auth localStorage wrappers", () => {
       localStorage.setItem("nadraan_token", "test-token");
       expect(isAuthenticated()).toBe(true);
     });
+  });
+});
+
+import { refreshAccessToken } from "./auth-refresh";
+
+describe("personal and organization sessions", () => {
+  const person: AuthUser = { id: 7, username: "fixture", name: "کاربر نمونه", role: "ویزیتور / نماینده فروش", organization: { id: 2, name: "نمونه" } };
+  beforeEach(() => { localStorageMock.clear(); });
+  afterEach(() => { localStorageMock.clear(); vi.unstubAllGlobals(); vi.stubGlobal("localStorage", localStorageMock); });
+
+  it("keeps the personal account after the selected organization ends", () => {
+    saveAuth("fixture-access", person, "fixture-refresh");
+    clearActiveOrganization();
+    expect(getUser()).toEqual({ ...person, organization: null });
+    expect(getToken()).toBe("fixture-access");
+    expect(getRefreshToken()).toBeNull();
+    expect(authScope(getUser())).toBe("7:personal");
+  });
+
+  it("renews an ordinary active organization session", async () => {
+    saveAuth("fixture-access", person, "fixture-refresh");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ token: "fixture-renewed", user: person, refreshToken: "fixture-renewed-refresh", organization: person.organization }), { status: 200 })));
+    expect(await refreshAccessToken()).toBe("fixture-renewed");
+    expect(getUser()?.organization).toEqual(person.organization);
+    expect(getRefreshToken()).toBe("fixture-renewed-refresh");
+  });
+
+  it("accepts a personal-session refresh outcome without selecting an organization", async () => {
+    saveAuth("fixture-access", person, "fixture-refresh");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ token: "fixture-renewed", user: person, refreshToken: "fixture-renewed-refresh", organization: null }), { status: 200 })));
+    expect(await refreshAccessToken()).toBeNull();
+    expect(getUser()?.organization).toBeNull();
+    expect(getToken()).toBe("fixture-renewed");
   });
 });
