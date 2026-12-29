@@ -1,0 +1,479 @@
+# LOCAL CANDIDATE: integrated synthetic recovery evidence, never automatic acceptance.
+# Requires owner/CODEOWNER review and separate owner manual approval.
+name: PR162 isolated evidence (independent review required)
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_head:
+        description: Exact independently reviewed PR162 head SHA
+        required: true
+        type: string
+      candidate_tree:
+        description: Exact independently reviewed candidate tree SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  isolated-recovery-evidence:
+    if: github.repository == 'amirreza4710/forooshyar' && github.ref == 'refs/heads/main' && github.actor == 'amirreza4710' && github.triggering_actor == 'amirreza4710'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check owner-only context
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_ACTOR_ID" = 81428749
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_REF_PROTECTED" = true
+          test "$GITHUB_WORKFLOW_REF" = amirreza4710/forooshyar/.github/workflows/recovery-isolated-acceptance.yml@refs/heads/main
+          # External exact revision approval must be verified by human reviewer.
+          printf 'workflowRevision=%s\nindependentRevisionApproval=UNVERIFIED_BY_WORKFLOW\n' "$GITHUB_WORKFLOW_SHA"
+      - name: Read fixed trusted base as inert input only
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: d26abeb62e93a85414db0f4aea28efe444866213
+          persist-credentials: false
+          fetch-depth: 1
+      # First checkout is an independently pinned trusted lock/config source.
+      # Second checkout is inert Git data only; no candidate command runs on host.
+      - name: Read reviewed candidate branch as inert input
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: refs/heads/fix/recovery-acceptance-r3
+          path: candidate-source
+          persist-credentials: false
+          fetch-depth: 0
+          submodules: false
+          lfs: false
+      - name: Build then collect isolated synthetic evidence
+        env:
+          REVIEWED_CANDIDATE_HEAD: ${{ inputs.candidate_head }}
+          REVIEWED_CANDIDATE_TREE: ${{ inputs.candidate_tree }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = d26abeb62e93a85414db0f4aea28efe444866213
+          scratch=$(mktemp -d "${RUNNER_TEMP}/fy-builder.XXXXXX")
+          docker_home=$(mktemp -d "${RUNNER_TEMP}/fy-builder-docker.XXXXXX")
+          mkdir -m 700 "$docker_home/config"
+          trap 'rm -rf -- "$scratch" "$docker_home"' EXIT
+          clean_docker() { env -i PATH="$PATH" HOME="$docker_home" DOCKER_CONFIG="$docker_home/config" DOCKER_BUILDKIT=1 docker "$@"; }
+          export BUILDER_SCRATCH="$scratch"
+          export BUILDER_DOCKER_HOME="$docker_home"
+          # Exact candidate tree and current trusted main ancestry must match.
+          # Owner input is not an independent approval receipt; reviewer verifies it.
+          python3 - <<'PY_STAGE'
+          import os, pathlib, re, subprocess, tarfile, hashlib, io, json
+          root=pathlib.Path(os.environ['BUILDER_SCRATCH'])
+          src=pathlib.Path('candidate-source')
+          def git(*args):
+              return subprocess.check_output(['git','-C',str(src),*args],env={'PATH':os.environ['PATH'],'HOME':str(root)},timeout=90)
+          def text(*args): return git(*args).decode().strip()
+          head=os.environ['REVIEWED_CANDIDATE_HEAD']
+          tree=os.environ['REVIEWED_CANDIDATE_TREE']
+          main=os.environ['GITHUB_SHA']
+          if not all(re.fullmatch(r'[a-f0-9]{40}',x) for x in (head,tree,main)): raise SystemExit('invalid exact revision')
+          if text('rev-parse','HEAD')!=head or text('rev-parse','HEAD^{tree}')!=tree: raise SystemExit('candidate checkout differs')
+          git('merge-base','--is-ancestor',main,head)
+          allowed={
+            'CHANGELOG.md','artifacts/api-server/src/test/pr158-recovery-ci.test.mjs',
+            'scripts/customer-balance-check.mjs','scripts/customer-balance-check.test.mjs','scripts/package.json',
+            'scripts/pg-acceptance-accounting-fixtures.mjs','scripts/pg-acceptance-accounting-fixtures.test.mjs',
+            'scripts/pg-acceptance-ci-fixtures.mjs','scripts/pg-acceptance-ci-fixtures.test.mjs',
+            'scripts/pg-acceptance-ci-oracle.mjs','scripts/pg-acceptance-ci-oracle.test.mjs',
+            'scripts/pg-acceptance-ci-preflight.mjs','scripts/pg-acceptance-ci-preflight.test.mjs',
+            'scripts/pg-acceptance-ci-runner.mjs','scripts/restore-db.mjs','scripts/restore-db.test.mjs','scripts/verify-integrity.mjs',
+            'scripts/pg-acceptance-isolated-runner.mjs','scripts/pg-acceptance-isolated-admission.mjs','scripts/pg-acceptance-isolated-admission.test.mjs'
+          }
+          parts=git('diff','--no-renames','--name-status','-z',main,head).decode().split('\0')
+          if parts[-1]!='' or (len(parts)-1)%2: raise SystemExit('invalid diff shape')
+          changes=dict((parts[i+1],parts[i]) for i in range(0,len(parts)-1,2))
+          modified={'CHANGELOG.md','scripts/package.json','scripts/restore-db.mjs','scripts/verify-integrity.mjs'}
+          if set(changes)!=allowed or len(changes)!=(len(parts)-1)//2 or any(changes[n]!=('M' if n in modified else 'A') for n in allowed): raise SystemExit('candidate changed scope differs')
+          for name,expected in {'pnpm-lock.yaml':'055f265ea4acdd96404ab98af35b07ea8db31af4','pnpm-workspace.yaml':'500e8e2fda1eab2473e2e4842634ec92f9c23dfb','.npmrc':'61e34c2e5dde6b5b6b9d1a478945726c27993d4b'}.items():
+              if text('rev-parse',head+':'+name)!=expected: raise SystemExit('candidate lock/config changed')
+          # Build an inert archive and verify every regular member against Git tree bytes.
+          records={}
+          for entry in git('ls-tree','-r','-z',head).split(b'\0'):
+              if not entry: continue
+              meta,name=entry.split(b'\t',1)
+              mode,kind,blob=meta.decode().split(' ')
+              n=name.decode('utf-8')
+              if kind!='blob' or mode not in ('100644','100755') or any(x in ('','.','..','.git','node_modules') for x in n.split('/')) or n.startswith('/'): raise SystemExit('unsupported candidate tree entry')
+              if n in records: raise SystemExit('candidate path collision')
+              records[n]=blob
+          archive=git('archive','--format=tar',head)
+          if len(archive)>350_000_000: raise SystemExit('candidate archive too large')
+          seen=set(); source_hashes={}
+          with tarfile.open(fileobj=io.BytesIO(archive),mode='r:') as tar:
+              for member in tar:
+                  if member.isdir(): continue
+                  if not member.isreg() or member.name in seen or member.name not in records: raise SystemExit('unexpected archive member')
+                  b=tar.extractfile(member).read()
+                  if hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()!=records[member.name]: raise SystemExit('archive content differs')
+                  seen.add(member.name)
+                  source_hashes[member.name]=hashlib.sha256(b).hexdigest()
+          if seen!=set(records): raise SystemExit('archive omits tree paths')
+          (root/'candidate.tar').write_bytes(archive)
+          (root/'candidate-source-hashes.json').write_text(json.dumps(source_hashes,sort_keys=True))
+          (root/'candidate.sha256').write_text(hashlib.sha256(archive).hexdigest()+'  /opt/fy-candidate.tar\n')
+          print('candidateArchiveVerified='+str(len(seen)))
+          PY_STAGE
+          python3 - <<'PY'
+          import base64, hashlib, json, os, pathlib, re, shutil, subprocess, urllib.request, urllib.parse
+          import yaml
+          root=pathlib.Path(os.environ['BUILDER_SCRATCH'])
+          pins={'pnpm-lock.yaml':'055f265ea4acdd96404ab98af35b07ea8db31af4',
+                'pnpm-workspace.yaml':'500e8e2fda1eab2473e2e4842634ec92f9c23dfb',
+                '.npmrc':'61e34c2e5dde6b5b6b9d1a478945726c27993d4b'}
+          for name,digest in pins.items():
+              p=pathlib.Path(name)
+              if not p.is_file() or p.is_symlink(): raise SystemExit('trusted input missing')
+              b=p.read_bytes()
+              if hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()!=digest: raise SystemExit('trusted input pin mismatch')
+              (root/name).write_bytes(b)
+          if hashlib.sha256((root/'pnpm-lock.yaml').read_bytes()).hexdigest()!='30a9cf8b70f7a86634f0f6e08f7792b7d52ef45cb756b610644fa33771163979': raise SystemExit('lock SHA mismatch')
+          lock=yaml.safe_load((root/'pnpm-lock.yaml').read_bytes())
+          packages=lock.get('packages') if isinstance(lock,dict) else None
+          if not isinstance(packages,dict) or not packages: raise SystemExit('lock format unverified')
+          # Registry packages only. Unknown resolutions are a blocker, never a fallback.
+          for entry in packages.values():
+              r=entry.get('resolution',{}) if isinstance(entry,dict) else {}
+              if set(r)-{'integrity','tarball'}: raise SystemExit('nonstandard resolution unverified')
+              if not isinstance(r.get('integrity'),str) or not r['integrity'].startswith('sha512-'): raise SystemExit('package integrity absent')
+              if 'tarball' in r:
+                  u=urllib.parse.urlparse(r['tarball'])
+                  if u.scheme!='https' or u.netloc!='registry.npmjs.org' or u.query or u.fragment or not u.path.startswith('/'): raise SystemExit('nonregistry resolution')
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  raise ValueError("registry redirect refused before follow")
+          opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+          def read_fixed(url,limit):
+              with opener.open(url,timeout=45) as response:
+                  if response.geturl()!=url: raise SystemExit('unexpected redirect')
+                  b=response.read(limit+1)
+                  if len(b)>limit: raise SystemExit('registry response over limit')
+                  return b
+          metadata=json.loads(read_fixed('https://registry.npmjs.org/pnpm/11.21.0',2_000_000))
+          url='https://registry.npmjs.org/pnpm/-/pnpm-11.21.0.tgz'
+          dist=metadata.get('dist',{})
+          if metadata.get('name')!='pnpm' or metadata.get('version')!='11.21.0' or dist.get('tarball')!=url: raise SystemExit('pnpm metadata mismatch')
+          archive=read_fixed(url,50_000_000)
+          observed='sha512-'+base64.b64encode(hashlib.sha512(archive).digest()).decode()
+          if observed!=dist.get('integrity'): raise SystemExit('pnpm integrity mismatch')
+          (root/'pnpm.tgz').write_bytes(archive)
+          print(json.dumps({'pnpmIntegrity':observed,'scope':'REGISTRY_METADATA_CONSISTENCY_ONLY'}))
+          PY
+          cat > "$scratch/Dockerfile" <<'DOCKER'
+          FROM docker.io/library/node@sha256:b68355f52e69a1401b0dfa53f8655f4fe906cf92729e6a5a4b25966de109c975 AS node
+          FROM docker.io/library/postgres@sha256:9b8a3e9df409af98166c2faa940273f65a7a09fe4d5639c12027106aaaf3f8c1
+          COPY --from=node /usr/local/bin/node /usr/local/bin/node
+          COPY --from=node /usr/local/lib/node_modules/npm /opt/npm
+          COPY --from=node /usr/lib/libatomic.so.1* /opt/node-libs/
+          COPY --from=node /usr/lib/libstdc++.so.6* /opt/node-libs/
+          ENV LD_LIBRARY_PATH=/opt/node-libs
+          COPY pnpm.tgz /tmp/pnpm.tgz
+          RUN mkdir -p /opt/pnpm /builder/cache /store && tar -xzf /tmp/pnpm.tgz -C /opt/pnpm --strip-components=1 && rm /tmp/pnpm.tgz && chown -R postgres:postgres /builder /store
+          COPY --chown=postgres:postgres pnpm-lock.yaml pnpm-workspace.yaml .npmrc /builder/
+          USER postgres
+          WORKDIR /builder
+          RUN --network=none test "$(node --version)" = v22.24.0 && test "$(node /opt/npm/bin/npm-cli.js --version)" = 10.9.9 && test "$(node /opt/pnpm/bin/pnpm.cjs --version)" = 11.21.0 && postgres --version | grep -E "^postgres \(PostgreSQL\) 15\."
+          # Only fixed trusted lock/config is present; no project package manifest or candidate code.
+          RUN XDG_CACHE_HOME=/builder/cache npm_config_registry=https://registry.npmjs.org/ npm_config_ignore_scripts=true node /opt/pnpm/bin/pnpm.cjs fetch --ignore-scripts --frozen-lockfile --store-dir=/store && test "$(sha256sum pnpm-lock.yaml | cut -d ' ' -f 1)" = 30a9cf8b70f7a86634f0f6e08f7792b7d52ef45cb756b610644fa33771163979
+          USER root
+          RUN chmod -R a+rX /store /builder/cache && mkdir -p /opt/fy-bin && printf '%s\n' '#!/bin/sh' 'exec node /opt/pnpm/bin/pnpm.cjs "$@"' > /opt/fy-bin/pnpm && chmod 0555 /opt/fy-bin/pnpm
+          COPY candidate.tar /opt/fy-candidate.tar
+          COPY candidate.sha256 /opt/fy-candidate.sha256
+          RUN --network=none sha256sum -c /opt/fy-candidate.sha256 && chmod 0444 /opt/fy-candidate.tar /opt/fy-candidate.sha256
+          USER 65534:65534
+          ENTRYPOINT []
+          CMD ["node","--version"]
+          DOCKER
+          # Fixed trusted official image refs, build occurs before any acceptance measurement.
+          # No candidate execution during preparation. All execution is isolated below.
+          # The preparation fetch is networked; independent destination coverage is UNVERIFIED.
+          image_tag="fy162-integrated:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          if clean_docker image inspect "$image_tag" >/dev/null 2>&1; then exit 1; fi
+          clean_docker build --platform linux/amd64 -t "$image_tag" "$scratch"
+          image_id=$(clean_docker image inspect --format '{{.Id}}' "$image_tag")
+          test "$(clean_docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image_tag")" = linux/amd64
+          printf 'imageId=%s\n' "$image_id"
+          export FY_IMAGE_ID="$image_id"
+          # Trusted host observer, no project code or project lifecycle on host.
+          python3 - <<'PY_OBSERVER'
+          import datetime, hashlib, json, os, re, secrets, subprocess, sys, pathlib, selectors, time, signal, types
+          def require(ok,stage):
+              if not ok: raise RuntimeError(stage)
+          def utc(): return datetime.datetime.now(datetime.timezone.utc).isoformat()
+          run=os.environ['GITHUB_RUN_ID']; attempt=os.environ['GITHUB_RUN_ATTEMPT']
+          image=os.environ['FY_IMAGE_ID']; head=os.environ['REVIEWED_CANDIDATE_HEAD']; tree=os.environ['REVIEWED_CANDIDATE_TREE']; main=os.environ['GITHUB_SHA']
+          require(re.fullmatch(r'[1-9][0-9]*',run) and attempt=='1','run context')
+          require(re.fullmatch(r'sha256:[a-f0-9]{64}',image),'image id')
+          require(all(re.fullmatch(r'[a-f0-9]{40}',x) for x in [head,tree,main]),'revision context')
+          token=secrets.token_hex(16); password=secrets.token_hex(24)
+          name='fy162-gate-'+run+'-'+token; volume=name+'-pg'; label='org.forooshyar.synthetic-recovery'
+          owner=run+'-'+attempt+'-'+token
+          home=os.environ['BUILDER_DOCKER_HOME']
+          source_names=[
+           'scripts/restore-db.mjs','scripts/restore-db.test.mjs','scripts/backup-db.mjs','scripts/verify-integrity.mjs',
+           'scripts/customer-balance-check.mjs','scripts/customer-balance-check.test.mjs','scripts/pg-acceptance-accounting-fixtures.mjs',
+           'scripts/pg-acceptance-accounting-fixtures.test.mjs','scripts/pg-acceptance-ci-fixtures.mjs','scripts/pg-acceptance-ci-oracle.mjs','scripts/db-recovery-manifest.mjs',
+           'scripts/pg-acceptance-ci-runner.mjs','scripts/pg-acceptance-ci-preflight.mjs','scripts/pg-acceptance-isolated-admission.mjs','scripts/pg-acceptance-isolated-runner.mjs'
+          ]
+          archive_hashes=json.loads((pathlib.Path(os.environ['BUILDER_SCRATCH'])/'candidate-source-hashes.json').read_text())
+          pins={n:archive_hashes[n] for n in source_names}
+          require(len(pins)==15 and all(re.fullmatch(r'[a-f0-9]{64}',v) for v in pins.values()),'source SHA pins')
+          lock_sha='30a9cf8b70f7a86634f0f6e08f7792b7d52ef45cb756b610644fa33771163979'
+          require(archive_hashes.get('pnpm-lock.yaml')==lock_sha,'archive lock SHA')
+
+          denv={'PATH':os.environ['PATH'],'HOME':home,'DOCKER_CONFIG':home+'/config','DOCKER_BUILDKIT':'1'}
+          def docker(*args,input=None,timeout=90,check=True):
+              # Read incrementally, with a hard cap per stream. Terminate the client on
+              # timeout/oversize; owned container cleanup is handled separately below.
+              require(input is None or len(input)<=65536,'bounded control input')
+              p=subprocess.Popen(['docker',*args],stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=denv,start_new_session=True)
+              buffers={'stdout':bytearray(),'stderr':bytearray()}
+              deadline=time.monotonic()+timeout
+              try:
+                  if input is not None:
+                      p.stdin.write(input); p.stdin.close()
+                  with selectors.DefaultSelector() as sel:
+                      sel.register(p.stdout,selectors.EVENT_READ,'stdout'); sel.register(p.stderr,selectors.EVENT_READ,'stderr')
+                      while sel.get_map():
+                          remaining=deadline-time.monotonic()
+                          require(remaining>0,'docker deadline')
+                          for key,_ in sel.select(remaining):
+                              b=os.read(key.fd,65536)
+                              if not b: sel.unregister(key.fileobj); continue
+                              buffer=buffers[key.data]
+                              require(len(buffer)+len(b)<=4_000_000,'bounded output exceeded')
+                              buffer.extend(b)
+                  remaining=deadline-time.monotonic()
+                  require(remaining>0,'docker deadline')
+                  code=p.wait(timeout=remaining)
+              except BaseException:
+                  try: os.killpg(p.pid,signal.SIGKILL)
+                  except ProcessLookupError: pass
+                  p.wait(timeout=10)
+                  raise
+              finally:
+                  for stream in (p.stdin,p.stdout,p.stderr):
+                      if stream is not None: stream.close()
+              if check and code!=0: raise RuntimeError('docker operation failed: '+args[0])
+              return types.SimpleNamespace(returncode=code,stdout=bytes(buffers['stdout']),stderr=bytes(buffers['stderr']))
+          def out(*args,**kwargs): return docker(*args,**kwargs).stdout.decode('utf-8').strip()
+          def inspect_container(cid):
+              value=json.loads(out('inspect',cid)); require(len(value)==1,'exact container'); return value[0]
+          def inspect_volume():
+              value=json.loads(out('volume','inspect',volume)); require(len(value)==1,'exact volume'); return value[0]
+          def check_volume(v):
+              require(v.get('Name')==volume and (v.get('Labels') or {}).get(label)==owner and v.get('Driver')=='local' and not v.get('Options'),'volume ownership')
+          def check_owned(c,cid):
+              require(c.get('Id')==cid and c.get('Name')=='/'+name and c.get('Image')==image and (c.get('Config',{}).get('Labels') or {}).get(label)==owner,'container ownership')
+          TMP={'/candidate','/run/fy-gate','/tmp'}
+          def topology(cid):
+              c=inspect_container(cid); check_owned(c,cid); h=c['HostConfig']; n=c['NetworkSettings']
+              require(c['State']['Running'] and c['Config']['User']=='65534:65534','runtime identity')
+              require(h['NetworkMode']=='none' and h['Privileged'] is False and h['ReadonlyRootfs'] is True,'network and process policy')
+              require(not h.get('Binds') and not h.get('PortBindings') and not h.get('PublishAllPorts') and h.get('PidMode')!='host' and h.get('IpcMode')=='private','host isolation')
+              require(not h.get('CapAdd') and set(h.get('CapDrop') or [])=={'ALL'} and set(h.get('SecurityOpt') or []) in ({'no-new-privileges'},{'no-new-privileges:true'}),'privilege policy')
+              require(not h.get('Devices') and not h.get('DeviceRequests') and not h.get('DeviceCgroupRules') and not h.get('VolumesFrom') and not h.get('Links') and not h.get('ExtraHosts'),'no extra devices/volumes')
+              require(set((h.get('Tmpfs') or {}).keys())==TMP,'owned tmpfs set')
+              mounts=c.get('Mounts',[]); vols=[m for m in mounts if m.get('Type')=='volume']
+              require(len(vols)==1 and vols[0].get('Name')==volume and vols[0].get('Destination')=='/var/lib/postgresql/data' and vols[0].get('RW') is True,'exact PG mount')
+              require(all(m.get('Type')=='volume' or (m.get('Type')=='tmpfs' and m.get('Destination') in TMP) for m in mounts),'no unexpected mount')
+              networks=n.get('Networks') or {}; require(set(networks)=={'none'},'network set')
+              require(not networks['none'].get('IPAddress') and not networks['none'].get('GlobalIPv6Address') and not any((n.get('Ports') or {}).values()),'no published/IP endpoint')
+              check_volume(inspect_volume())
+              actual=out('exec','--user','65534:65534',cid,'/bin/sh','-ec','test "$(id -u)" = 65534; test "$(id -g)" = 65534; test "$(ls -1 /sys/class/net)" = lo; grep -Eq "^CapEff:[[:space:]]+0+$" /proc/self/status; grep -Eq "^NoNewPrivs:[[:space:]]+1$" /proc/self/status; printf loopback-only')
+              require(actual=='loopback-only','runtime network/privilege observation')
+              return {'networkMode':'none','observedLoopbackOnly':True,'candidateUid':65534,'readonlyRoot':True,'noHostMounts':True,'noPublishedPorts':True,'noEffectiveCapabilities':True,'noNewPrivileges':True}
+          def write_context(cid,which,payload):
+              path={'context':'/run/fy-gate/run-context.json','password':'/run/fy-gate/control-password'}[which]
+              docker('exec','--user','0:0','-i',cid,'/bin/sh','-ec','umask 077; test ! -e "$1"; test ! -L "$1"; cat > "$1"; chmod 0444 "$1"','sh',path,input=payload)
+          PGDIR='/var/lib/postgresql/data/fy162'; SOCK='/tmp/fy162-sock'; CTRL='fy_iso_control'
+          def pg(cid,*args,timeout=90):
+              return out('exec','--user','postgres',cid,'env','-i','PATH=/usr/local/bin:/usr/bin:/bin','HOME=/tmp','LANG=C','TZ=UTC',*args,timeout=timeout)
+          BASELINE_SQL="""SELECT json_build_object('database',current_database(),'role',current_user,'version',current_setting('server_version_num')::int,'dataDirectory',current_setting('data_directory'),'systemIdentifier',(SELECT system_identifier::text FROM pg_catalog.pg_control_system()),'listenAddresses',current_setting('listen_addresses'),'port',current_setting('port'),'databases',(SELECT json_agg(json_build_array(d.oid::text,d.datname,r.rolname,d.datistemplate,d.datallowconn) ORDER BY d.oid) FROM pg_catalog.pg_database d JOIN pg_catalog.pg_roles r ON d.datdba=r.oid),'roles',(SELECT json_agg(json_build_array(oid::text,rolname,rolsuper,rolcreatedb,rolcreaterole,rolcanlogin) ORDER BY oid) FROM pg_catalog.pg_roles),'userSchemas',(SELECT COALESCE(json_agg(nspname ORDER BY nspname),'[]'::json) FROM pg_catalog.pg_namespace WHERE nspname !~ '^pg_' AND nspname NOT IN ('public','information_schema')),'publicRelations',(SELECT count(*)::int FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON c.relnamespace=n.oid WHERE n.nspname='public'))"""
+          def baseline(cid):
+              x=json.loads(pg(cid,'psql','-X','--no-password','-h',SOCK,'-U',CTRL,'-d','postgres','-At','-v','ON_ERROR_STOP=1','-c',BASELINE_SQL))
+              require(x['database']=='postgres' and x['role']==CTRL and x['version']==150020 and x['dataDirectory']==PGDIR and x['listenAddresses']=='127.0.0.1' and x['port']=='5432' and re.fullmatch(r'[0-9]+',x['systemIdentifier']) and x['userSchemas']==[] and x['publicRelations']==0,'fresh local PostgreSQL identity')
+              require(sorted([row[1:] for row in x['databases']])==[['postgres',CTRL,False,True],['template0',CTRL,True,False],['template1',CTRL,True,True]] and [row[1:] for row in x['roles'] if not row[1].startswith('pg_')]==[[CTRL,True,True,True,True]],'fresh DB/role baseline')
+              return x
+          def check_source(cid):
+              for n,expected in {**pins,'pnpm-lock.yaml':lock_sha}.items():
+                  path='/candidate/repo/'+n
+                  result=out('exec','--user','0:0',cid,'sha256sum',path).split()
+                  require(len(result)==2 and result[0]==expected and result[1]==path,'isolated source pin')
+              return len(pins)
+          def candidate(cid,*args,timeout=800,check=True):
+              return docker('exec','--user','65534:65534','--workdir','/candidate/repo',cid,'env','-i','PATH=/opt/fy-bin:/usr/local/bin:/usr/bin:/bin','HOME=/tmp/fy162-candidate-home','LANG=C','TZ=UTC','CI=true','NODE_ENV=test','LD_LIBRARY_PATH=/opt/node-libs',*args,timeout=timeout,check=check)
+          def check_candidate_evidence(raw,context):
+              require(isinstance(raw,dict) and raw.get('evidenceKind')=='isolated-pg-real-candidate' and raw.get('realPgAcceptanceStatus')=='REQUIRES_INDEPENDENT_REVIEW' and raw.get('failure') is None,'candidate evidence status')
+              expected={'executionMode':'isolated-owner-reviewed-candidate','runId':context['runId'],'attempt':context['runAttempt'],'workflowRevision':context['workflowRevision'],'reviewedHead':context['candidateHead'],'candidateTree':context['candidateTree'],'base':context['reviewedBase'],'imageId':context['imageId'],'lockSha256':context['lockSha256'],'sourcePins':context['sourcePins'],'serviceIPs':['127.0.0.1'],'trustedExternalEvidence':'UNVERIFIED','externalConnectionAttempts':'UNVERIFIED'}
+              require(raw.get('provenance')==expected,'candidate evidence provenance')
+              obs=raw.get('observations')
+              require(isinstance(obs,list) and [x.get('id') for x in obs]==['A','B','C','D','D2','E','F','F','F'],'candidate scenarios missing or duplicate')
+              for x in obs[:5]:
+                  step=x.get('observed',{})
+                  require(step.get('executionStatus')=='COMPLETED' and type(step.get('exitCode')) is int and step['exitCode']!=0 and step.get('signal') is None,'candidate negative control missing')
+                  require(x.get('beforeRows')==x.get('afterRows') and x.get('beforeSeq')==x.get('afterSeq') and x.get('beforeRows') is not None and x.get('beforeSeq') is not None,'candidate negative preservation witness')
+              require([x.get('operation') for x in obs[5].get('steps',[])]==['backup','restore','verify'],'candidate recovery operations')
+              require(all(x.get('executionStatus')=='COMPLETED' and x.get('exitCode')==0 and x.get('signal') is None for x in obs[5]['steps']),'candidate recovery status')
+              require([x.get('case') for x in obs[6:]]==['positive','wrong-balance','legacy-organization'],'candidate accounting cases')
+              for x,exit_code in zip(obs[6:],(0,1,1)):
+                  steps=x.get('steps',[])
+                  require([y.get('operation') for y in steps]==['fixture-load','accounting-verify'] and [y.get('exitCode') for y in steps]==[0,exit_code] and all(y.get('executionStatus')=='COMPLETED' and y.get('signal') is None for y in steps),'candidate accounting operations')
+                  require(x.get('beforeRows')==x.get('afterRows') and x.get('beforeSeq')==x.get('afterSeq') and x.get('beforeRows') is not None and x.get('beforeSeq') is not None,'candidate accounting preservation')
+              iso=raw.get('isolation') or {}
+              require(iso.get('host')=='127.0.0.1' and iso.get('endpointMatchesService') is True and iso.get('controlAndCrossTargetWritePrivilegesAbsent') is True and iso.get('postgresMajor')==15 and len(set(iso.get('exactPublicTables',[])))==15,'candidate isolation shape')
+              resources=iso.get('freshDatabases')
+              require(isinstance(resources,list) and len(resources)==2,'candidate synthetic resources')
+              ids={(x.get('db'),x.get('role')) for x in resources}
+              require(len(ids)==2 and all(isinstance(n,str) and re.fullmatch(r'fy_r158_[a-f0-9]{24}_[ab]',n) and r==n+'_role' for n,r in ids),'candidate synthetic resource identity')
+              cleanup=raw.get('cleanupReceipts')
+              require(isinstance(cleanup,list) and len(cleanup)==2 and {(x.get('name'),x.get('role')) for x in cleanup}==ids and all(x.get('databaseAbsent') is True and x.get('roleAbsent') is True and x.get('errors')==[] for x in cleanup),'candidate cleanup receipts')
+              # Shape and cross-binding only. All row-level oracle and server evidence still require independent review.
+              return True
+          # Install-only diagnostics: fixed codes and coarse path classes; never
+          # emit subprocess output, environment, package URLs or filesystem paths.
+          OFFLINE_STEPS=('home-create','store-create','store-copy','store-permissions','cache-create','cache-copy','cache-permissions','lock-check','pnpm-offline-install','drizzle-entrypoint')
+          INSTALL_CODES=('ERR_PNPM_NO_OFFLINE_META','ERR_PNPM_NO_OFFLINE_TARBALL','ERR_PNPM_OUTDATED_LOCKFILE','ERR_PNPM_UNEXPECTED_STORE','ERR_PNPM_MODULES_BREAKING_CHANGE','ERR_PNPM_LOCKFILE_CONFIG_MISMATCH','ERR_PNPM_PEER_DEP_ISSUES','ERR_PNPM_UNSUPPORTED_ENGINE','ERR_PNPM_IGNORED_BUILDS','ERR_PNPM_TARBALL_INTEGRITY','ERR_PNPM_FETCH_404','ERR_PNPM_FETCH_401','ERR_MODULE_NOT_FOUND','MODULE_NOT_FOUND','EACCES','EPERM','EROFS','ENOSPC','ENOENT','ENOTEMPTY','EEXIST','EXDEV')
+          def classify_install(stdout,stderr):
+              require(isinstance(stdout,bytes) and isinstance(stderr,bytes),'install diagnostic type')
+              # Inputs are bounded by docker()'s hard per-stream cap.
+              value=(stdout+b'\n'+stderr).decode('utf-8','replace')
+              codes=[code for code in INSTALL_CODES if re.search(r'(?<![A-Z0-9_])'+re.escape(code)+r'(?![A-Z0-9_])',value)]
+              if not codes and re.search(r'(?<![A-Z0-9_])ERR_PNPM_[A-Z0-9_]{1,64}(?![A-Z0-9_])',value): codes=['OTHER_PNPM_ERROR']
+              classes=[name for name,marker in [('sealed-repo','/candidate/repo'),('dependency-store','/candidate/store'),('trusted-cache','/builder/cache'),('candidate-home','/tmp/fy162-candidate-home')] if marker in value]
+              return {'codes':codes,'pathClasses':classes,'stdoutBytes':len(stdout),'stderrBytes':len(stderr)}
+          def offline_step(cid,name,*args,timeout=90):
+              require(name in OFFLINE_STEPS,'unknown offline stage')
+              receipt['stage']='offline-install/'+name
+              started=time.monotonic()
+              item={'step':name,'status':'FAILED_OR_INCOMPLETE'}
+              receipt.setdefault('offlineStepReceipts',[]).append(item)
+              try:
+                  result=candidate(cid,*args,timeout=timeout,check=False)
+                  item['exitCode']=result.returncode
+                  item.update(classify_install(result.stdout,result.stderr))
+                  require(result.returncode==0,'offline substep failed')
+                  item['status']='COMPLETED'
+              except Exception as exc:
+                  # Only literal internal error classes, never external messages.
+                  item['failureClass']='DEADLINE' if isinstance(exc,subprocess.TimeoutExpired) else {'docker deadline':'DEADLINE','bounded output exceeded':'OUTPUT_LIMIT','offline substep failed':'NONZERO_EXIT'}.get(str(exc),'LOCAL_EXEC_ERROR')
+                  raise
+              finally:
+                  item['durationMs']=int((time.monotonic()-started)*1000)
+          receipt={'runId':run,'runAttempt':int(attempt),'workflowRevision':main,'candidateHead':head,'candidateTree':tree,'imageId':image,'status':'NOT_RUN','externalConnectionAttempts':'UNVERIFIED','packageFetchDestinationCoverage':'UNVERIFIED','independentRevisionApproval':'UNVERIFIED_BY_WORKFLOW','pr162AcceptanceStatus':'NOT_RUN'}
+          cid=None; own_volume=False; pg_started=False; before=None; cleaned=False; raw=None
+          try:
+              require(volume not in out('volume','ls','--format','{{.Name}}').splitlines(),'volume collision')
+              require(out('volume','create','--label',label+'='+owner,volume)==volume,'volume create')
+              check_volume(inspect_volume()); own_volume=True
+              cid=out('create','--pull=never','--name',name,'--label',label+'='+owner,'--network','none','--ipc','private','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--user','65534:65534','--pids-limit','256','--memory','5g','--tmpfs','/candidate:rw,nosuid,nodev,exec,size=3g,uid=0,gid=0,mode=0755','--tmpfs','/run/fy-gate:rw,nosuid,nodev,noexec,size=1m,uid=0,gid=0,mode=0755','--tmpfs','/tmp:rw,nosuid,nodev,exec,size=512m,mode=1777','--mount','type=volume,source='+volume+',destination=/var/lib/postgresql/data',image,'/bin/sh','-c','exec sleep 1800')
+              require(re.fullmatch(r'[a-f0-9]{64}',cid),'owned container id')
+              check_owned(inspect_container(cid),cid); out('start',cid)
+              receipt['beforePolicy']=topology(cid); receipt['measuredStartUtc']=utc()
+              require(pg(cid,'/bin/sh','-ec','test -d /var/lib/postgresql/data; test -w /var/lib/postgresql/data; test -z "$(ls -A /var/lib/postgresql/data)"; printf empty')=='empty','fresh empty PG volume')
+              # Root-owned candidate source is extracted by the trusted observer, not a candidate process.
+              # Only the dependency directories and copied store are writable to candidate UID.
+              receipt['stage']='source-staging'
+              out('exec','--user','0:0',cid,'/bin/sh','-ec','set -eu; mkdir -m 0755 /candidate/repo; mkdir -m 0777 /candidate/store; sha256sum -c /opt/fy-candidate.sha256; tar -xf /opt/fy-candidate.tar -C /candidate/repo; find /candidate/repo -type f -name package.json -exec sh -ec \'d=${1%/*}; mkdir "$d/node_modules"\' sh {} \\; ; chmod -R a-w /candidate/repo; find /candidate/repo -type d -name node_modules -exec chmod 0777 {} \\;')
+              # Install all candidate dependencies offline only in the admitted container.
+              receipt['sourcePins']=pins; receipt['beforeSourcePinsVerified']=check_source(cid)
+              # Candidate-owned child store; no writes to the sealed source parents.
+              # Copy the trusted fetch's metadata cache as well as package content;
+              # the actual prior failure did not identify which substep failed.
+              offline_step(cid,'home-create','mkdir','-m','700','/tmp/fy162-candidate-home')
+              offline_step(cid,'store-create','mkdir','-m','700','/candidate/store/pnpm-store')
+              offline_step(cid,'store-copy','cp','-R','/store/.','/candidate/store/pnpm-store/',timeout=240)
+              offline_step(cid,'store-permissions','/bin/sh','-ec','find /candidate/store/pnpm-store -type d -exec chmod u+rwx {} +; find /candidate/store/pnpm-store -type f -exec chmod u+rw {} +',timeout=120)
+              offline_step(cid,'cache-create','mkdir','-m','700','/tmp/fy162-candidate-home/.cache')
+              offline_step(cid,'cache-copy','cp','-R','/builder/cache/.','/tmp/fy162-candidate-home/.cache/',timeout=120)
+              offline_step(cid,'cache-permissions','/bin/sh','-ec','find /tmp/fy162-candidate-home/.cache -type d -exec chmod u+rwx {} +; find /tmp/fy162-candidate-home/.cache -type f -exec chmod u+rw {} +',timeout=120)
+              offline_step(cid,'lock-check','/bin/sh','-ec','test "$(sha256sum pnpm-lock.yaml | cut -d " " -f 1)" = 30a9cf8b70f7a86634f0f6e08f7792b7d52ef45cb756b610644fa33771163979')
+              offline_step(cid,'pnpm-offline-install','env','XDG_CACHE_HOME=/tmp/fy162-candidate-home/.cache','pnpm','install','--offline','--frozen-lockfile','--ignore-scripts','--store-dir=/candidate/store/pnpm-store','--reporter=append-only',timeout=420)
+              offline_step(cid,'drizzle-entrypoint','pnpm','--filter','@workspace/db','exec','drizzle-kit','--version')
+              receipt['offlineInstall']='COMPLETED'; receipt['nativeDependencies']='DRIZZLE_ENTRYPOINT_COMPLETED_ONLY'
+              require(topology(cid)==receipt['beforePolicy'],'isolation drift after offline install')
+              require(check_source(cid)==15,'source changed during offline install')
+              # Only the trusted host writes this ephemeral synthetic password; never print it.
+              receipt['stage']='fresh-cluster'
+              write_context(cid,'password',(password+'\n').encode())
+              pg(cid,'/bin/sh','-ec','mkdir -m 700 /var/lib/postgresql/data/fy162 /tmp/fy162-sock')
+              pg(cid,'initdb','-D',PGDIR,'--username='+CTRL,'--auth-local=trust','--auth-host=scram-sha-256','--pwfile=/run/fy-gate/control-password','--no-locale','-E','UTF8',timeout=120)
+              pg(cid,'pg_ctl','-D',PGDIR,'-l',PGDIR+'/server.log','-o','-h 127.0.0.1 -p 5432 -k '+SOCK+' -c log_connections=on -c log_disconnections=on','-w','start',timeout=90); pg_started=True
+              before=baseline(cid); receipt['beforeSql']=before
+              context={'kind':'FY162_ISOLATED_CANDIDATE','schemaVersion':1,'runId':run,'runAttempt':1,'workflowRevision':main,'candidateHead':head,'candidateTree':tree,'reviewedBase':main,'imageId':image,'lockSha256':lock_sha,'clusterSystemIdentifier':before['systemIdentifier'],'dataDirectory':PGDIR,'controlDb':'postgres','controlRole':CTRL,'sourcePins':pins}
+              write_context(cid,'context',json.dumps(context,separators=(',',':')).encode())
+              receipt['stage']='candidate-run'
+              r=candidate(cid,'node','scripts/pg-acceptance-isolated-runner.mjs',timeout=900,check=False)
+              receipt['candidateExitCode']=r.returncode
+              payload=r.stdout.decode('utf-8').replace(password,'[REDACTED]')
+              require(len(payload)<=3_000_000,'candidate evidence too large')
+              raw=json.loads(payload)
+              require(r.returncode==2,'candidate did not reach independent review')
+              receipt['candidateCrossBinding']=check_candidate_evidence(raw,context)
+              receipt['stage']='independent-sql-cleanup'
+              after=baseline(cid); receipt['afterSql']=after
+              require(after==before,'independent SQL cleanup differs')
+              # Server witness: count, not raw statements or credentials.
+              d_count=pg(cid,'/bin/sh','-c','grep -c \'null value in column "name" of relation "customers" violates not-null constraint\' "$1" || test "$?" = 1','sh',PGDIR+'/server.log')
+              require(d_count.isdigit() and int(d_count)>=1,'independent PostgreSQL D witness')
+              receipt['serverNotNullWitnessCount']=int(d_count)
+              receipt['afterSourcePinsVerified']=check_source(cid)
+              receipt['afterPolicy']=topology(cid); require(receipt['afterPolicy']==receipt['beforePolicy'],'isolation drift after SQL')
+              receipt['status']='INTEGRATED_EVIDENCE_REQUIRES_INDEPENDENT_REVIEW'
+          except Exception as e:
+              # Never emit candidate stderr, environment or secret-bearing exceptions.
+              receipt['status']='FAILED_OR_INCOMPLETE'; receipt['failureType']=type(e).__name__
+          finally:
+              if cid is not None:
+                  # Failure to gracefully stop PG is a failed receipt, but does not prevent
+                  # independent cleanup of the exact owned container and volume.
+                  try:
+                      c=inspect_container(cid); check_owned(c,cid)
+                      if pg_started and c['State']['Running']:
+                          pg(cid,'pg_ctl','-D',PGDIR,'-m','fast','-w','stop',timeout=90)
+                          receipt['postgresStopped']=True
+                      else:
+                          receipt['postgresStopped']=False
+                  except Exception:
+                      receipt['status']='FAILED_OR_INCOMPLETE'; receipt['postgresStopped']=False
+                  try:
+                      c=inspect_container(cid); check_owned(c,cid)
+                      if c['State']['Running']:
+                          stop=docker('stop','--time','10',cid,timeout=30,check=False)
+                          if stop.returncode!=0: receipt['status']='FAILED_OR_INCOMPLETE'
+                      c=inspect_container(cid); check_owned(c,cid)
+                      require(not c['State']['Running'],'owned container still running')
+                      out('rm',cid)
+                      require(cid not in out('ps','-a','--no-trunc','--format','{{.ID}}').splitlines(),'container absence')
+                      receipt['containerAbsent']=True
+                  except Exception:
+                      receipt['status']='FAILED_OR_INCOMPLETE'; receipt['cleanupContainer']='UNVERIFIED'
+              if own_volume:
+                  try:
+                      check_volume(inspect_volume())
+                      require(not out('ps','-a','--filter','volume='+volume,'--format','{{.ID}}').strip(),'volume still attached')
+                      out('volume','rm',volume)
+                      require(volume not in out('volume','ls','--format','{{.Name}}').splitlines(),'volume absence')
+                      receipt['volumeAbsent']=True
+                  except Exception:
+                      receipt['status']='FAILED_OR_INCOMPLETE'; receipt['cleanupVolume']='UNVERIFIED'
+              receipt['measuredEndUtc']=utc()
+              if not (receipt.get('postgresStopped') and receipt.get('containerAbsent') and receipt.get('volumeAbsent')): receipt['status']='FAILED_OR_INCOMPLETE'
+              # Candidate evidence is tagged separately from trusted host observations.
+              if raw is not None:
+                  print(json.dumps({'candidateEvidence':raw},ensure_ascii=False,separators=(',',':')))
+              print(json.dumps({'hostObserver':receipt},ensure_ascii=False,separators=(',',':')))
+          sys.exit(2 if receipt['status']=='INTEGRATED_EVIDENCE_REQUIRES_INDEPENDENT_REVIEW' else 1)
+          PY_OBSERVER

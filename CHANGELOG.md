@@ -1,3 +1,21 @@
+## Unreleased — 2026-12-28 — کاندید کنترل دفتر مانده در پذیرش بازیابی PR162
+
+- هم‌راستاسازی بررسی فقط‌خواندنی ماندهٔ مشتری با سفارش‌های اعتباری/چکی، وصولی تسویه‌شده و مرز سازمان؛ تاریخچهٔ نقدی/کارتی در دامنهٔ بررسی باقی می‌ماند و بدهی ساختگی نمی‌سازد. اطلاعات سازمان نامشخص در سوابق مرتبط به‌صورت UNVERIFIED گزارش می‌شود.
+- افزودن شواهد جداگانهٔ F با سناریوهای مصنوعی سالم، ماندهٔ نادرست و سازمان نامشخص، بعد از شواهد بازیابی A–E/D2؛ تست‌های pure در CI موجود کشف می‌شوند. اجرای PostgreSQL جدید و اثبات مستقل عدم ارتباط خارجی انجام نشده؛ گیت محدود همچنان PASS نیست.
+
+## Unreleased — 2026-12-28 — کاندید گیت پذیرش بازیابی PR158 در CI
+
+- آماده‌سازی گیت PostgreSQL مصنوعی با پیش‌بررسی سخت‌گیرانهٔ هویت CI، دو دیتابیس و دو نقش تازهٔ محدود، دادهٔ آزمون قطعی ۱۵ جدول، بررسی مستقل محتوا/شمارنده و کنترل بازگشت تراکنش؛ اتصال به test job موجود بدون تغییر workflow. تا اجرای واقعی، بررسی مستقل شواهد و تکمیل گیت، وضعیت پذیرش NOT_RUN/نیازمند بازبینی است و نتیجه محدود، PASS تلقی نمی‌شود.
+
+## Unreleased — 2026-12-27 — رفع شیفت روزانهٔ `formatJalaliDate` برای تاریخ‌های `YYYY-MM-DD` در UTC
+
+- در `artifacts/nadraan/src/lib/jalali.ts` تابع `formatJalaliDate` اکنون فقط رشته‌های دقیق ۱۰کاراکتری و معتبر تقویمی `YYYY-MM-DD` (بدون سرریز تقویمی یا فاصله/خط جدید) را با `timeZone: "UTC"` قالب‌بندی می‌کند تا در مناطق زمانی با افست منفی (مانند `America/New_York`) دچار شیفت یک‌روزه نشوند؛ سایر ورودی‌ها (سرریز تقویمی، تاریخ نامعتبر، رشته‌های دارای فاصله/خط جدید، مهر زمان کامل و اشیای `Date`) بدون تغییر از مسیر قبلی عبور می‌کنند. تست رگرسیون در `artifacts/nadraan/src/lib/jalali.test.ts` اضافه شد.
+
+## Unreleased — 2026-12-26 — سخت‌سازی پیش‌فرض‌های Docker Compose و فوروارد پیکربندی (`NODE_ENV=production`)
+
+- در `docker-compose.yml` (سرویس `api`) پیش‌فرض `NODE_ENV` به `${NODE_ENV:-production}` تغییر یافت تا با `artifacts/api-server/Dockerfile` هم‌راستا شود، مقدار پیش‌فرض هاردکدشدهٔ `sprint0-dev-seed-token` از `SEED_TOKEN` حذف شد، `LOG_LEVEL=${LOG_LEVEL:-info}` اضافه شد و با `env_file` اختیاری (`.env` با `required: false`) و pass-through برای `CORS_ORIGIN` و `SEED_TOKEN` مقادیر `.env`/shell به‌صورت تمیز به کانتینر فوروارد می‌شوند.
+- در `.env.example` مقدار `NODE_ENV=production` اضافه شد؛ در `scripts/Verify-Sprint0.ps1` پیش از `docker compose up -d` مقدار `NODE_ENV=development` صریحاً تنظیم و `SEED_TOKEN` بدون fallback هاردکدشده الزامی شد؛ و `docs/09_Development/Deployment.md` برای مستندسازی `NODE_ENV`، `CORS_ORIGIN`، `LOG_LEVEL`، استفادهٔ opt-in از dev-seed و تصویر `postgres:15-alpine` به‌روز شد.
+
 ## Unreleased — 2026-12-25 — تایید مالی وصول نقدی و کارتی
 
 - وصول نقدی و کارتی کاربران غیرمالی ابتدا در انتظار تایید است؛ مدیران، سرپرست و حسابدار وصول نقدی/کارتی خود را مستقیم تسویه می‌کنند. چک برای همه نقش‌ها ابتدا در انتظار است. تایید/حذف همچنان در اختیار نقش مالی و مجاز است و برگشت فقط برای چک پذیرفته می‌شود.
@@ -10,6 +28,7 @@
 - سخت‌سازی `scripts/backup-db.mjs`: بررسی `information_schema.tables` برای جلوگیری از انحراف اسکیما، خواندن همهٔ جدول‌ها داخل یک تراکنش `REPEATABLE READ` فقط‌خواندنی، توقف سریع با کد خروج ۱ در خطا، و نوشتن اتمیک فایل اسنپ‌شات از طریق فایل موقت و `rename`.
 - سخت‌سازی `scripts/restore-db.mjs`: رد اسنپ‌شات‌های قدیمی ۱۱ جدولی یا ناقص پیش از هرگونه تغییر دیتابیس، درج به ترتیب امن FK، رد کردن ریست sequence برای جدول‌های بدون `id` سریالی (`invoice_sequences`)، پاک‌سازی کامل ۱۵ جدول در حالت `--seed` و به‌روزرسانی راهنما به `pnpm run db:restore`.
 - اصلاح `scripts/verify-integrity.mjs`: افزودن `o.vat_amount` به فرمول `order-parity`، چک انحراف اسکیما با `information_schema.tables`، چک رکوردهای یتیم در `user_organizations` و `invoice_sequences`، و افزودن wrapperهای `verify-integrity`، `db:restore` و `db:verify-integrity` در `scripts/package.json` و `package.json`.
+- **اصلاحیهٔ R3-P0 (`scripts/restore-db.mjs` + `scripts/restore-db.test.mjs`):** افزودن گارد سخت‌گیرانهٔ هدف/محیط پیش از تغییر (`validateTargetEnvironment`: الزام هم‌زمان `NODE_ENV=test`، `RESTORE_DISPOSABLE_TARGET=1`، هاست loopback و `--confirm-target=<host>/<db>`، و رد بدون قیدوشرط `production`، محیط‌های مبهم و هاست‌های راه‌دور بدون override)، رد ایمن `--seed`، اعتبارسنجی دقیق `meta.createdAt`/جدول‌های ناقص یا اضافه/مجموع رکوردها/timestampهای نامعتبر در `validateSnapshot`، اجرای `checkPublicSchemaDrift` پیش از `TRUNCATE` و `verifyCounts` درون همان تراکنش پیش از `commit`، همراه با ۷ تست رگرسیون مصنوعی (in-memory/mock) شامل حفظ کامل ردیف‌های پیشین در شکست درج میانی.
 
 ## Unreleased — 2026-12-23 — بیلد زندهٔ وب در Docker و Docker Compose (`VITE_DEMO_MODE=false`)
 
