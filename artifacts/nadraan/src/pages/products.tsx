@@ -47,6 +47,29 @@ function compressImage(file: File): Promise<string> {
 type SortKey = "name" | "price" | "stock";
 type SortDir = "asc" | "desc";
 
+function SortIcon({ col, sortKey, sortDir }: { col: SortKey; sortKey: SortKey; sortDir: SortDir }) {
+  if (sortKey !== col) return <ChevronUp size={11} className="opacity-25" aria-hidden="true" />;
+  return sortDir === "asc" ? <ChevronUp size={11} className="text-primary" aria-hidden="true" /> : <ChevronDown size={11} className="text-primary" aria-hidden="true" />;
+}
+
+function Th({ label, col, sortKey, sortDir, onSort, className = "" }: { label: string; col?: SortKey; sortKey?: SortKey; sortDir?: SortDir; onSort?: (key: SortKey) => void; className?: string }) {
+  return (
+    <th
+      aria-sort={col ? (sortKey === col ? (sortDir === "asc" ? "ascending" : "descending") : "none") : undefined}
+      className={`text-right px-3 sm:px-4 py-3 text-xs font-semibold text-muted-foreground whitespace-nowrap ${col ? "select-none" : ""} ${className}`}
+    >
+      {col && onSort && sortKey && sortDir ? (
+        <button type="button" onClick={() => onSort(col)} className="inline-flex items-center gap-1 cursor-pointer hover:text-foreground rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
+          {label}
+          <SortIcon col={col} sortKey={sortKey} sortDir={sortDir} />
+        </button>
+      ) : (
+        <span className="inline-flex items-center gap-1">{label}</span>
+      )}
+    </th>
+  );
+}
+
 function Skeleton({ className }: { className: string }) {
   return <div className={`animate-pulse bg-muted/50 rounded-lg ${className}`} />;
 }
@@ -111,10 +134,6 @@ export default function ProductsPage() {
     if (sortKey === key) setSortDir(d => d === "asc" ? "desc" : "asc");
     else { setSortKey(key); setSortDir("asc"); }
   }
-  function SortIcon({ col }: { col: SortKey }) {
-    if (sortKey !== col) return <ChevronUp size={11} className="opacity-25" />;
-    return sortDir === "asc" ? <ChevronUp size={11} className="text-primary" /> : <ChevronDown size={11} className="text-primary" />;
-  }
 
   function validate() {
     const errs: Partial<typeof EMPTY> = {};
@@ -168,15 +187,6 @@ export default function ProductsPage() {
     }
   }
 
-  const Th = ({ label, col, className = "" }: { label: string; col?: SortKey; className?: string }) => (
-    <th
-      className={`text-right px-3 sm:px-4 py-3 text-xs font-semibold text-muted-foreground whitespace-nowrap ${col ? "cursor-pointer select-none hover:text-foreground" : ""} ${className}`}
-      onClick={col ? () => toggleSort(col) : undefined}
-    >
-      <span className="inline-flex items-center gap-1">{label}{col && <SortIcon col={col} />}</span>
-    </th>
-  );
-
   return (
     <div className="p-4 sm:p-6 pb-24 lg:pb-6">
       {/* Header */}
@@ -218,12 +228,12 @@ export default function ProductsPage() {
           <table className="w-full text-sm min-w-[600px]">
             <thead className="sticky top-0 z-10">
               <tr className="border-b border-border bg-muted/50 backdrop-blur-sm">
-                <Th label="محصول" col="name" />
+                <Th label="محصول" col="name" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
                 <Th label="کد" />
                 <Th label="دسته" />
                 <Th label="بسته‌بندی" />
-                <Th label="قیمت (ریال)" col="price" />
-                <Th label="موجودی" col="stock" />
+                <Th label="قیمت (ریال)" col="price" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
+                <Th label="موجودی" col="stock" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
                 {canManage && <th className="px-3 sm:px-4 py-3 w-[116px] min-w-[116px] text-right text-xs font-semibold text-muted-foreground whitespace-nowrap">عملیات</th>}
               </tr>
             </thead>

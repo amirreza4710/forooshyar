@@ -1,4 +1,5 @@
 import { OrderDetail } from "@/components/OrderDetail";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useState, useMemo, useCallback } from "react";
 import { Link } from "wouter";
@@ -18,8 +19,6 @@ import {
   ClipboardList,
   Download,
   Calendar,
-  CheckSquare,
-  Square,
   ChevronRight,
   ChevronLeft,
 } from "lucide-react";
@@ -52,6 +51,29 @@ const STATUS_STYLE: Record<string, string> = {
 
 type SortKey = "createdAt" | "total" | "status" | "customerName";
 type SortDir = "asc" | "desc";
+
+function SortIcon({ col, sortKey, sortDir }: { col: SortKey; sortKey: SortKey; sortDir: SortDir }) {
+  if (sortKey !== col) return <ChevronUp size={12} className="opacity-20" aria-hidden="true" />;
+  return sortDir === "asc" ? <ChevronUp size={12} className="text-primary" aria-hidden="true" /> : <ChevronDown size={12} className="text-primary" aria-hidden="true" />;
+}
+
+function Th({ label, col, sortKey, sortDir, onSort, className = "" }: { label: string; col?: SortKey; sortKey?: SortKey; sortDir?: SortDir; onSort?: (key: SortKey) => void; className?: string }) {
+  return (
+    <th
+      aria-sort={col ? (sortKey === col ? (sortDir === "asc" ? "ascending" : "descending") : "none") : undefined}
+      className={`text-right px-3 sm:px-4 py-3 text-xs font-semibold text-muted-foreground whitespace-nowrap select-none ${className}`}
+    >
+      {col && onSort && sortKey && sortDir ? (
+        <button type="button" onClick={() => onSort(col)} className="inline-flex items-center gap-1 cursor-pointer hover:text-foreground rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
+          {label}
+          <SortIcon col={col} sortKey={sortKey} sortDir={sortDir} />
+        </button>
+      ) : (
+        <span className="inline-flex items-center gap-1">{label}</span>
+      )}
+    </th>
+  );
+}
 
 function Skeleton({ className }: { className: string }) {
   return (
@@ -157,17 +179,10 @@ export default function OrdersPage() {
     resetPage();
   }
 
-  function SortIcon({ col }: { col: SortKey }) {
-    if (sortKey !== col) return <ChevronUp size={12} className="opacity-20" />;
-    return sortDir === "asc" ? (
-      <ChevronUp size={12} className="text-primary" />
-    ) : (
-      <ChevronDown size={12} className="text-primary" />
-    );
-  }
-
   const allPageSelected =
     paginated.length > 0 && paginated.every((o) => selected.has(o.id));
+  const somePageSelected =
+    paginated.some((o) => selected.has(o.id)) && !allPageSelected;
   function toggleAll() {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -225,26 +240,6 @@ export default function OrdersPage() {
 
   const hasActiveFilter =
     search || statusFilter !== "همه" || dateFrom || dateTo;
-
-  const Th = ({
-    label,
-    col,
-    className = "",
-  }: {
-    label: string;
-    col?: SortKey;
-    className?: string;
-  }) => (
-    <th
-      className={`text-right px-3 sm:px-4 py-3 text-xs font-semibold text-muted-foreground whitespace-nowrap select-none ${col ? "cursor-pointer hover:text-foreground" : ""} ${className}`}
-      onClick={col ? () => toggleSort(col) : undefined}
-    >
-      <span className="inline-flex items-center gap-1">
-        {label}
-        {col && <SortIcon col={col} />}
-      </span>
-    </th>
-  );
 
   return (
     <div className="p-4 sm:p-6 pb-[calc(12rem+env(safe-area-inset-bottom))] lg:pb-6 max-lg:[&_button]:min-h-12 max-lg:[&_button]:min-w-12 max-lg:[&_input]:min-h-12 max-lg:[&_select]:min-h-12">
@@ -316,8 +311,8 @@ export default function OrdersPage() {
 
         {/* Row 2: Date range */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2 p-2.5 rounded-lg border border-border bg-background text-xs text-muted-foreground">
-            <Calendar size={13} className="shrink-0" />
+          <div className="flex items-center gap-2 p-2.5 rounded-lg border border-border bg-background text-xs text-muted-foreground focus-within:ring-2 focus-within:ring-primary/30 focus-within:border-primary transition">
+            <Calendar size={13} className="shrink-0" aria-hidden="true" />
             <span>از:</span>
             <JalaliDateInput
               aria-label="از تاریخ"
@@ -330,7 +325,7 @@ export default function OrdersPage() {
             />
           </div>
           <span className="text-muted-foreground text-xs">تا:</span>
-          <div className="flex items-center gap-2 p-2.5 rounded-lg border border-border bg-background text-xs text-muted-foreground">
+          <div className="flex items-center gap-2 p-2.5 rounded-lg border border-border bg-background text-xs text-muted-foreground focus-within:ring-2 focus-within:ring-primary/30 focus-within:border-primary transition">
             <JalaliDateInput
               aria-label="تا تاریخ"
               value={dateTo}
@@ -395,25 +390,27 @@ export default function OrdersPage() {
               <tr className="border-b border-border bg-muted/50 backdrop-blur-sm">
                 {canBulkManage && (
                   <th className="pr-4 pl-2 py-3 w-10">
-                    <button
-                      onClick={toggleAll}
-                      className="flex items-center justify-center"
-                      aria-label="انتخاب همه"
-                    >
-                      {allPageSelected ? (
-                        <CheckSquare size={15} className="text-primary" />
-                      ) : (
-                        <Square size={15} className="text-muted-foreground/50" />
-                      )}
-                    </button>
+                    <div className="flex items-center justify-center">
+                      <Checkbox
+                        checked={
+                          allPageSelected
+                            ? true
+                            : somePageSelected
+                              ? "indeterminate"
+                              : false
+                        }
+                        onCheckedChange={toggleAll}
+                        aria-label="انتخاب همه"
+                      />
+                    </div>
                   </th>
                 )}
                 <Th label="کد سفارش" />
-                <Th label="مشتری" col="customerName" />
+                <Th label="مشتری" col="customerName" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
                 <Th label="نماینده" />
-                <Th label="مبلغ (ریال)" col="total" />
-                <Th label="تاریخ" col="createdAt" />
-                <Th label="وضعیت" col="status" />
+                <Th label="مبلغ (ریال)" col="total" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
+                <Th label="تاریخ" col="createdAt" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
+                <Th label="وضعیت" col="status" sortKey={sortKey} sortDir={sortDir} onSort={toggleSort} />
               </tr>
             </thead>
             <tbody>
@@ -441,19 +438,11 @@ export default function OrdersPage() {
                     >
                       {canBulkManage && (
                         <td className="pr-4 pl-2 py-3">
-                          <button
-                            onClick={() => toggleOne(o.id)}
+                          <Checkbox
+                            checked={selected.has(o.id)}
+                            onCheckedChange={() => toggleOne(o.id)}
                             aria-label={`انتخاب سفارش ${o.code}`}
-                          >
-                            {selected.has(o.id) ? (
-                              <CheckSquare size={15} className="text-primary" />
-                            ) : (
-                              <Square
-                                size={15}
-                                className="text-muted-foreground/30 hover:text-muted-foreground"
-                              />
-                            )}
-                          </button>
+                          />
                         </td>
                       )}
                       <td className="px-3 sm:px-4 py-3 font-mono text-xs text-muted-foreground whitespace-nowrap">
@@ -483,7 +472,7 @@ export default function OrdersPage() {
                                 },
                               })
                             }
-                            className={`text-xs px-2.5 py-1.5 rounded-full border font-medium focus:outline-none cursor-pointer transition-colors min-h-[32px] ${STATUS_STYLE[o.status ?? "در انتظار"] ?? "bg-muted text-muted-foreground border-border"}`}
+                            className={`text-xs px-2.5 py-1.5 rounded-full border font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-1 cursor-pointer transition-colors min-h-[32px] ${STATUS_STYLE[o.status ?? "در انتظار"] ?? "bg-muted text-muted-foreground border-border"}`}
                             aria-label={`وضعیت سفارش ${o.code}`}
                           >
                             {rowStatusOptions.map((s) => (

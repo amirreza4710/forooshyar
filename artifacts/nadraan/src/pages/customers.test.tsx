@@ -16,3 +16,10 @@ it("ردیف نامعتبر مشتری صفحه را خراب نمی‌کند", 
 it("بارگذاری مشتریان بیرون جدول پیام قابل دسترس دارد", () => { m.isLoading = true; render(<Customers />); expect(screen.getByRole("status").textContent).toContain("دریافت مشتریان"); });
 
 it.each(["سرپرست فروش", "سرپرست", "manager", "حسابدار / مدیر مالی"])("دسترسی اعتبار نقش %s با قاعده سرور هماهنگ است", role => { m.role = role; render(<Customers/>); fireEvent.click(screen.getByRole("button",{name:"مشتری جدید"})); expect(!!screen.queryByLabelText("سقف اعتبار مشتری")).toBe(true); });
+it("دکمه‌های عملیات ردیف مشتری هنگام تمرکز کیبورد در دسکتاپ نمایان می‌شوند", () => {
+  m.customers = [{ id: 1, name: "فروشگاه نمونه", code: "C-1", phone: "09120000000", address: "تهران", createdAt: "2026-01-01T00:00:00Z" }];
+  render(<Customers />);
+  const editBtn = screen.getByRole("button", { name: "ویرایش" });
+  const actionsWrap = editBtn.parentElement;
+  expect(actionsWrap?.className).toContain("sm:group-focus-within:opacity-100");
+});
