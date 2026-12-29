@@ -105,7 +105,12 @@ export default function LoginPage() {
     }
     if (approved.length === 1) {
       // حالت عادی: همان سازمان تاییدشده در پاسخ ورود فعال است.
-      navigate(getUser()?.organization?.id === approved[0]?.id ? "/" : "/profile");
+      if (getUser()?.organization?.id === approved[0]?.id) {
+        navigate("/");
+      } else {
+        clearActiveOrganization();
+        navigate("/profile");
+      }
     }
     // بیش از یکی → پاپ‌آپ باز می‌شود (showPicker در رندر محاسبه می‌شود).
   }, [awaitingOrgChoice, orgsQuery.data, orgsQuery.isError, navigate]);

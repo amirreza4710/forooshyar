@@ -1,14 +1,16 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import request from "supertest";
 import app from "../app";
 import {
   db,
   usersTable,
+  userOrganizationsTable,
   refreshTokensTable,
   auditLogsTable,
   settingsTable,
   ordersTable,
   invoiceSequencesTable,
+  productsTable,
 } from "@workspace/db";
 import bcrypt from "bcryptjs";
 import { signToken } from "../lib/auth";
@@ -217,6 +219,40 @@ describe("Empirical Challenger Stress Suite — Milestone 1 (D1, D2, D3)", () =>
     });
   });
 
+  let restoreOrderSelect: (() => void) | undefined;
+  afterEach(() => {
+    restoreOrderSelect?.();
+    restoreOrderSelect = undefined;
+  });
+
+  // Ordinary order fixtures now include the actor's current approved membership.
+  // Keep the real admission middleware in the request path; supply only its
+  // expected synthetic database reads in these three existing order cases.
+  function mockCurrentOrderMembership() {
+    const activeAccount = { ...repUser, deletedAt: null };
+    const membership = { id: 101, userId: activeAccount.id, organizationId: 1,
+      role: "rep", approvedAt: new Date("2026-01-01T00:00:00Z") };
+    const select = db.select as any;
+    const previousImplementation = select.getMockImplementation();
+    restoreOrderSelect = () => {
+      select.mockReset();
+      if (previousImplementation) select.mockImplementation(previousImplementation);
+    };
+    select.mockReset()
+      .mockReturnValueOnce({ from: vi.fn((table) => {
+        expect(table).toBe(userOrganizationsTable);
+        return { where: vi.fn().mockResolvedValue([membership]) };
+      }) })
+      .mockReturnValueOnce({ from: vi.fn((table) => {
+        expect(table).toBe(usersTable);
+        return { where: vi.fn().mockResolvedValue([activeAccount]) };
+      }) })
+      .mockReturnValueOnce({ from: vi.fn((table) => {
+        expect(table).toBe(productsTable);
+        return { where: vi.fn().mockResolvedValue([]) };
+      }) });
+  }
+
   // =========================================================================
   // CHALLENGE 1: D1 Prefix Derivation & Resolution Logic
   // =========================================================================
@@ -237,6 +273,7 @@ describe("Empirical Challenger Stress Suite — Milestone 1 (D1, D2, D3)", () =>
         }),
       };
 
+      mockCurrentOrderMembership();
       (db.select as any).mockReturnValue(settingsSelect);
 
       // Mock product locking & customer lookup
@@ -323,6 +360,7 @@ describe("Empirical Challenger Stress Suite — Milestone 1 (D1, D2, D3)", () =>
         }),
       };
 
+      mockCurrentOrderMembership();
       (db.select as any).mockReturnValue(settingsSelect);
 
       (db.execute as any)
@@ -574,20 +612,13 @@ describe("Empirical Challenger Stress Suite — Milestone 1 (D1, D2, D3)", () =>
     it("D3.1: Order creation rolls back and suppresses broadcast when logAudit fails", async () => {
       const broadcastSpy = vi.spyOn(notifications, "broadcast");
 
-      const userSelect = {
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockResolvedValue([repUser]),
-        }),
-      };
       const settingsSelect = {
         from: vi.fn().mockReturnValue({
           limit: vi.fn().mockResolvedValue([{ id: 1, orderCodePrefix: "ORD-" }]),
         }),
       };
 
-      (db.select as any)
-        .mockReturnValueOnce(userSelect)
-        .mockReturnValueOnce(settingsSelect);
+      mockCurrentOrderMembership();
 
       (db.execute as any)
         .mockResolvedValueOnce({ rows: [{ id: 1, stock: 50 }] })

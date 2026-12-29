@@ -181,7 +181,12 @@ router.post("/auth/switch-org", requireAuth, async (req, res): Promise<void> => 
       entity: "organization", entityId: String(organizationId), details: {}, ipAddress: req.ip });
     return { status: 200 as const, dbUser, organization, refreshToken };
   });
-  if (switched.status !== 200) { res.status(switched.status).json({ error: "سازمان فعال مجاز نیست" }); return; }
+  if (switched.status !== 200) {
+    res.status(switched.status).json({ error: switched.status === 403
+      ? "عضویت تاییدشده‌ای در این سازمان ندارید"
+      : "سازمان فعال مجاز نیست" });
+    return;
+  }
   const token = signToken({ id: switched.dbUser.id, username: switched.dbUser.username, name: switched.dbUser.name,
     role: switched.dbUser.role, orgId: organizationId });
   res.json({ token, ...(switched.refreshToken ? { refreshToken: switched.refreshToken } : {}),
