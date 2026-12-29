@@ -82,6 +82,8 @@ export * from './morningBriefingOverdueCollections';
 export * from './morningBriefingOverdueItem';
 export * from './morningBriefingTargetsPacing';
 export * from './morningBriefingVisitCompliance';
+export * from './offlineVisitStartAck';
+export * from './offlineVisitStartInput';
 export * from './order';
 export * from './orderInput';
 export * from './orderInputPaymentMethod';
