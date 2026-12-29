@@ -54,6 +54,17 @@ const DEMO_USERS = [
   },
 ];
 
+// Demo tokens identify only the fixed, synthetic accounts above. They are
+// never used or decoded by the live API.
+type DemoUser = (typeof DEMO_USERS)[number];
+function demoActor(authorization?: string | null): DemoUser | undefined {
+  return DEMO_USERS.find(user => authorization === `Bearer demo-jwt-token-${user.id}`);
+}
+function canManageDemoCollections(user?: DemoUser): boolean {
+  // These are the only finance/supervisor roles in the existing demo accounts.
+  return user?.role === "مدیر عامل" || user?.role === "مدیر فروش";
+}
+
 const DEMO_ORDERS = [
   {
     id: 1,
@@ -115,6 +126,18 @@ const DEMO_COLLECTIONS = [
     notes: "چک صیادی ۳۰ روزه",
   },
 ];
+
+// Isolated in-memory demo data: no persistent storage or live API writes.
+type DemoCollection = Omit<(typeof DEMO_COLLECTIONS)[number], "dueDate" | "notes" | "orderId" | "chequeNumber" | "sayyadCode"> & {
+  dueDate: string | null;
+  notes: string | null;
+  orderId: number | null;
+  chequeNumber: string | null;
+  sayyadCode: string | null;
+  createdAt?: string;
+};
+const demoCollections: DemoCollection[] = DEMO_COLLECTIONS.map(row => ({ ...row }));
+let nextDemoCollectionId = 99;
 
 const DEMO_DELIVERIES = [
   {
@@ -188,11 +211,13 @@ export function createDemoMockResponse(
   url: string,
   method: string,
   body?: unknown,
+  authorization?: string | null,
 ): Response | null {
   const path = url.split("?")[0];
   const upperMethod = method.toUpperCase();
   const payload = parseBody(body);
   const ts = nowIso();
+  const actor = demoActor(authorization);
 
   if (path.endsWith("/api/auth/login") && upperMethod === "POST") {
     const { username, password } = payload;
@@ -216,7 +241,7 @@ export function createDemoMockResponse(
     }
 
     return jsonResponse({
-      token: "demo-jwt-token-123456",
+      token: `demo-jwt-token-${matched.id}`,
       user: { ...matched, createdAt: ts },
     });
   }
@@ -229,7 +254,7 @@ export function createDemoMockResponse(
   }
 
   if (path.endsWith("/api/auth/me")) {
-    return jsonResponse({ ...DEMO_USERS[0], createdAt: ts });
+    return actor ? jsonResponse({ ...actor, createdAt: ts }) : jsonResponse({ error: "ورود مجدد به دمو لازم است" }, 401);
   }
 
   if (path.includes("/api/notifications")) {
@@ -395,54 +420,89 @@ export function createDemoMockResponse(
     );
   }
 
-  if (path.endsWith("/api/collections/stats/summary")) {
-    return jsonResponse({
-      totalCollected: 2_000_000,
-      pendingChequesAmount: 3_000_000,
-      pendingChequesCount: 1,
-      bouncedChequesAmount: 0,
-      bouncedChequesCount: 0,
-    });
-  }
-
   if (path.includes("/api/collections")) {
-    if (upperMethod === "DELETE") return new Response(null, { status: 204 });
-    if (upperMethod === "POST") {
-      return jsonResponse(
-        {
-          id: 99,
-          code: "COL-0099",
-          customerId: Number(payload.customerId || 1),
-          customerName: "فروشگاه نمونه ۱",
-          orderId: payload.orderId ?? null,
-          userId: 1,
-          collectorName: DEMO_USERS[0].name,
-          method: payload.method || "CASH",
-          amount: Number(payload.amount || 0),
-          chequeNumber: payload.chequeNumber ?? null,
-          sayyadCode: payload.sayyadCode ?? null,
-          dueDate: payload.dueDate ?? null,
-          status: payload.method === "CHEQUE" ? "PENDING" : "CLEARED",
-          notes: payload.notes ?? null,
-          createdAt: ts,
-        },
-        201,
-      );
-    }
-    if (upperMethod === "PATCH") {
+    if (authorization && !actor) return jsonResponse({ error: "ورود مجدد به دمو لازم است" }, 401);
+    const finance = canManageDemoCollections(actor);
+    const visible = actor && !finance ? demoCollections.filter(c => c.userId === actor.id) : demoCollections;
+    if (path.endsWith("/api/collections/stats/summary")) {
+      const cleared = visible.filter(c => c.status === "CLEARED");
+      const pending = visible.filter(c => c.method === "CHEQUE" && c.status === "PENDING");
+      const bounced = visible.filter(c => c.method === "CHEQUE" && c.status === "BOUNCED");
+      const sum = (rows: DemoCollection[]) => rows.reduce((total, row) => total + row.amount, 0);
       return jsonResponse({
-        ...DEMO_COLLECTIONS[1],
-        status: payload.status ?? DEMO_COLLECTIONS[1].status,
-        notes: payload.notes ?? DEMO_COLLECTIONS[1].notes,
-        dueDate: ts,
-        createdAt: ts,
+        totalCollected: sum(cleared),
+        pendingChequesAmount: sum(pending),
+        pendingChequesCount: pending.length,
+        bouncedChequesAmount: sum(bounced),
+        bouncedChequesCount: bounced.length,
       });
     }
-    return jsonResponse(
-      DEMO_COLLECTIONS.map((c) => ({
-        ...c,
-        dueDate: c.method === "CHEQUE" ? ts : null,
+    if (["POST", "PATCH", "DELETE"].includes(upperMethod) && !actor) {
+      return jsonResponse({ error: "ورود مجدد به دمو لازم است" }, 401);
+    }
+    if (upperMethod === "POST") {
+      const method = payload.method || "CASH";
+      if (!["CASH", "CARD", "CHEQUE"].includes(method)) {
+        return jsonResponse({ error: "روش وصول نامعتبر است" }, 400);
+      }
+      const id = nextDemoCollectionId++;
+      const created: DemoCollection = {
+        id,
+        code: `COL-${String(id).padStart(4, "0")}`,
+        customerId: Number(payload.customerId || 1),
+        customerName: "فروشگاه نمونه ۱",
+        orderId: payload.orderId ?? null,
+        userId: actor!.id,
+        collectorName: actor!.name,
+        method,
+        amount: Number(payload.amount || 0),
+        chequeNumber: payload.chequeNumber ?? null,
+        sayyadCode: payload.sayyadCode ?? null,
+        dueDate: payload.dueDate ?? null,
+        status: method !== "CHEQUE" && finance ? "CLEARED" : "PENDING",
+        notes: payload.notes ?? null,
         createdAt: ts,
+      };
+      demoCollections.push(created);
+      return jsonResponse(created, 201);
+    }
+    if (upperMethod === "PATCH" || upperMethod === "DELETE") {
+      const id = Number(path.split("/").pop());
+      const index = demoCollections.findIndex(c => c.id === id);
+      if (index === -1) return jsonResponse({ error: "رکورد وصولی یافت نشد" }, 404);
+      const existing = demoCollections[index]!;
+      if (upperMethod === "DELETE") {
+        if (!finance) return jsonResponse({ error: "حذف وصولی فقط توسط واحد مالی مجاز است" }, 403);
+        demoCollections.splice(index, 1);
+        return new Response(null, { status: 204 });
+      }
+      if (!finance && (existing.userId !== actor!.id || payload.status !== undefined || existing.status === "CLEARED" || existing.method === "CHEQUE")) {
+        return jsonResponse({ error: "تایید یا تغییر وضعیت وصولی فقط توسط واحد مالی مجاز است" }, 403);
+      }
+      if (payload.status !== undefined && !["PENDING", "CLEARED", "BOUNCED"].includes(payload.status)) {
+        return jsonResponse({ error: "وضعیت وصولی نامعتبر است" }, 400);
+      }
+      if (payload.status === "BOUNCED" && existing.method !== "CHEQUE") {
+        return jsonResponse({ error: "وضعیت برگشتی فقط برای چک مجاز است" }, 400);
+      }
+      const saved = {
+        ...existing,
+        ...(payload.status !== undefined ? { status: payload.status } : {}),
+        ...(payload.notes !== undefined ? { notes: payload.notes } : {}),
+      };
+      demoCollections[index] = saved;
+      return jsonResponse({ ...saved, createdAt: saved.createdAt ?? ts });
+    }
+    const query = new URLSearchParams(url.split("?")[1] || "");
+    return jsonResponse(
+      visible.filter(c =>
+        (!query.has("customerId") || c.customerId === Number(query.get("customerId"))) &&
+        (!query.has("status") || c.status === query.get("status")) &&
+        (!query.has("method") || c.method === query.get("method")),
+      ).map(c => ({
+        ...c,
+        dueDate: c.dueDate ?? (c.method === "CHEQUE" ? ts : null),
+        createdAt: c.createdAt ?? ts,
       })),
     );
   }
