@@ -97,6 +97,22 @@ export function jalaliTextToGregorianIso(text: string): string | null {
 
 /** نمایش خوانا برای تاریخ‌های جدول: «2026-12-09» → «۱۸ آذر ۱۴۰۵»؛ نامعتبر همان رشته ورودی. */
 export function formatJalaliDate(value: string | Date): string {
+  if (typeof value === "string") {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (match) {
+      const year = Number(match[1]);
+      const month = Number(match[2]);
+      const day = Number(match[3]);
+      const utcDate = new Date(`${value}T00:00:00.000Z`);
+      if (
+        utcDate.getUTCFullYear() === year &&
+        utcDate.getUTCMonth() === month - 1 &&
+        utcDate.getUTCDate() === day
+      ) {
+        return utcDate.toLocaleDateString("fa-IR", { dateStyle: "long", timeZone: "UTC" });
+      }
+    }
+  }
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return String(value);
   return date.toLocaleDateString("fa-IR", { dateStyle: "long" });
