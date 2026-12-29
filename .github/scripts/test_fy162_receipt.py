@@ -17,6 +17,15 @@ class Trust(unittest.TestCase):
         self.assertEqual(v.records(s,("candidateEvidence","hostObserver")),{"candidateEvidence":{"x":1},"hostObserver":{"y":2}})
         for x in (s+s,s.splitlines()[0],b"x"*(v.MAX_LOG+1),WHEN.encode()+b' {"candidateEvidence":{"x":1,"x":2}}\n'+line("hostObserver",{})):
             with self.assertRaises(v.Refused):v.records(x,("candidateEvidence","hostObserver"))
+    def test_observed_evidence_steps_52413779606(self):
+        names=["Set up job","Check owner-only context","Read fixed trusted base as inert input only","Read reviewed candidate branch as inert input","Build then collect isolated synthetic evidence","Post Read reviewed candidate branch as inert input","Post Read fixed trusted base as inert input only","Complete job"]
+        steps=[{**step,"name":name} for step,name in zip(JOB["steps"],names,strict=True)]
+        def check():
+            v.job_metadata({**JOB,"steps":steps},RID,JID,B,"isolated-recovery-evidence","Build then collect isolated synthetic evidence")
+        check()
+        for wrong in ("Post Read fixed trusted base as inert input",names[6]+" extra"):
+            steps[6]["name"]=wrong
+            with self.assertRaises(v.Refused):check()
     def test_exact_metadata(self):
         v.run_metadata(RUN,RID,B,v.ISOLATED,"failure")
         for patch in ({"id":999},{"run_attempt":2},{"run_attempt":True},{"event":"pull_request"},{"head_sha":H},{"head_branch":"evil"},{"path":v.APPROVER},{"status":"in_progress"},{"conclusion":"success"},{"actor":{**ACTOR,"id":999}},{"triggering_actor":{**ACTOR,"type":"Bot"}},{"repository":{"full_name":"other/other"}}):
