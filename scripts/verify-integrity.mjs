@@ -8,10 +8,13 @@
 //  2. No negative products.stock.
 //  3. Order financial parity: total == subtotal - discount + vatAmount - sum(deliveries.returnedAmount)
 //     for every non-deleted order (returns live on deliveries, not on orders).
-//  4. Customer balance ledger: for every customer WITH at least one non-deleted,
-//     non-cancelled order, balance == sum(order totals) - sum(CLEARED collections).
-//     Customers without order history keep seeded opening balances, which have
-//     no ledger backing by design, so they are reported as informational only.
+//  4. Customer balance ledger: for every customer WITH at least one scoped,
+//     non-deleted, non-cancelled order, balance == sum(CREDIT/CHEQUE totals) -
+//     sum(CLEARED collections). CASH/CARD histories are checked, but create no debt.
+//     Customers without scoped order history retain the opening-balance exception.
+//     Relevant legacy rows without an organization make the check unverified;
+//     no organization is inferred from customer IDs. This is not a global
+//     organization-relationship integrity check.
 //  5. Delivery return parity: returnedAmount == sum(returnedItems qty*price).
 //  6. Referential orphans: orders, visits, collections, deliveries, targets,
 //     user_organizations, and invoice_sequences must point at existing rows.
@@ -19,6 +22,7 @@
 
 import { db, sql } from "@workspace/db";
 import { RECOVERY_MANIFEST, checkPublicSchemaDrift } from "./db-recovery-manifest.mjs";
+import { CUSTOMER_BALANCE_QUERY, summarizeCustomerBalance } from "./customer-balance-check.mjs";
 
 function printHelp() {
   console.log(`Forooshyar Plus — verify-integrity.mjs
@@ -101,41 +105,21 @@ async function main() {
     }
   }
 
-  // 3. Customer balance ledger (only customers with order history; see header note)
+  // 3. Customer balance ledger (scoped order history; see header note)
   {
-    const res = await db.execute(sql`
-      SELECT c.id, c.code, c.balance,
-             COALESCE(SUM(o.total), 0)::int AS orders_total,
-             COALESCE((
-               SELECT SUM(amount) FROM collections
-               WHERE customer_id = c.id AND deleted_at IS NULL AND status = 'CLEARED'
-             ), 0)::int AS cleared_total
-      FROM customers c
-      JOIN orders o ON o.customer_id = c.id AND o.deleted_at IS NULL AND o.status <> 'لغو شده'
-      GROUP BY c.id
-      HAVING c.balance <> COALESCE(SUM(o.total), 0) - COALESCE((
-               SELECT SUM(amount) FROM collections
-               WHERE customer_id = c.id AND deleted_at IS NULL AND status = 'CLEARED'
-             ), 0)
-      ORDER BY c.id LIMIT 10
-    `);
-    if (res.rows.length > 0) {
-      const r = res.rows[0];
-      bad(
-        "customer-balance",
-        `${res.rows.length} customer(s) with balance drift, e.g. customer #${r.id}: balance=${r.balance}, expected=${Number(r.orders_total) - Number(r.cleared_total)}`,
-      );
+    const res = await db.execute(sql.raw(CUSTOMER_BALANCE_QUERY));
+    const summary = summarizeCustomerBalance(res.rows);
+    if (summary.drift > 0n) {
+      bad("customer-balance", `${summary.drift} of ${summary.checked} checked customer(s) have balance drift`);
+    } else if (summary.checked > 0n) {
+      ok("customer-balance", `${summary.checked} checked customer(s) match the scoped ledger`);
     } else {
-      ok("customer-balance", "every customer with order history matches its ledger");
+      notes.push("no customer balances checked (no safely scoped order history)");
     }
-    const seedRes = await db.execute(sql`
-      SELECT COUNT(*)::int AS n FROM customers c
-      WHERE NOT EXISTS (
-        SELECT 1 FROM orders o
-        WHERE o.customer_id = c.id AND o.deleted_at IS NULL AND o.status <> 'لغو شده'
-      )
-    `);
-    notes.push(`${Number(seedRes.rows[0].n)} customer(s) without order history keep seeded opening balances (not ledger-checked)`);
+    if (summary.unverifiedOrg > 0n) {
+      bad("customer-balance-unverified-org", `${summary.unverifiedOrg} customer(s) cannot be verified because relevant organization data is missing`);
+    }
+    notes.push(`${summary.noOrder} customer(s) without scoped order history retain the opening-balance exception (not ledger-checked)`);
   }
 
   // 4. Delivery return parity

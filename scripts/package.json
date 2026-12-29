@@ -9,6 +9,7 @@
     "backup": "tsx ./backup-db.mjs",
     "restore": "tsx ./restore-db.mjs",
     "verify-integrity": "tsx ./verify-integrity.mjs",
+    "test": "node --test ./*.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
