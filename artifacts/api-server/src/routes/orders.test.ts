@@ -520,7 +520,7 @@ describe("POST /api/orders", () => {
     expect(overLimitRes.status).toBe(400);
     expect(overLimitRes.body.error).toContain("سقف اعتبار");
 
-    // ثبت یک وصولی تسویه‌شده به مبلغ 5,000 ریال
+    // ثبت وصول نماینده تا تایید مالی نباید سقف اعتبار را آزاد کند
     const colRes = await request(app)
       .post("/api/collections")
       .set("Authorization", `Bearer ${token}`)
@@ -531,6 +531,22 @@ describe("POST /api/orders", () => {
       });
     expect(colRes.status).toBe(201);
     createdCollectionIds.push(colRes.body.id);
+
+    expect(colRes.body.status).toBe("PENDING");
+    const [pendingCustomer] = await db.select().from(customersTable).where(eq(customersTable.id, customer.id));
+    expect(pendingCustomer?.balance).toBe(7_000);
+    const stillBlocked = await request(app).post("/api/orders").set("Authorization", `Bearer ${token}`)
+      .send({ customerId: customer.id, paymentMethod: "CREDIT", items: [{ productId: prod.id, productName: prod.name, qty: 4, price: 1_000 }] });
+    expect(stillBlocked.status).toBe(400);
+    expect(stillBlocked.body.error).toContain("سقف اعتبار");
+    const finance = await createTestUser("حسابدار");
+    extraUserIds.push(finance.id);
+    const approved = await request(app).patch(`/api/collections/${colRes.body.id}`)
+      .set("Authorization", `Bearer ${tokenFor(finance)}`).send({ status: "CLEARED" });
+    expect(approved.status).toBe(200);
+    expect(approved.body.status).toBe("CLEARED");
+    const [approvedCustomer] = await db.select().from(customersTable).where(eq(customersTable.id, customer.id));
+    expect(approvedCustomer?.balance).toBe(2_000);
 
     // اکنون مانده بدهی 7,000 - 5,000 = 2,000 ریال است؛ سفارش 4,000 ریالی (مجموع 6,000 <= 10,000) باید مجاز باشد
     const allowedRes = await request(app)

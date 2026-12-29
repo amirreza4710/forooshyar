@@ -3,11 +3,11 @@ import { it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, act } from "@testing-library/react";
 import { CollectionsPage, DeliveriesPage, AlertsPage, CommissionsPage } from "./operations";
 vi.stubGlobal("React", React);
-const m = vi.hoisted(() => ({ list: vi.fn(), complete: vi.fn(), deliveries: [] as unknown, create: vi.fn(), data: [] as unknown, commissions: [] as unknown, alerts: undefined as unknown, customers: [{id:1,name:"آزمایشی"}] as unknown, orders: [] as unknown, users: [] as unknown }));
-vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: { id: 1, role: "مدیر عامل" } }) }));
+const m = vi.hoisted(() => ({ list: vi.fn(), complete: vi.fn(), deliveries: [] as unknown, create: vi.fn(), update: vi.fn(), role: "مدیر عامل", data: [] as unknown, commissions: [] as unknown, alerts: undefined as unknown, customers: [{id:1,name:"آزمایشی"}] as unknown, orders: [] as unknown, users: [] as unknown }));
+vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: { id: 1, role: m.role } }) }));
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn() }) }));
-vi.mock("@workspace/api-client-react", () => ({ useListCollections: (params: unknown) => { m.list(params); return { data: m.data }; }, useGetCollectionsSummary: () => ({ data: { totalCollected: 0, pendingChequesAmount: 0, bouncedChequesAmount: 0 } }), useListCustomers: () => ({data:m.customers}), useCreateCollection: () => ({ mutate: m.create }), useUpdateCollection: () => ({ mutate: vi.fn() }), useListDeliveries: () => ({ data: m.deliveries }), useGetLoadingSheet: () => ({data:[]}), useAssignDelivery: () => ({mutate:vi.fn()}), useCompleteDelivery: () => ({mutate:m.complete}), useGetOrder: () => ({data:{items:[{productId:2,productName:"کالا",qty:3,price:10}]}}), useListOrders: () => ({data:m.orders}), useListUsers: () => ({data:m.users}), useGetAlertsSummary: () => ({data:m.alerts,isError:m.alerts === undefined}), useGetCommissionsSummary: () => ({data:m.commissions}) }));
-afterEach(() => {cleanup();vi.clearAllMocks();m.data=[];m.deliveries=[];m.commissions=[];m.alerts=undefined;m.customers=[{id:1,name:"آزمایشی"}];m.orders=[];m.users=[];});
+vi.mock("@workspace/api-client-react", () => ({ useListCollections: (params: unknown) => { m.list(params); return { data: m.data }; }, useGetCollectionsSummary: () => ({ data: { totalCollected: 0, pendingChequesAmount: 0, bouncedChequesAmount: 0 } }), useListCustomers: () => ({data:m.customers}), useCreateCollection: () => ({ mutate: m.create }), useUpdateCollection: () => ({ mutate: m.update }), useListDeliveries: () => ({ data: m.deliveries }), useGetLoadingSheet: () => ({data:[]}), useAssignDelivery: () => ({mutate:vi.fn()}), useCompleteDelivery: () => ({mutate:m.complete}), useGetOrder: () => ({data:{items:[{productId:2,productName:"کالا",qty:3,price:10}]}}), useListOrders: () => ({data:m.orders}), useListUsers: () => ({data:m.users}), useGetAlertsSummary: () => ({data:m.alerts,isError:m.alerts === undefined}), useGetCommissionsSummary: () => ({data:m.commissions}) }));
+afterEach(() => {cleanup();vi.clearAllMocks();m.role="مدیر عامل";m.data=[];m.deliveries=[];m.commissions=[];m.alerts=undefined;m.customers=[{id:1,name:"آزمایشی"}];m.orders=[];m.users=[];});
 it("وصولی بیش از اعتبار باقی‌مانده هشدار دارد و مانع دریافت وجه نمی‌شود", () => {
   m.customers = [{ id: 1, name: "آزمایشی", creditLimit: 1000, balance: 800 }];
   render(<CollectionsPage />);
@@ -59,3 +59,26 @@ it("فیلتر هشدار بدون نتیجه پیام روشن دارد", () =>
 
 it.each(["customers", "orders"] as const)("منبع نامعتبر %s در فرم وصولی خطا و توقف ثبت دارد", key => { m[key]=[null]; render(<CollectionsPage/>); expect(screen.getAllByRole("alert").length).toBeGreaterThan(0); expect((screen.getByRole("button",{name:"ثبت وصولی"}) as HTMLButtonElement).disabled).toBe(true); });
 it.each(["orders", "users"] as const)("منبع نامعتبر %s در تخصیص حواله خطا و توقف ثبت دارد", key => { m[key]=[null]; render(<DeliveriesPage/>); expect(screen.getByRole("alert")).toBeTruthy(); expect((screen.getByRole("button",{name:"تخصیص حواله"}) as HTMLButtonElement).disabled).toBe(true); });
+
+it.each(["CASH", "CARD"])("حسابدار وصول در انتظار %s را تایید می‌کند ولی گزینه برگشت ندارد", method => {
+  m.role = "حسابدار";
+  m.data = [{ id: 10, userId: 2, customerName: "مشتری تست", method, amount: 1000, status: "PENDING" }];
+  render(<CollectionsPage />);
+  fireEvent.click(screen.getByRole("button", { name: "وصول شده" }));
+  expect(m.update).toHaveBeenCalledWith({ id: 10, data: { status: "CLEARED" } }, expect.any(Object));
+  expect(screen.queryByRole("button", { name: "برگشتی" })).toBeNull();
+});
+it.each(["CASH", "CARD", "CHEQUE"])("نماینده اختیار تایید یا برگشت %s را ندارد", method => {
+  m.role = "نماینده فروش";
+  m.data = [{ id: 10, userId: 1, customerName: "مشتری تست", method, amount: 1000, status: "PENDING" }];
+  render(<CollectionsPage />);
+  expect(screen.queryByRole("button", { name: "وصول شده" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "برگشتی" })).toBeNull();
+});
+it("حسابدار همچنان چک را می‌تواند تایید یا برگشت بزند", () => {
+  m.role = "حسابدار";
+  m.data = [{ id: 10, userId: 2, customerName: "مشتری تست", method: "CHEQUE", amount: 1000, status: "PENDING" }];
+  render(<CollectionsPage />);
+  expect(screen.getByRole("button", { name: "وصول شده" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "برگشتی" })).toBeTruthy();
+});

@@ -82,7 +82,7 @@ describe("commissions routes", () => {
     expect(orderRes.status).toBe(201);
     createdOrderIds.push(orderRes.body.id);
 
-    // ثبت ۱۰۰,۰۰۰ نقد (CLEARED) + ۱۰۰,۰۰۰ چک (PENDING - نباید پورسانت بگیرد)
+    // هر دو وصول نماینده ابتدا PENDING هستند؛ فقط تایید مالی نقد پورسانت ایجاد می‌کند.
     const cashRes = await request(app)
       .post("/api/collections")
       .set("Authorization", `Bearer ${repToken}`)
@@ -101,6 +101,22 @@ describe("commissions routes", () => {
       });
     expect(chequeRes.status).toBe(201);
     createdCollectionIds.push(chequeRes.body.id);
+
+    expect(cashRes.body.status).toBe("PENDING");
+    expect(chequeRes.body.status).toBe("PENDING");
+    const beforeApproval = await request(app).get("/api/commissions/summary").set("Authorization", `Bearer ${repToken}`);
+    expect(beforeApproval.status).toBe(200);
+    expect(beforeApproval.body).toHaveLength(1);
+    expect(beforeApproval.body[0]).toMatchObject({ userId: repId, validSalesTotal: 200_000, clearedCollectionsTotal: 0, earnedCommission: 0 });
+    for (let i = 0; i < 2; i++) {
+      const approval = await request(app).patch(`/api/collections/${cashRes.body.id}`)
+        .set("Authorization", `Bearer ${managerToken}`).send({ status: "CLEARED" });
+      expect(approval.status).toBe(200);
+      expect(approval.body.status).toBe("CLEARED");
+      const after = await request(app).get("/api/commissions/summary").set("Authorization", `Bearer ${repToken}`);
+      expect(after.status).toBe(200);
+      expect(after.body[0]).toMatchObject({ userId: repId, clearedCollectionsTotal: 100_000, earnedCommission: 3000 });
+    }
 
     const summaryRes = await request(app)
       .get("/api/commissions/summary")
