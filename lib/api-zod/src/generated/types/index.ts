@@ -45,6 +45,7 @@ export * from './devAdminOverview';
 export * from './devAdminOverviewCounts';
 export * from './devAdminUser';
 export * from './devAdminVersion';
+export * from './directoryUser';
 export * from './errorResponse';
 export * from './getLoadingSheetParams';
 export * from './getPerformanceReportParams';

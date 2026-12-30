@@ -1,0 +1,10 @@
+Vazirmatn v33.003 — unmodified upstream variable font
+Upstream: https://github.com/rastikerdar/vazirmatn
+Release tag: v33.003 (annotated tag object f68f7bc5dd1d046bd6a5a2bda355bd6d430e807a; unsigned)
+Pinned source commit: 83629f877e8f084cc07b47030b5d3a0ff06c76ec
+Original path: fonts/webfonts/Vazirmatn[wght].woff2
+Distributed local name: Vazirmatn.woff2 (only filename changed)
+Git blob SHA-1: a501289a85595158570b0c2badcb4608b042e748
+SHA-256: 4e3fa217d38fdafc1fea4414ceb58ca5e662cf0ab5fa735a8c8c20e8b42cad92
+License: SIL Open Font License 1.1; original OFL.txt and AUTHORS.txt distributed alongside unchanged.
+Copyright 2015 The Vazirmatn Project Authors.

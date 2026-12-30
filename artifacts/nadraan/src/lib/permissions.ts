@@ -188,10 +188,9 @@ export function canManageCollections(role?: string): boolean {
 }
 
 /**
- * An actor can manage (edit, change password, delete) target users
- * who are at the SAME level or lower than themselves — never above.
- * Only admins (levels 1–2) can manage users at all (mirrors the API's
- * requireRole(...ADMIN_ROLES)); CEO (level 1) can manage everyone.
+ * Working-role hierarchy only: a manager can target the same or lower level.
+ * It is not a grant of organization membership, credential editing, or other
+ * account permissions. The relevant server route remains authoritative.
  */
 export function canActorManageTarget(actorRole?: string, targetRole?: string): boolean {
   const actorLevel = getRoleLevel(actorRole);
@@ -200,6 +199,18 @@ export function canActorManageTarget(actorRole?: string, targetRole?: string): b
   if (actorLevel > 2) return false;
 
   return targetLevel >= actorLevel;
+}
+
+/** UI affordance for existing scoped CREATE/EDIT, never a server authorization.
+ * The current authenticated organization's approved manager membership is
+ * distinct from the account's working role. Do not guess from another org.
+ */
+export function canManageActiveOrgWorkingFields(actorRole: string | undefined, activeOrgId: number | null | undefined, memberships: unknown): boolean {
+  if (getRoleLevel(actorRole) > 2 || typeof activeOrgId !== "number" || !Number.isSafeInteger(activeOrgId) || activeOrgId <= 0 || !Array.isArray(memberships)) return false;
+  const active = memberships.filter(member => member !== null && typeof member === "object" && member.isActive === true);
+  if (active.length !== 1) return false;
+  const member = active[0];
+  return member.id === activeOrgId && member.isApproved === true && member.role === "manager";
 }
 
 /**

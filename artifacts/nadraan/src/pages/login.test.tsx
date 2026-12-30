@@ -2,16 +2,18 @@ import * as React from "react";
 import { it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import Login from "./login";
+import ProfilePage from "./profile";
+import { clearAuth, getRefreshToken, getToken, getUser } from "@/lib/auth";
 
 vi.stubGlobal("React", React);
 
 const mocks = vi.hoisted(() => ({
   loginMutate: vi.fn(),
   switchMutate: vi.fn(),
+  ordersQuery: vi.fn(),
   navigate: vi.fn(),
   setAuth: vi.fn(),
   logout: vi.fn(),
-  saveAuth: vi.fn(),
   myOrgsData: undefined as
     | Array<{
         id: number;
@@ -36,6 +38,8 @@ vi.mock("@workspace/api-client-react", () => ({
     isLoading: false,
     isError: mocks.myOrgsError,
   }),
+  useListOrders: (opts: unknown) => { mocks.ordersQuery(opts); return { data: [], isLoading: false }; },
+  useChangePassword: () => ({ mutate: vi.fn(), isPending: false }),
   useSwitchOrganization: (_opts: any) => ({
     mutate: (vars: any) => mocks.switchMutate(vars),
     isPending: false,
@@ -44,13 +48,10 @@ vi.mock("@workspace/api-client-react", () => ({
 }));
 
 vi.mock("@/lib/auth-context", () => ({
-  useAuth: () => ({ setAuth: mocks.setAuth, logout: mocks.logout }),
+  useAuth: () => ({ user: getUser(), setAuth: mocks.setAuth, logout: mocks.logout }),
 }));
 
-vi.mock("@/lib/auth", () => ({
-  saveAuth: mocks.saveAuth,
-  getRefreshToken: () => "stored-refresh",
-}));
+vi.mock("@/components/OrgSwitcher", () => ({ default: () => null }));
 
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
@@ -60,18 +61,20 @@ vi.mock("wouter", () => ({
 
 afterEach(() => {
   cleanup();
+  clearAuth();
   vi.unstubAllEnvs();
 });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  clearAuth();
   mocks.myOrgsData = undefined;
   mocks.myOrgsError = false;
   // ورود موفق پیش‌فرض: توکن + refreshToken + سازمان فعال.
   mocks.loginMutate.mockImplementation((_vars: any, opts: any) => {
     opts.mutation.onSuccess({
       token: "tok",
-      refreshToken: "ref",
+      refreshToken: "stored-refresh",
       user: { id: 1, username: "u", name: "U", role: "نماینده فروش" },
       organization: { id: 7, name: "شرکت اول", logoUrl: null },
     });
@@ -178,13 +181,60 @@ it("با دقیقاً یک سازمان، مستقیم به داشبورد می�
   expect(screen.queryByText("وارد کدام شرکت می‌شوید؟")).toBeNull();
 });
 
-it("با هیچ سازمان تاییدشده‌ای، پیام صریح «هنوز عضو هیچ سازمانی نیستید» نشان می‌دهد", async () => {
+it("با هیچ سازمان تاییدشده‌ای، پیام حساب شخصی بدون سازمان فعال و انتخاب پروفایل را نشان می‌دهد", async () => {
   vi.stubEnv("VITE_DEMO_MODE", "false");
   mocks.myOrgsData = [];
   submitLogin();
 
-  expect(await screen.findByText(/هنوز عضو هیچ سازمانی نیستید/)).toBeTruthy();
+  expect(await screen.findByText(/سازمان فعالی ندارید/)).toBeTruthy();
   expect(mocks.navigate).not.toHaveBeenCalled();
+  expect(screen.queryByText("وارد کدام شرکت می‌شوید؟")).toBeNull();
+  expect(getUser()).toMatchObject({ id: 1, organization: null });
+  expect(getToken()).toBe("tok");
+  expect(getRefreshToken()).toBeNull();
+  expect(screen.getByRole("button", { name: "خروج و ورود با کاربر دیگر" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "ورود به حساب شخصی" }));
+  expect(mocks.navigate).toHaveBeenCalledWith("/profile");
+  expect(mocks.switchMutate).not.toHaveBeenCalled();
+});
+
+it("ورود عادی حساب شخصی که از ابتدا سازمان فعال ندارد، نشست شخصی را نگه می‌دارد", async () => {
+  vi.stubEnv("VITE_DEMO_MODE", "false");
+  mocks.myOrgsData = [];
+  mocks.loginMutate.mockImplementation((_vars: any, opts: any) => {
+    opts.mutation.onSuccess({
+      token: "personal-fixture", refreshToken: "personal-refresh-fixture",
+      user: { id: 1, username: "u", name: "U", role: "نماینده فروش" }, organization: null,
+    });
+  });
+  submitLogin();
+  expect(await screen.findByText(/سازمان فعالی ندارید/)).toBeTruthy();
+  expect(getUser()).toMatchObject({ id: 1, organization: null });
+  expect(getToken()).toBe("personal-fixture");
+  expect(getRefreshToken()).toBe("personal-refresh-fixture");
+  expect(mocks.navigate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "ورود به حساب شخصی" }));
+  expect(mocks.navigate).toHaveBeenCalledWith("/profile");
+});
+
+it("با یک عضویت تاییدشده که در پاسخ ورود فعال نیست، انتخاب خودکار نمی‌کند", async () => {
+  vi.stubEnv("VITE_DEMO_MODE", "false");
+  mocks.myOrgsData = [
+    { id: 8, name: "شرکت دوم", role: "rep", isActive: false, logoUrl: null, invoicePrefix: "ORD-", isApproved: true },
+  ];
+  submitLogin();
+  await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/profile"));
+  expect(mocks.switchMutate).not.toHaveBeenCalled();
+  expect(mocks.navigate).not.toHaveBeenCalledWith("/");
+  expect(getUser()).toMatchObject({ id: 1, organization: null });
+  expect(getToken()).toBe("tok");
+  expect(getRefreshToken()).toBeNull();
+  cleanup();
+  render(<ProfilePage />);
+  expect(mocks.ordersQuery).toHaveBeenCalledWith({ query: { enabled: false } });
+  expect(screen.getByText("حساب شخصی، بدون سازمان فعال")).toBeTruthy();
+  expect(screen.queryByText("آمار فروش من")).toBeNull();
+  expect(mocks.switchMutate).not.toHaveBeenCalled();
 });
 
 it("اگر خواندن عضویت‌ها خطا داد، با سازمانِ پاسخ login به داشبورد می‌رود", async () => {

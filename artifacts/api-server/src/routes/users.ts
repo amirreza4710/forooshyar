@@ -1,13 +1,14 @@
 import { Router, type Request } from "express";
 import bcrypt from "bcryptjs";
-import { db, usersTable, refreshTokensTable, userOrganizationsTable } from "@workspace/db";
-import { eq, and, isNull, isNotNull, inArray } from "drizzle-orm";
+import { db, usersTable, userOrganizationsTable, refreshTokensTable } from "@workspace/db";
+import { eq, and, isNull, isNotNull, inArray, ne, exists, notExists } from "drizzle-orm";
 import { requireAuth, requireRole, type JwtPayload } from "../lib/auth";
 import { requireDevAdmin } from "../lib/dev-admin";
 import { requireOrg, type OrgRequest } from "../lib/org-scope";
-import { addApprovedMembership, defaultMembershipRole, userInOrg } from "../lib/organizations";
+import { addApprovedMembership, countApprovedMemberships, defaultMembershipRole, getApprovedMembership, userInOrg } from "../lib/organizations";
 import { CreateUserBody, UpdateUserBody, UpdateUserParams, DeleteUserParams, PasswordSchema } from "@workspace/api-zod";
 import { logAudit } from "../lib/audit";
+import { closeOrgMemberClients } from "../lib/notifications";
 import { ADMIN_ROLES, getRoleLevel, normalizeRole } from "../lib/ledger";
 
 const router = Router();
@@ -23,41 +24,63 @@ function isPgUniqueViolation(err: unknown): boolean {
   return e?.code === "23505" || e?.cause?.code === "23505";
 }
 
-function serializeUser(u: typeof usersTable.$inferSelect) {
-  return {
-    id: u.id,
-    username: u.username,
-    name: u.name,
-    phone: u.phone ?? undefined,
-    role: u.role,
-    assignedZone: u.assignedZone ?? null,
-    organizationId: u.organizationId ?? null,
-    createdAt: u.createdAt.toISOString(),
-  };
+type DirectoryUser = Pick<typeof usersTable.$inferSelect, "id" | "name" | "role" | "assignedZone">;
+
+function serializeDirectoryUser(u: DirectoryUser) {
+  return { id: u.id, name: u.name, role: u.role, assignedZone: u.assignedZone ?? null };
 }
 
-// اعضای سازمان فعال: کاربرانی که عضویت تاییدشده در این سازمان دارند
-// (نه فقط organizationId اصلی — کاربر می‌تواند عضو چند سازمان باشد).
-async function listOrgMemberUsers(orgId: number) {
+// A global working-zone value is not an organization-scoped attribute. It is
+// available only in approved, single-organization management; absent and
+// unavailable use the same null representation.
+function isDirectoryManager(actor: JwtPayload, membershipRole: string) {
+  return membershipRole === "manager" && ADMIN_ROLES.some(role => normalizeRole(role) === normalizeRole(actor.role));
+}
+
+async function listOrgMemberUsers(orgId: number, actor: JwtPayload, membershipRole: string) {
   const memberships = await db
     .select({ userId: userOrganizationsTable.userId })
     .from(userOrganizationsTable)
-    .where(eq(userOrganizationsTable.organizationId, orgId));
-  const ids = memberships.map((m) => m.userId);
+    .where(and(eq(userOrganizationsTable.organizationId, orgId), isNotNull(userOrganizationsTable.approvedAt)));
+  const ids = memberships.map(m => m.userId);
   if (ids.length === 0) return [];
-  return db
-    .select()
+  const members = await db.select({ id: usersTable.id, name: usersTable.name, role: usersTable.role })
     .from(usersTable)
     .where(and(inArray(usersTable.id, ids), isNull(usersTable.deletedAt)));
+  const zones = new Map<number, string | null>();
+  if (isDirectoryManager(actor, membershipRole)) {
+    const eligibleIds = members.filter(member => getRoleLevel(member.role) < 99 && getRoleLevel(member.role) >= getRoleLevel(actor.role)).map(member => member.id);
+    if (eligibleIds.length > 0) {
+      const rows = await db.select({ id: usersTable.id, assignedZone: usersTable.assignedZone })
+        .from(usersTable)
+        .where(and(inArray(usersTable.id, eligibleIds), isNull(usersTable.deletedAt),
+          exists(db.select({ id: userOrganizationsTable.id }).from(userOrganizationsTable)
+            .where(and(eq(userOrganizationsTable.userId, usersTable.id), eq(userOrganizationsTable.organizationId, orgId), isNotNull(userOrganizationsTable.approvedAt)))),
+          notExists(db.select({ id: userOrganizationsTable.id }).from(userOrganizationsTable)
+            .where(and(eq(userOrganizationsTable.userId, usersTable.id), ne(userOrganizationsTable.organizationId, orgId), isNotNull(userOrganizationsTable.approvedAt))))));
+      for (const row of rows) zones.set(row.id, row.assignedZone);
+    }
+  }
+  return members.map(member => serializeDirectoryUser({ ...member, assignedZone: zones.get(member.id) ?? null }));
 }
 
 router.get("/users", requireAuth, requireOrg, async (req, res): Promise<void> => {
-  const orgId = (req as OrgRequest).orgId;
-  const users = await listOrgMemberUsers(orgId);
-  res.json(users.map(serializeUser));
+  const { orgId, user } = req as OrgRequest;
+  const membership = await getApprovedMembership(db, user.id, orgId);
+  if (!membership) {
+    res.status(403).json({ error: "دسترسی به فهرست کاری مجاز نیست" });
+    return;
+  }
+  res.json(await listOrgMemberUsers(orgId, user, membership.role));
 });
 
 router.post("/users", requireAuth, requireOrg, requireRole(...ADMIN_ROLES), requireDevAdmin, async (req, res): Promise<void> => {
+  // Initial developer-approved account provisioning is distinct from editing
+  // an existing account. Private phone data must not be provisioned by a manager.
+  if (req.body && typeof req.body === "object" && Object.hasOwn(req.body, "phone")) {
+    res.status(403).json({ error: "شماره تماس جزو اطلاعات خصوصی حساب است" });
+    return;
+  }
   const parsed = CreateUserBody.safeParse(req.body);
   if (parsed.success) {
     const pwParsed = PasswordSchema.safeParse(parsed.data.password);
@@ -95,7 +118,8 @@ router.post("/users", requireAuth, requireOrg, requireRole(...ADMIN_ROLES), requ
     return;
   }
 
-  const { password, phone, assignedZone } = parsed.data;
+  const actorMembership = await getApprovedMembership(db, admin.id, orgId);
+  const { password, assignedZone } = parsed.data;
   const existing = await db.select().from(usersTable).where(eq(usersTable.username, username));
   if (existing.length > 0) {
     res.status(400).json({ error: "این نام کاربری قبلاً ثبت شده است" });
@@ -113,7 +137,6 @@ router.post("/users", requireAuth, requireOrg, requireRole(...ADMIN_ROLES), requ
           username,
           password: hashed,
           name,
-          phone: phone?.trim() || null,
           role,
           assignedZone: assignedZone?.trim() || null,
           organizationId: orgId,
@@ -134,7 +157,7 @@ router.post("/users", requireAuth, requireOrg, requireRole(...ADMIN_ROLES), requ
         action: "USER_CREATE",
         entity: "user",
         entityId: String(created!.id),
-        details: { username: created!.username, role: created!.role, name: created!.name, phone: created!.phone, assignedZone: created!.assignedZone },
+        details: { role: created!.role, initialProvisioning: true },
         ipAddress: req.ip,
       });
       return created!;
@@ -147,20 +170,21 @@ router.post("/users", requireAuth, requireOrg, requireRole(...ADMIN_ROLES), requ
     throw err;
   }
 
-  res.status(201).json(serializeUser(user));
+  res.status(201).json(serializeDirectoryUser({ ...user,
+    assignedZone: actorMembership && isDirectoryManager(admin, actorMembership.role) ? user.assignedZone : null,
+  }));
 });
 
 router.patch("/users/:id", requireAuth, requireOrg, requireRole(...ADMIN_ROLES), async (req, res): Promise<void> => {
   const params = UpdateUserParams.safeParse({ id: req.params.id });
   if (!params.success || !isValidPgIntId(params.data.id)) { res.status(400).json({ error: "Invalid id" }); return; }
-  const body = UpdateUserBody.safeParse(req.body);
-  if (body.success && body.data.password !== undefined && body.data.password !== null) {
-    const pwParsed = PasswordSchema.safeParse(body.data.password);
-    if (!pwParsed.success) {
-      res.status(400).json({ error: pwParsed.error.issues[0]?.message || "Invalid password" });
-      return;
-    }
+  // The account owner changes their password via /auth/change-password.
+  // Ordinary organization management never changes private account data.
+  if (req.body && typeof req.body === "object" && ["password", "phone", "username"].some(key => Object.hasOwn(req.body, key))) {
+    res.status(403).json({ error: "تغییر اطلاعات خصوصی حساب در مدیریت سازمان مجاز نیست" });
+    return;
   }
+  const body = UpdateUserBody.safeParse(req.body);
   if (!body.success) { res.status(400).json({ error: body.error.message }); return; }
 
   const admin = (req as Request & { user: JwtPayload }).user;
@@ -174,7 +198,6 @@ router.patch("/users/:id", requireAuth, requireOrg, requireRole(...ADMIN_ROLES),
     }
     updates.name = trimmedName;
   }
-  if (body.data.phone !== undefined) updates.phone = body.data.phone.trim() || null;
   if (body.data.role !== undefined) {
     const trimmedRole = body.data.role.trim();
     if (!trimmedRole) {
@@ -192,7 +215,6 @@ router.patch("/users/:id", requireAuth, requireOrg, requireRole(...ADMIN_ROLES),
     updates.role = trimmedRole;
   }
   if (body.data.assignedZone !== undefined) updates.assignedZone = body.data.assignedZone?.trim() || null;
-  if (body.data.password) updates.password = await bcrypt.hash(body.data.password, 10);
 
   if (Object.keys(updates).length === 0) {
     res.status(400).json({ error: "هیچ فیلدی برای به‌روزرسانی ارسال نشده است" });
@@ -203,10 +225,21 @@ router.patch("/users/:id", requireAuth, requireOrg, requireRole(...ADMIN_ROLES),
     const [existingTarget] = await tx
       .select()
       .from(usersTable)
-      .where(and(eq(usersTable.id, params.data.id), isNull(usersTable.deletedAt)));
+      .where(and(eq(usersTable.id, params.data.id), isNull(usersTable.deletedAt)))
+      .for("update");
     if (!existingTarget) return null;
     // هدف باید عضو همین سازمان باشد (نه فقط سازمان اصلی او)
     if (!(await userInOrg(tx, existingTarget.id, orgId))) return null;
+    const actorMembership = await getApprovedMembership(tx, admin.id, orgId);
+    if (!actorMembership || !isDirectoryManager(admin, actorMembership.role)) {
+      throw Object.assign(new Error("ویرایش مشخصات کاری در این بخش مجاز نیست"), { status: 403 });
+    }
+
+    // These working fields are still account-wide columns. Without a scoped
+    // schema, do not edit them for an account approved in more than one org.
+    if (await countApprovedMemberships(tx, existingTarget.id) !== 1) {
+      throw Object.assign(new Error("ویرایش مشخصات کاری در این بخش مجاز نیست"), { status: 403 });
+    }
 
     const actorLevel = getRoleLevel(admin.role);
     if (getRoleLevel(existingTarget.role) < actorLevel) {
@@ -233,18 +266,6 @@ router.patch("/users/:id", requireAuth, requireOrg, requireRole(...ADMIN_ROLES),
       .returning();
     if (!updated) return null;
 
-    if (body.data.password) {
-      await tx
-        .update(refreshTokensTable)
-        .set({ revokedAt: new Date() })
-        .where(
-          and(
-            eq(refreshTokensTable.userId, updated.id),
-            isNull(refreshTokensTable.revokedAt)
-          )
-        );
-    }
-
     await logAudit(tx, {
       userId: admin.id,
       organizationId: orgId,
@@ -253,8 +274,7 @@ router.patch("/users/:id", requireAuth, requireOrg, requireRole(...ADMIN_ROLES),
       entity: "user",
       entityId: String(updated.id),
       details: {
-        updatedFields: Object.keys(updates).filter(k => k !== "password"),
-        passwordChanged: Boolean(body.data.password),
+        updatedFields: Object.keys(updates),
       },
       ipAddress: req.ip,
     });
@@ -262,7 +282,7 @@ router.patch("/users/:id", requireAuth, requireOrg, requireRole(...ADMIN_ROLES),
   });
 
   if (!user) { res.status(404).json({ error: "User not found" }); return; }
-  res.json(serializeUser(user));
+  res.json(serializeDirectoryUser(user));
 });
 
 router.delete("/users/:id", requireAuth, requireOrg, requireRole(...ADMIN_ROLES), async (req, res): Promise<void> => {
@@ -276,16 +296,16 @@ router.delete("/users/:id", requireAuth, requireOrg, requireRole(...ADMIN_ROLES)
     return;
   }
 
-  // فقط عضویت سازمان فعال حذف می‌شود؛ حساب سراسری کاربر فقط وقتی غیرفعال
-  // می‌شود که دیگر هیچ عضویت تاییدشده‌ای در سازمان دیگری نداشته باشد.
+  // Membership removal never deletes or disables the personal account.
   const user = await db.transaction(async (tx) => {
-    const [existingTarget] = await tx
-      .select()
-      .from(usersTable)
-      .where(and(eq(usersTable.id, params.data.id), isNull(usersTable.deletedAt)));
-    if (!existingTarget) return null;
-    // هدف باید عضو همین سازمان باشد (نه فقط سازمان اصلی او)
-    if (!(await userInOrg(tx, existingTarget.id, orgId))) return null;
+    // Same target-user lock as membership addition and session issuance/rotation.
+    const [existingTarget] = await tx.select().from(usersTable)
+      .where(and(eq(usersTable.id, params.data.id), isNull(usersTable.deletedAt))).for("update");
+    if (!existingTarget || !(await userInOrg(tx, existingTarget.id, orgId))) return null;
+    const actorMembership = await getApprovedMembership(tx, admin.id, orgId);
+    if (!actorMembership || !isDirectoryManager(admin, actorMembership.role)) {
+      throw Object.assign(new Error("مدیریت عضویت در این بخش مجاز نیست"), { status: 403 });
+    }
 
     const actorLevel = getRoleLevel(admin.role);
     if (getRoleLevel(existingTarget.role) < actorLevel) {
@@ -301,25 +321,20 @@ router.delete("/users/:id", requireAuth, requireOrg, requireRole(...ADMIN_ROLES)
         and(
           eq(userOrganizationsTable.userId, params.data.id),
           eq(userOrganizationsTable.organizationId, orgId),
+          isNotNull(userOrganizationsTable.approvedAt),
         ),
       )
       .returning({ id: userOrganizationsTable.id });
     if (!membership) return null;
 
-    const remainingMemberships = await tx
-      .select({ id: userOrganizationsTable.id })
-      .from(userOrganizationsTable)
-      .where(
-        and(
-          eq(userOrganizationsTable.userId, params.data.id),
-          isNotNull(userOrganizationsTable.approvedAt),
-        ),
-      );
-    const [deleted] = remainingMemberships.length === 0
-      ? await tx.update(usersTable).set({ deletedAt: new Date() })
-          .where(and(eq(usersTable.id, params.data.id), isNull(usersTable.deletedAt)))
-          .returning()
-      : [existingTarget];
+    // Revoke only refresh credentials bound to the removed organization.
+    // Personal and other authorized organization sessions remain untouched.
+    await tx.update(refreshTokensTable).set({ revokedAt: new Date() })
+      .where(and(eq(refreshTokensTable.userId, existingTarget.id), eq(refreshTokensTable.organizationId, orgId), isNull(refreshTokensTable.revokedAt)));
+    if (existingTarget.organizationId === orgId) {
+      await tx.update(usersTable).set({ organizationId: null })
+        .where(and(eq(usersTable.id, existingTarget.id), eq(usersTable.organizationId, orgId)));
+    }
 
     await logAudit(tx, {
       userId: admin.id,
@@ -327,14 +342,15 @@ router.delete("/users/:id", requireAuth, requireOrg, requireRole(...ADMIN_ROLES)
       actorName: admin.name,
       action: "USER_DELETE",
       entity: "user",
-      entityId: String(deleted.id),
-      details: { username: deleted.username, organizationId: orgId, membershipId: membership.id },
+      entityId: String(existingTarget.id),
+      details: { organizationId: orgId, membershipId: membership.id, operation: "MEMBERSHIP_REMOVE" },
       ipAddress: req.ip,
     });
-    return deleted;
+    return existingTarget;
   });
 
   if (!user) { res.status(404).json({ error: "User not found" }); return; }
+  closeOrgMemberClients(user.id, orgId); // only after commit
   res.status(204).send();
 });
 

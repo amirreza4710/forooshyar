@@ -243,7 +243,18 @@ export function createDemoMockResponse(
     return jsonResponse({
       token: `demo-jwt-token-${matched.id}`,
       user: { ...matched, createdAt: ts },
+      organization: { id: 1, name: "سازمان نمایشی", logoUrl: null },
     });
+  }
+
+  if (path.endsWith("/api/auth/my-orgs") && upperMethod === "GET" && actor) {
+    const manager = actor.role === "مدیر عامل" || actor.role === "مدیر فروش";
+    return jsonResponse([{ id: 1, name: "سازمان نمایشی", role: manager ? "manager" : "rep", isActive: true, isApproved: true, logoUrl: null, invoicePrefix: null }]);
+  }
+
+  if (path.endsWith("/api/auth/switch-org") && upperMethod === "POST" && actor) {
+    if (payload.organizationId !== 1) return jsonResponse({ error: "سازمان نمایشی یافت نشد" }, 404);
+    return jsonResponse({ token: `demo-jwt-token-${actor.id}`, user: { ...actor, createdAt: ts }, organization: { id: 1, name: "سازمان نمایشی", logoUrl: null } });
   }
 
   if (path.endsWith("/api/auth/change-password") && upperMethod === "POST") {
@@ -740,7 +751,7 @@ export function createDemoMockResponse(
 
   if (path.includes("/api/users")) {
     if (upperMethod === "DELETE") return new Response(null, { status: 204 });
-    return jsonResponse(DEMO_USERS.map((u) => ({ ...u, createdAt: ts })));
+    return jsonResponse(DEMO_USERS.map(({ id, name, role }) => ({ id, name, role, assignedZone: null })));
   }
 
   if (path.endsWith("/api/settings")) {

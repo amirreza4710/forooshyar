@@ -56,6 +56,38 @@ export function clearAuth(): void {
   localStorage.removeItem(REFRESH_TOKEN_KEY);
 }
 
+export const AUTH_CHANGED_EVENT = "forooshyar:auth-changed";
+
+export function authScope(user: AuthUser | null): string {
+  return user ? `${user.id}:${user.organization?.id ?? "personal"}` : "signed-out";
+}
+
+/** Only auth keys in this build's localStorage affect the shared session. */
+export function isAuthStorageEvent(event: StorageEvent): boolean {
+  return event.storageArea === localStorage && (
+    event.key === null || event.key === TOKEN_KEY || event.key === USER_KEY || event.key === REFRESH_TOKEN_KEY
+  );
+}
+
+export function readAuthSession(): { user: AuthUser | null; token: string | null } {
+  const token = getToken();
+  const user = getUser();
+  return token && user ? { user, token } : { user: null, token: null };
+}
+
+export function notifyAuthChanged(): void {
+  window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
+}
+
+/** Keep the personal identity; an ended organization session has no tenant UI. */
+export function clearActiveOrganization(): void {
+  const token = getToken();
+  const user = getUser();
+  if (!token || !user?.organization) return;
+  saveAuth(token, { ...user, organization: null }, null);
+  notifyAuthChanged();
+}
+
 export function isAuthenticated(): boolean {
   return !!getToken();
 }

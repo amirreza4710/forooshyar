@@ -1,5 +1,5 @@
 import type { RefreshResponse } from "@workspace/api-client-react";
-import { getRefreshToken, getUser, saveAuth, type AuthUser } from "./auth";
+import { authScope, getRefreshToken, getToken, getUser, notifyAuthChanged, saveAuth, type AuthUser } from "./auth";
 
 /**
  * بازیابی توکن دسترسی (access token) با refresh token — برای اینکه نشست
@@ -33,7 +33,9 @@ export function refreshAccessToken(): Promise<string | null> {
 
 async function doRefresh(): Promise<string | null> {
   const refreshToken = getRefreshToken();
-  if (!refreshToken) return null;
+  const oldToken = getToken();
+  const storedUser = getUser();
+  if (!refreshToken || !oldToken || !storedUser) return null;
   try {
     const res = await fetch("/api/auth/refresh", {
       method: "POST",
@@ -42,19 +44,14 @@ async function doRefresh(): Promise<string | null> {
     });
     if (!res.ok) return null;
     const data = (await res.json()) as RefreshResponse;
-    if (!data?.token || !data?.user) return null;
-    const storedUser = getUser();
-    const user: AuthUser = storedUser
-      ? { ...storedUser, organization: data.organization ?? storedUser.organization ?? null }
-      : {
-          id: data.user.id,
-          username: data.user.username,
-          name: data.user.name,
-          role: data.user.role,
-          organization: data.organization ?? null,
-        };
+    if (!data?.token || data.user?.id !== storedUser.id) return null;
+    if (getRefreshToken() !== refreshToken || getToken() !== oldToken ||
+        authScope(getUser()) !== authScope(storedUser)) return null;
+    const user: AuthUser = { ...data.user, organization: data.organization ?? null };
     saveAuth(data.token, user, data.refreshToken ?? null);
-    return data.token;
+    notifyAuthChanged();
+    // A changed scope is a new UI context, not permission to repeat the old action.
+    return authScope(user) === authScope(storedUser) ? data.token : null;
   } catch {
     return null;
   }

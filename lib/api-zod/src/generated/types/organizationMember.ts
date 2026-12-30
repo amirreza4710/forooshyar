@@ -9,7 +9,6 @@ import type { OrganizationMemberRole } from './organizationMemberRole';
 
 export interface OrganizationMember {
   userId: number;
-  username: string;
   name: string;
   role: OrganizationMemberRole;
   /** @nullable */

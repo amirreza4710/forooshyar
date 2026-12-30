@@ -27,6 +27,11 @@ const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
 let _baseUrl: string | null = null;
 let _authTokenGetter: AuthTokenGetter | null = null;
 let _tokenRefreshHandler: TokenRefreshHandler | null = null;
+let _orgAccessEndedHandler: (() => void) | null = null;
+
+export function setOrgAccessEndedHandler(handler: (() => void) | null): void {
+  _orgAccessEndedHandler = handler;
+}
 
 /** Endpoints that must never trigger a refresh retry (they ARE the auth flow). */
 const TOKEN_AUTH_ENDPOINTS = ["/auth/login", "/auth/refresh", "/auth/logout"];
@@ -471,18 +476,21 @@ export async function customFetch<T = unknown>(
     throw netErr;
   }
 
+  let requestAuthorization = headers.get("authorization");
   // 401 recovery: exactly one retry with a refreshed token. Auth endpoints
   // themselves never retry (that would loop the login/refresh flow).
   if (
     !response.ok &&
     response.status === 401 &&
     _tokenRefreshHandler &&
-    !isTokenAuthEndpoint(requestInfo.url)
+    !isTokenAuthEndpoint(requestInfo.url) &&
+    (!_authTokenGetter || requestAuthorization === `Bearer ${await _authTokenGetter()}`)
   ) {
     const newToken = await _tokenRefreshHandler();
     if (newToken) {
       const retryHeaders = new Headers(headers);
       retryHeaders.set("authorization", `Bearer ${newToken}`);
+      requestAuthorization = retryHeaders.get("authorization");
       response = await fetch(input, { ...init, method, headers: retryHeaders });
     }
   }
@@ -504,6 +512,11 @@ export async function customFetch<T = unknown>(
       }
     }
     const errorData = await parseErrorBody(response, method);
+    const code = getStringField(errorData, "code");
+    if (response.status === 403 && (code === "ORG_ACCESS_ENDED" || code === "NO_ACTIVE_ORGANIZATION") &&
+        _orgAccessEndedHandler && _authTokenGetter && requestAuthorization === `Bearer ${await _authTokenGetter()}`) {
+      _orgAccessEndedHandler();
+    }
     throw new ApiError(response, errorData, requestInfo);
   }
 

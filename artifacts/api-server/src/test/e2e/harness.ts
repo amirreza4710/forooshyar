@@ -400,6 +400,7 @@ export function createDbMock() {
         wherePredicate = p;
         return builder;
       },
+      for(_lock: string) { return builder; },
       orderBy(_clause: any) {
         orderDesc = true;
         return builder;

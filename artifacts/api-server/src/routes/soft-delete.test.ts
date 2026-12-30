@@ -51,7 +51,7 @@ describe("soft-delete", () => {
     expect(row?.deletedAt).not.toBeNull(); // رکورد هنوز توی دیتابیس هست، فقط علامت خورده
   });
 
-  it("حذف کاربرِ سفارش‌دار کرش نمی‌کنه و دیگه نمی‌تونه لاگین کنه", async () => {
+  it("قطع عضویت کاربر سفارش‌دار حساب شخصی را حفظ می‌کند", async () => {
     const user = await createTestUser("مدیر عامل");
     const customer = await createTestCustomer();
     const product = await createTestProduct(10, 1000);
@@ -76,9 +76,10 @@ describe("soft-delete", () => {
       .set("Authorization", `Bearer ${adminToken}`);
     expect(deleteRes.status).toBe(204);
 
-    // /auth/me دیگه نباید کاربر حذف‌شده رو برگردونه، حتی با توکن قدیمی
+    // حساب شخصی بدون سازمان هنوز در پروفایل خودش در دسترس است
     const meRes = await request(app).get("/api/auth/me").set("Authorization", `Bearer ${token}`);
-    expect(meRes.status).toBe(404);
+    expect(meRes.status).toBe(200);
+    expect(meRes.body.organization).toBeNull();
   });
 
   it("محصول حذف‌شده دیگه توی سفارش جدید قابل استفاده نیست (400)", async () => {

@@ -1,5 +1,6 @@
 import type { Response } from "express";
 import crypto from "crypto";
+import { hasCurrentApprovedOrgMembership } from "./org-scope";
 
 export interface AppNotification {
   id: string;
@@ -17,33 +18,55 @@ export interface AppNotification {
   meta?: Record<string, unknown>;
 }
 
-const clients = new Map<Response, number | undefined>();
+type ScopedClient = { userId: number; orgId: number; pending: Promise<void>; queued: number };
+const clients = new Map<Response, ScopedClient>();
 const history: AppNotification[] = [];
 const MAX_HISTORY = 100;
+const MAX_QUEUED_DELIVERIES = 100;
 
-// Heartbeat to keep SSE connections alive through reverse proxies (e.g. Nginx 60s timeout)
+function closeClient(client: Response): void {
+  clients.delete(client);
+  try { client.end(); } catch { /* already closed */ }
+}
+
+// Revalidate each recipient just before each new delivery. The local queue
+// preserves order without making committed business operations await streams.
+// Scope removal deletes the entry so queued work cannot write afterward.
+function queueDelivery(client: Response, scope: ScopedClient, payload: string): void {
+  if (scope.queued >= MAX_QUEUED_DELIVERIES) { closeClient(client); return; }
+  scope.queued++;
+  scope.pending = scope.pending.then(async () => {
+    if (clients.get(client) !== scope) return;
+    const allowed = await hasCurrentApprovedOrgMembership(scope.userId, scope.orgId);
+    if (clients.get(client) !== scope) return;
+    if (!allowed) { closeClient(client); return; }
+    // Bound buffering: a slow client can reconnect and obtain scoped history.
+    if (client.write(payload) === false) closeClient(client);
+  }).catch(() => { if (clients.get(client) === scope) closeClient(client); })
+    .finally(() => { scope.queued--; });
+}
+
 if (process.env.NODE_ENV !== "test") {
   setInterval(() => {
-    for (const client of clients.keys()) {
-      try {
-        client.write(": ping\n\n");
-      } catch {
-        clients.delete(client);
-      }
-    }
+    for (const [client, scope] of clients) queueDelivery(client, scope, ": ping\n\n");
   }, 30000).unref();
 }
 
-export function addClient(res: Response): void {
-  clients.set(res, undefined);
+export function addOrgClient(res: Response, orgId: number, userId: number): void {
+  const scope: ScopedClient = { orgId, userId, pending: Promise.resolve(), queued: 0 };
+  clients.set(res, scope);
+  // Initial history is also an authorized data delivery, before later updates.
+  queueDelivery(res, scope, `data: ${JSON.stringify({ type: "__history__", notifications: getHistory(orgId) })}\n\n`);
 }
 
-export function addOrgClient(res: Response, orgId: number): void {
-  clients.set(res, orgId);
-}
+export function removeClient(res: Response): void { clients.delete(res); }
 
-export function removeClient(res: Response): void {
-  clients.delete(res);
+/** Local worker only; call after committed membership removal. Other workers
+ * independently revalidate before their next data delivery. */
+export function closeOrgMemberClients(userId: number, orgId: number): void {
+  for (const [client, scope] of clients) {
+    if (scope.userId === userId && scope.orgId === orgId) closeClient(client);
+  }
 }
 
 export function getHistory(orgId?: number): AppNotification[] {
@@ -62,12 +85,8 @@ export function broadcast(n: Omit<AppNotification, "id" | "timestamp">): void {
   if (history.length > MAX_HISTORY) history.length = MAX_HISTORY;
 
   const payload = `data: ${JSON.stringify(notif)}\n\n`;
-  for (const [client, clientOrgId] of clients) {
-    if (clientOrgId !== undefined && n.orgId !== clientOrgId) continue;
-    try {
-      client.write(payload);
-    } catch {
-      clients.delete(client);
-    }
+  for (const [client, scope] of clients) {
+    if (n.orgId !== scope.orgId) continue;
+    queueDelivery(client, scope, payload);
   }
 }

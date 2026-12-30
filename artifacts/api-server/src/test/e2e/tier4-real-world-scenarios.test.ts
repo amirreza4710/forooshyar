@@ -81,7 +81,8 @@ describe("Tier 4 — Real-World Application Scenarios", () => {
         role: "نماینده فروش",
       });
     expect(createUserRes.status).toBe(201);
-    expect(createUserRes.body.username).toBe("ali_rezaei");
+    expect(createUserRes.body).toMatchObject({ name: "علی رضایی", role: "نماینده فروش" });
+    expect(createUserRes.body).not.toHaveProperty("username");
 
     // 2. Newly created sales representative logs in with temporary credentials
     const repLoginRes = await request(app)
@@ -138,7 +139,7 @@ describe("Tier 4 — Real-World Application Scenarios", () => {
     const userCreateAudit = auditRes.body.find((l: any) => {
       if (l.action !== "USER_CREATE") return false;
       const details = typeof l.details === "string" ? JSON.parse(l.details) : l.details;
-      return details?.username === "ali_rezaei";
+      return l.entityId === String(createUserRes.body.id) && details?.initialProvisioning === true;
     });
     expect(userCreateAudit).toBeDefined();
 
