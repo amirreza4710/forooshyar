@@ -3,6 +3,11 @@
 - در `artifacts/nadraan/src/components/ui/dialog.tsx` و `artifacts/nadraan/src/components/ui/alert-dialog.tsx` کلاس‌های فیزیکی LTR با کلاس‌های منطقی RTL (`end-4 top-4`، `sm:text-start` و `sm:gap-2`) جایگزین شدند تا دکمهٔ بستن با عنوان فارسی هم‌پوشانی نداشته باشد.
 - در `artifacts/nadraan/src/pages/products.tsx`، کامپوننت محلی `Modal` حذف و مودال ایجاد/ویرایش محصول به Radix `Dialog` و مودال تأیید حذف محصول به Radix `AlertDialog` مهاجرت داده شد تا معناشناسی دیالوگ (`role="dialog"`/`alertdialog`، `aria-labelledby`)، بستن با `Escape`، تلهٔ تمرکز (focus trap) و بازگردانی تمرکز مطابق WCAG 2.2 SC 2.1.1، 2.4.3 و 4.1.2 برقرار شود؛ تست‌های واحد در `dialog.test.tsx` و `products.test.tsx` به‌روز شدند.
 
+## Unreleased — 2026-12-29 — کاندید MVP پیش‌نویس ویزیت آفلاین
+
+- در Draft #172، مسیر افزایشی شروع ویزیت از پیش‌نویس محلی، شناسهٔ پایدار یکتا در کاربر/سازمان و رسید قطعی سرور اضافه شده است. ذخیرهٔ محلی، ارسال و تلاش مجدد همان اقدام فقط با انتخاب کاربر؛ پاسخ نامشخص حفظ می‌شود و به ثبت قطعی تعبیر نمی‌شود. تغییر schema افزایشی و مسیرهای قدیمی حفظ شده‌اند.
+- محدوده فقط شروع ویزیت است: ارسال خودکار، مالی/سفارش، GPS، یادداشت و بازکردن برنامه از ابتدا بدون اتصال خارج از محدوده‌اند. آزمون محلی ۱۹/۱۹ و typecheck/build موفق؛ CI عادی روی head کد `a38a002`، schema و API مصنوعی (۴۴۴ موفق + ۲ skip) و frontend (۲۸۱/۲۸۱) را گذرانده اما گیت مستندات ناموفق بوده است. آزمون واقعی Chromium/IndexedDB این قابلیت هنوز انجام نشده و هیچ پذیرش کامل، انتشار یا مهاجرت عملیاتی اعلام نمی‌شود.
+
 ## Unreleased — 2026-12-28 — رفع نقایص دسترس‌پذیری کیبورد و تمرکز جداول سفارشات، محصولات و مشتریان
 
 - در `artifacts/nadraan/src/pages/orders.tsx` و `artifacts/nadraan/src/pages/products.tsx`، سرستون‌های مرتب‌سازی جدول (`Th`) اکنون دارای `aria-sort` (`ascending`/`descending`/`none`) روی `<th>`، دکمهٔ `<button type="button">` با حلقهٔ تمرکز (`focus-visible:ring-2`) و `aria-hidden="true"` روی آیکون‌های مرتب‌سازی هستند.

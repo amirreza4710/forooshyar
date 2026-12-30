@@ -973,6 +973,37 @@ export const CreateVisitResponse = zod.object({
 
 
 /**
+ * @summary Explicitly submit one saved visit-start draft
+ */
+export const submitOfflineVisitBodyCustomerIdMax = 2147483647;
+
+export const submitOfflineVisitBodyExpectedUserIdMax = 2147483647;
+
+export const submitOfflineVisitBodyExpectedOrganizationIdMax = 2147483647;
+
+
+
+export const SubmitOfflineVisitBody = zod.object({
+  "clientActionId": zod.uuid(),
+  "customerId": zod.int().min(1).max(submitOfflineVisitBodyCustomerIdMax),
+  "expectedUserId": zod.int().min(1).max(submitOfflineVisitBodyExpectedUserIdMax),
+  "expectedOrganizationId": zod.int().min(1).max(submitOfflineVisitBodyExpectedOrganizationIdMax)
+})
+
+export const SubmitOfflineVisitResponse = zod.object({
+  "clientActionId": zod.uuid(),
+  "serverId": zod.int(),
+  "code": zod.string(),
+  "customerId": zod.int(),
+  "userId": zod.int(),
+  "organizationId": zod.int(),
+  "status": zod.string(),
+  "deleted": zod.boolean(),
+  "replayed": zod.boolean()
+})
+
+
+/**
  * @summary Get visits summary and conversion rate
  */
 export const GetVisitsSummaryResponse = zod.object({

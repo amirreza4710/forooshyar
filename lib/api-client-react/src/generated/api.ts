@@ -72,6 +72,8 @@ import type {
   LoadingSheetItem,
   LoginInput,
   MorningBriefing,
+  OfflineVisitStartAck,
+  OfflineVisitStartInput,
   Order,
   OrderInput,
   OrderUpdate,
@@ -3165,6 +3167,94 @@ export const useCreateVisit = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getCreateVisitMutationOptions(options), queryClient);
+    }
+
+export const getSubmitOfflineVisitUrl = () => {
+
+
+
+
+  return `/api/visits/offline-start`
+}
+
+/**
+ * @summary Explicitly submit one saved visit-start draft
+ */
+export const submitOfflineVisit = async (offlineVisitStartInput: OfflineVisitStartInput, options?: Parameters<typeof customFetch>[1]): Promise<OfflineVisitStartAck> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OfflineVisitStartAck>(getSubmitOfflineVisitUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(offlineVisitStartInput)
+  }
+);}
+
+
+
+
+
+export const getSubmitOfflineVisitMutationKey = () => ['submitOfflineVisit'] as const;
+
+export const getSubmitOfflineVisitMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitOfflineVisit>>, TError,SubmitOfflineVisitMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof submitOfflineVisit>>, TError,SubmitOfflineVisitMutationVariables, TContext> => {
+
+const mutationKey = getSubmitOfflineVisitMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof submitOfflineVisit>>, SubmitOfflineVisitMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  submitOfflineVisit(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SubmitOfflineVisitMutationResult = NonNullable<Awaited<ReturnType<typeof submitOfflineVisit>>>
+    export type SubmitOfflineVisitMutationBody = BodyType<OfflineVisitStartInput>
+    export type SubmitOfflineVisitMutationError = ErrorType<void>
+    export type SubmitOfflineVisitMutationVariables = {data: BodyType<OfflineVisitStartInput>}
+
+    /**
+ * @summary Explicitly submit one saved visit-start draft
+ */
+export const useSubmitOfflineVisit = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitOfflineVisit>>, TError,SubmitOfflineVisitMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof submitOfflineVisit>>,
+        TError,
+        SubmitOfflineVisitMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSubmitOfflineVisitMutationOptions(options), queryClient);
     }
 
 export const getGetVisitsSummaryUrl = () => {
