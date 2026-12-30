@@ -11,7 +11,25 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth-context";
 import { canManageProducts } from "@/lib/permissions";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Search, Pencil, Trash2, X, Package, ChevronUp, ChevronDown, Camera, Upload, ImageOff } from "lucide-react";
+import { Plus, Search, Pencil, Trash2, Package, ChevronUp, ChevronDown, Camera, Upload, ImageOff } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import type { Product } from "@workspace/api-client-react";
 
 function n(v: number) { return v.toLocaleString("fa-IR"); }
@@ -283,8 +301,14 @@ export default function ProductsPage() {
       </div>
 
       {/* Create/Edit Modal */}
-      {modal && (
-        <Modal title={modal === "create" ? "محصول جدید" : "ویرایش محصول"} onClose={() => setModal(null)}>
+      <Dialog open={modal !== null} onOpenChange={open => { if (!open) setModal(null); }}>
+        <DialogContent dir="rtl" className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{modal === "create" ? "محصول جدید" : "ویرایش محصول"}</DialogTitle>
+            <DialogDescription className="sr-only">
+              {modal === "create" ? "اطلاعات محصول جدید را وارد کنید." : "اطلاعات محصول را ویرایش کنید."}
+            </DialogDescription>
+          </DialogHeader>
           <div className="space-y-3">
             {/* Image upload */}
             <div>
@@ -343,20 +367,36 @@ export default function ProductsPage() {
               </Field>
             </div>
           </div>
-          <ModalActions onClose={() => setModal(null)} onSubmit={submit} loading={create.isPending || update.isPending} />
-        </Modal>
-      )}
+          <DialogFooter className="pt-4 border-t border-border">
+            <button type="button" onClick={() => setModal(null)} className="px-4 py-2.5 text-sm rounded-lg border border-border text-muted-foreground hover:bg-muted/20 transition-colors min-h-[40px]">انصراف</button>
+            <button type="button" onClick={submit} disabled={create.isPending || update.isPending} className="px-5 py-2.5 text-sm rounded-lg bg-primary text-white hover:opacity-90 disabled:opacity-50 transition-opacity font-medium min-h-[40px]">
+              {create.isPending || update.isPending ? "در حال ذخیره..." : "ذخیره"}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Delete Confirm */}
-      {deleteId !== null && (
-        <Modal title="حذف محصول" onClose={() => setDeleteId(null)}>
-          <div className="flex items-start gap-3 mb-5">
-            <div className="w-10 h-10 rounded-xl bg-destructive/10 flex items-center justify-center shrink-0"><Trash2 size={18} className="text-destructive" /></div>
-            <p className="text-sm text-muted-foreground leading-relaxed">این محصول از کاتالوگ حذف می‌شود. این عمل غیرقابل بازگشت است.</p>
-          </div>
-          <ModalActions onClose={() => setDeleteId(null)} onSubmit={() => del.mutate({ id: deleteId })} loading={del.isPending} submitLabel="حذف محصول" submitClass="bg-destructive" />
-        </Modal>
-      )}
+      <AlertDialog open={deleteId !== null} onOpenChange={open => { if (!open) setDeleteId(null); }}>
+        <AlertDialogContent dir="rtl" className="sm:max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>حذف محصول</AlertDialogTitle>
+            <AlertDialogDescription>
+              این محصول از کاتالوگ حذف می‌شود. این عمل غیرقابل بازگشت است.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>انصراف</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => { if (deleteId !== null) del.mutate({ id: deleteId }); }}
+              disabled={del.isPending}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {del.isPending ? "در حال حذف..." : "حذف محصول"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -369,33 +409,6 @@ function Field({ label, error, children }: { label: string; error?: string; chil
       <label className="block text-xs font-medium mb-1.5 text-muted-foreground">{label}</label>
       {children}
       {error && <p className="text-xs text-destructive mt-1">{error}</p>}
-    </div>
-  );
-}
-
-function Modal({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm" role="dialog" aria-modal="true">
-      <div className="bg-card border border-card-border rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-md max-h-[92vh] overflow-y-auto">
-        <div className="flex items-center justify-between p-4 border-b border-border sticky top-0 bg-card z-10">
-          <h3 className="text-sm font-semibold">{title}</h3>
-          <button onClick={onClose} className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors" aria-label="بستن"><X size={16} /></button>
-        </div>
-        <div className="p-4">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-function ModalActions({ onClose, onSubmit, loading, submitLabel = "ذخیره", submitClass = "bg-primary" }: {
-  onClose: () => void; onSubmit: () => void; loading: boolean; submitLabel?: string; submitClass?: string;
-}) {
-  return (
-    <div className="flex gap-2 mt-5 justify-end pt-4 border-t border-border">
-      <button onClick={onClose} className="px-4 py-2.5 text-sm rounded-lg border border-border text-muted-foreground hover:bg-muted/20 transition-colors min-h-[40px]">انصراف</button>
-      <button onClick={onSubmit} disabled={loading} className={`px-5 py-2.5 text-sm rounded-lg ${submitClass} text-white hover:opacity-90 disabled:opacity-50 transition-opacity font-medium min-h-[40px]`}>
-        {loading ? "در حال ذخیره..." : submitLabel}
-      </button>
     </div>
   );
 }

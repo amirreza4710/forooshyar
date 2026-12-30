@@ -40,3 +40,31 @@ it("سرستون‌های مرتب‌سازی محصولات دکمه کیبور
   fireEvent.click(priceBtn);
   expect(priceTh?.getAttribute("aria-sort")).toBe("descending");
 });
+
+it("مودال ایجاد و ویرایش محصول با Radix Dialog، عنوان دسترس‌پذیر و بستن با Escape کار می‌کند", () => {
+  render(<ProductsPage />);
+  fireEvent.click(screen.getByRole("button", { name: /محصول جدید/ }));
+  const createDialog = screen.getByRole("dialog", { name: "محصول جدید" });
+  expect(createDialog.getAttribute("aria-labelledby")).toBeTruthy();
+  fireEvent.keyDown(createDialog, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  const editButtons = screen.getAllByRole("button", { name: "ویرایش" });
+  fireEvent.click(editButtons[0]);
+  const editDialog = screen.getByRole("dialog", { name: "ویرایش محصول" });
+  expect(editDialog.getAttribute("aria-labelledby")).toBeTruthy();
+  fireEvent.keyDown(editDialog, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("مودال حذف محصول با Radix AlertDialog، عنوان و توضیح دسترس‌پذیر باز می‌شود", () => {
+  render(<ProductsPage />);
+  const deleteButtons = screen.getAllByRole("button", { name: "حذف" });
+  fireEvent.click(deleteButtons[0]);
+  const alertDialog = screen.getByRole("alertdialog", { name: "حذف محصول" });
+  expect(alertDialog.getAttribute("aria-labelledby")).toBeTruthy();
+  expect(alertDialog.getAttribute("aria-describedby")).toBeTruthy();
+  expect(screen.getByText("این محصول از کاتالوگ حذف می‌شود. این عمل غیرقابل بازگشت است.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "انصراف" }));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
