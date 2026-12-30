@@ -753,6 +753,39 @@ paths:
               schema:
                 $ref: "#/components/schemas/Visit"
 
+  /visits/offline-start:
+    post:
+      operationId: submitOfflineVisit
+      tags: [visits]
+      summary: Explicitly submit one saved visit-start draft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OfflineVisitStartInput"
+      responses:
+        "201":
+          description: Newly committed visit start
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OfflineVisitStartAck"
+        "200":
+          description: Previously committed identical action, no new visit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OfflineVisitStartAck"
+        "400":
+          description: Invalid draft input
+        "403":
+          description: Active authenticated scope does not match the draft
+        "404":
+          description: Customer not found
+        "409":
+          description: Action already belongs to different draft data
+
   /visits/stats/summary:
     get:
       operationId: getVisitsSummary
@@ -3330,6 +3363,50 @@ components:
             $ref: "#/components/schemas/PerformanceRepItem"
 
     # ── Offline Batch Sync ──
+
+    OfflineVisitStartInput:
+      type: object
+      required: [clientActionId, customerId, expectedUserId, expectedOrganizationId]
+      properties:
+        clientActionId:
+          type: string
+          format: uuid
+        customerId:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        expectedUserId:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        expectedOrganizationId:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+
+    OfflineVisitStartAck:
+      type: object
+      required: [clientActionId, serverId, code, customerId, userId, organizationId, status, deleted, replayed]
+      properties:
+        clientActionId:
+          type: string
+          format: uuid
+        serverId:
+          type: integer
+        code:
+          type: string
+        customerId:
+          type: integer
+        userId:
+          type: integer
+        organizationId:
+          type: integer
+        status:
+          type: string
+        deleted:
+          type: boolean
+        replayed:
+          type: boolean
 
     SyncBatchVisitItem:
       type: object

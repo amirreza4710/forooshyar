@@ -1262,6 +1262,37 @@ export interface PerformanceReportResponse {
   reps: PerformanceRepItem[];
 }
 
+export interface OfflineVisitStartInput {
+  clientActionId: string;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  customerId: number;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  expectedUserId: number;
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  expectedOrganizationId: number;
+}
+
+export interface OfflineVisitStartAck {
+  clientActionId: string;
+  serverId: number;
+  code: string;
+  customerId: number;
+  userId: number;
+  organizationId: number;
+  status: string;
+  deleted: boolean;
+  replayed: boolean;
+}
+
 export type SyncBatchVisitItemStatus = typeof SyncBatchVisitItemStatus[keyof typeof SyncBatchVisitItemStatus];
 
 

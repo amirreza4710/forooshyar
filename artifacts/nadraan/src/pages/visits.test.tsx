@@ -13,9 +13,16 @@ vi.mock("@workspace/api-client-react", () => ({
   useCreateVisit: () => ({ mutate: mocks.create }), useUpdateVisit: () => ({ mutate: mocks.update }),
   getGetVisitQueryKey: (id: number) => ["visit", id], getListVisitsQueryKey: () => ["visits"], getGetVisitsSummaryQueryKey: () => ["summary"],
 }));
+// Legacy page tests use an already-loaded authenticated offline-draft scope.
+const offline = vi.hoisted(() => ({
+  online: true, onlineReady: true, busy: false, usable: true, error: "", draft: null as null | { customerId:number; state:string },
+  authorizeOnlineStart: vi.fn((_customerId: number, perform: () => void) => { perform(); return Promise.resolve(true); }),
+  save: vi.fn(), send: vi.fn(), remove: vi.fn(),
+}));
+vi.mock("@/hooks/use-offline-visit-draft", () => ({ useOfflineVisitDraft: () => offline }));
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: mocks.invalidate }) }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); mocks.visits.data = []; mocks.customers.data = [{ id: 1, name: "مشتری", code: "C1" }]; mocks.summary.data = { totalVisits: 0, completedVisits: 0, orderedVisits: 0, conversionRate: 0 }; });
+afterEach(() => { cleanup(); vi.clearAllMocks(); offline.online=true; offline.onlineReady=true; offline.draft=null; offline.busy=false; mocks.visits.data = []; mocks.customers.data = [{ id: 1, name: "مشتری", code: "C1" }]; mocks.summary.data = { totalVisits: 0, completedVisits: 0, orderedVisits: 0, conversionRate: 0 }; });
 
 describe("صفحه ویزیت", () => {
   it("دکمه اقدام موبایل فرم شروع ویزیت را باز می‌کند", () => {
@@ -90,3 +97,26 @@ it("ثبت ناموفق نتیجه، انتخاب و یادداشت را برا�
 });
 
 it("سفارش متصل وضعیت واقعی دارد", () => { mocks.visits.data = [{ id: 1, code: "V1", customerName: "مشتری", checkIn: "2026-01-01", status: "COMPLETED", orderId: 8 }]; render(<VisitsPage />); expect(screen.getAllByRole("link", { name: /سفارش 8 — در انتظار/ }).length).toBeGreaterThan(0); });
+
+it("ordinary form submit waits for the loaded draft scope despite a submit event", () => {
+  offline.onlineReady=false;
+  render(<VisitsPage />);
+  fireEvent.click(screen.getByRole("button",{name:"شروع ویزیت جدید"}));
+  fireEvent.change(screen.getByLabelText("مشتری"),{target:{value:"1"}});
+  const button=screen.getByRole("button",{name:"ثبت شروع ویزیت"}) as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  fireEvent.submit(button.closest("form")!);
+  expect(mocks.create).not.toHaveBeenCalled();
+  expect(offline.authorizeOnlineStart).not.toHaveBeenCalled();
+});
+it("ordinary form submit cannot dispatch when the actual connectivity changed", () => {
+  const original=Object.getOwnPropertyDescriptor(navigator,"onLine");
+  Object.defineProperty(navigator,"onLine",{configurable:true,value:false});
+  try {
+    render(<VisitsPage />);
+    fireEvent.click(screen.getByRole("button",{name:"شروع ویزیت جدید"}));
+    fireEvent.change(screen.getByLabelText("مشتری"),{target:{value:"1"}});
+    fireEvent.submit(screen.getByRole("button",{name:"ثبت شروع ویزیت"}).closest("form")!);
+    expect(mocks.create).not.toHaveBeenCalled();
+  } finally { if(original) Object.defineProperty(navigator,"onLine",original); else Reflect.deleteProperty(navigator,"onLine"); }
+});
