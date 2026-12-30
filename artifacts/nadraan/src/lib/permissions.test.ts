@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canAccessRoute,
   canActorManageTarget,
+  canManageActiveOrgWorkingFields,
   getAssignableRoles,
 } from "./permissions";
 
@@ -78,5 +79,26 @@ describe("دسترسی فرانت‌اند به پنل دولوپر (/dev-admin)
   it("نقش نامشخص و خالی عبور نمی‌کنند", () => {
     expect(canAccessRoute("نقش خیالی", "/dev-admin")).toBe(false);
     expect(canAccessRoute(undefined, "/dev-admin")).toBe(false);
+  });
+});
+
+
+describe("نمایش مدیریت کاری سازمان فعال", () => {
+  const manager = { id: 10, isActive: true, isApproved: true, role: "manager" };
+  it("shows scoped create/edit for an approved active manager with the existing working role", () => {
+    expect(canManageActiveOrgWorkingFields("مدیر فروش", 10, [manager])).toBe(true);
+    expect(canActorManageTarget("مدیر فروش", "نماینده فروش")).toBe(true);
+    expect(canActorManageTarget("مدیر فروش", "مدیر عامل")).toBe(false);
+  });
+  it("does not turn a working-role promotion into organization manager membership", () => {
+    expect(canManageActiveOrgWorkingFields("مدیر فروش", 10, [{ ...manager, role: "rep" }])).toBe(false);
+    expect(canManageActiveOrgWorkingFields("نماینده فروش", 10, [manager])).toBe(false);
+  });
+  it("waits for the approved active organization rather than another or pending membership", () => {
+    expect(canManageActiveOrgWorkingFields("مدیر فروش", 11, [manager])).toBe(false);
+    expect(canManageActiveOrgWorkingFields("مدیر فروش", 10, [{ ...manager, isApproved: false }])).toBe(false);
+    expect(canManageActiveOrgWorkingFields("مدیر فروش", 10, [{ ...manager, isActive: false }])).toBe(false);
+    expect(canManageActiveOrgWorkingFields("مدیر فروش", 10, undefined)).toBe(false);
+    expect(canManageActiveOrgWorkingFields("مدیر فروش", 10, [manager, { ...manager, id: 11 }])).toBe(false);
   });
 });

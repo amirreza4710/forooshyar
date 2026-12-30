@@ -69,6 +69,8 @@ vi.mock("drizzle-orm", async (importOriginal) => {
   };
 });
 
+function lockedRows(rows: unknown[]) { return { for: vi.fn().mockResolvedValue(rows) }; }
+
 describe("Auth Routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -97,7 +99,7 @@ describe("Auth Routes", () => {
 
       const mockSelect = {
         from: vi.fn().mockReturnThis(),
-        where: vi.fn().mockResolvedValue([mockUser])
+        where: vi.fn().mockResolvedValueOnce([mockUser]).mockReturnValueOnce(lockedRows([mockUser])).mockResolvedValueOnce([])
       };
       (db.select as any).mockReturnValue(mockSelect);
 
@@ -160,6 +162,7 @@ describe("Auth Routes", () => {
       let refreshTokenInserted = false;
 
       const txMock = {
+        select: vi.fn().mockReturnValue({ from: vi.fn().mockReturnThis(), where: vi.fn().mockReturnValueOnce(lockedRows([mockUser])).mockResolvedValueOnce([]) }),
         insert: vi.fn((table) => {
           if (table === refreshTokensTable) {
             refreshTokenInserted = true;
@@ -199,14 +202,15 @@ describe("Auth Routes", () => {
 
   describe("POST /api/auth/refresh", () => {
     it("should issue new tokens on valid refresh", async () => {
-      const mockTokenRecord = { id: 1, userId: 1, revokedAt: null, expiresAt: new Date(Date.now() + 100000) };
+      const mockTokenRecord = { id: 1, userId: 1, organizationId: null, revokedAt: null, expiresAt: new Date(Date.now() + 100000) };
       const mockUser = { id: 1, username: "testuser", password: "hashed_password", name: "Test", role: "نماینده فروش", createdAt: new Date() };
 
       const mockSelect = {
         from: vi.fn().mockReturnThis(),
         where: vi.fn()
           .mockResolvedValueOnce([mockTokenRecord])
-          .mockResolvedValueOnce([mockUser])
+          .mockReturnValueOnce(lockedRows([mockUser]))
+          .mockResolvedValueOnce([mockTokenRecord])
       };
       (db.select as any).mockReturnValue(mockSelect);
 
@@ -235,7 +239,7 @@ describe("Auth Routes", () => {
 
       const mockSelect = {
         from: vi.fn().mockReturnThis(),
-        where: vi.fn().mockResolvedValue([mockTokenRecord])
+        where: vi.fn().mockResolvedValueOnce([mockTokenRecord]).mockReturnValueOnce(lockedRows([{ id: 1 }])).mockResolvedValueOnce([mockTokenRecord])
       };
       (db.select as any).mockReturnValue(mockSelect);
 
@@ -258,6 +262,7 @@ describe("Auth Routes", () => {
 
       const whereMock = vi.fn()
         .mockResolvedValueOnce([mockUser])
+        .mockReturnValueOnce(lockedRows([mockUser]))
         .mockResolvedValueOnce([membership])
         .mockResolvedValueOnce([org]);
       (db.select as any).mockReturnValue({
@@ -312,9 +317,9 @@ describe("Auth Routes", () => {
       const record = { id: 5, userId: 1, organizationId: 7, revokedAt: null, expiresAt: new Date(Date.now() + 100000) };
 
       const whereMock = vi.fn()
+        .mockReturnValueOnce(lockedRows([dbUser]))
         .mockResolvedValueOnce([membership])
         .mockResolvedValueOnce([org])
-        .mockResolvedValueOnce([dbUser])
         .mockResolvedValueOnce([record]);
       (db.select as any).mockReturnValue({
         from: vi.fn().mockReturnThis(),
@@ -340,7 +345,8 @@ describe("Auth Routes", () => {
 
       const whereMock = vi.fn()
         .mockResolvedValueOnce([record])
-        .mockResolvedValueOnce([dbUser])
+        .mockReturnValueOnce(lockedRows([dbUser]))
+        .mockResolvedValueOnce([record])
         .mockResolvedValueOnce([membership])
         .mockResolvedValueOnce([org]);
       (db.select as any).mockReturnValue({
@@ -356,6 +362,18 @@ describe("Auth Routes", () => {
       expect(res.body.organization).toEqual({ id: 8, name: "شرکت دوم", logoUrl });
       const { verifyToken } = await import("../lib/auth");
       expect(verifyToken(res.body.token).orgId).toBe(8);
+    });
+  });
+
+  describe("Personal account without an active organization", () => {
+    it("returns the owner's personal profile and no active organization", async () => {
+      const user = { id: 1, username: "testuser", name: "Test", role: "نماینده فروش", createdAt: new Date() };
+      (db.select as any).mockReturnValue({ from: vi.fn().mockReturnThis(), where: vi.fn().mockResolvedValue([user]) });
+      const token = signToken({ id: user.id, username: user.username, name: user.name, role: user.role });
+      const res = await request(app).get("/api/auth/me").set("Authorization", `Bearer ${token}`);
+      expect(res.status).toBe(200);
+      expect(res.body.organization).toBeNull();
+      expect(res.body.id).toBe(user.id);
     });
   });
 

@@ -294,7 +294,6 @@ router.get(
       if (!u) continue;
       members.push({
         userId: u.id,
-        username: u.username,
         name: u.name,
         role: m.role,
         approvedAt: m.approvedAt ? m.approvedAt.toISOString() : null,
@@ -350,7 +349,6 @@ router.post(
         .where(eq(usersTable.id, member.userId));
       res.status(201).json({
         userId: member.userId,
-        username: addedUser?.username ?? "",
         name: addedUser?.name ?? "",
         role: member.role,
         approvedAt: member.approvedAt ? member.approvedAt.toISOString() : null,

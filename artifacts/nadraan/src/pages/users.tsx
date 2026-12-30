@@ -2,7 +2,7 @@ import { useState } from "react";
 import {
   useListUsers, useCreateUser, useUpdateUser, useDeleteUser,
   getListUsersQueryKey, useGetSettings, useUpdateSettings, getGetSettingsQueryKey,
-  useListAuditLogs,
+  useListAuditLogs, useListMyOrganizations, getListMyOrganizationsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth-context";
@@ -12,16 +12,11 @@ import {
   Eye, EyeOff, Phone, Settings, ShieldCheck, History, SlidersHorizontal,
   CheckCircle2, XCircle, AlertCircle, Save, Crown, Award, ChevronDown
 } from "lucide-react";
-import type { User } from "@workspace/api-client-react";
+import type { DirectoryUser } from "@workspace/api-client-react";
 import {
   ROLE_HIERARCHY, getRoleDefinition, getRoleBadgeClass, getRoleLevel,
-  canActorManageTarget, getAssignableRoles, normalizeRole
+  canActorManageTarget, canManageActiveOrgWorkingFields, getAssignableRoles, normalizeRole
 } from "@/lib/permissions";
-
-function formatDate(d?: string) {
-  if (!d) return "-";
-  try { return new Date(d).toLocaleDateString("fa-IR"); } catch { return d; }
-}
 
 function formatDateTime(d?: string) {
   if (!d) return "-";
@@ -47,20 +42,31 @@ export default function UsersPage() {
   const userLevel = currentUser ? getRoleLevel(currentUser.role) : 99;
   const isCeo = userLevel === 1;
   const isSalesDirector = userLevel === 2;
-  const canManageAny = userLevel <= 2; // Only CEO and Sales Director can manage
+  const activeOrgId = currentUser?.organization?.id;
+  const { data: memberships, isLoading: membershipsLoading, isError: membershipsError, isFetching: membershipsFetching } = useListMyOrganizations({
+    query: {
+      queryKey: [...getListMyOrganizationsQueryKey(), currentUser?.id ?? null, activeOrgId ?? null],
+      enabled: Boolean(currentUser && activeOrgId), refetchOnMount: "always",
+    },
+  });
+  const workingScope = currentUser && activeOrgId ? `${currentUser.id}:${activeOrgId}` : null;
+  const canManageAny = !membershipsLoading && !membershipsError && !membershipsFetching &&
+    canManageActiveOrgWorkingFields(currentUser?.role, activeOrgId, memberships);
 
-  const users: User[] = Array.isArray(rawUsers) ? rawUsers : [];
+  const users: DirectoryUser[] = Array.isArray(rawUsers) ? rawUsers : [];
   const [search, setSearch]             = useState("");
   const [roleFilter, setRoleFilter]     = useState<string>("all");
   const [modal, setModal]               = useState(false);
-  const [form, setForm]                 = useState({ username: "", name: "", phone: "", role: "ویزیتور / نماینده فروش", assignedZone: "", password: "" });
+  const [createScope, setCreateScope] = useState<string | null>(null);
+  const [form, setForm]                 = useState({ username: "", name: "", role: "ویزیتور / نماینده فروش", assignedZone: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [deleteId, setDeleteId]         = useState<number | null>(null);
+  const [deleteScope, setDeleteScope] = useState<string | null>(null);
   const [formError, setFormError]       = useState("");
 
-  const [editUser, setEditUser]                 = useState<User | null>(null);
-  const [editForm, setEditForm]                 = useState({ name: "", phone: "", role: "ویزیتور / نماینده فروش", assignedZone: "", newPassword: "" });
-  const [showEditPassword, setShowEditPassword] = useState(false);
+  const [editUser, setEditUser]                 = useState<DirectoryUser | null>(null);
+  const [editScope, setEditScope] = useState<string | null>(null);
+  const [editForm, setEditForm]                 = useState({ name: "", role: "ویزیتور / نماینده فروش", assignedZone: "" });
   const [editError, setEditError]               = useState("");
 
   // Settings data & mutations
@@ -112,7 +118,7 @@ export default function UsersPage() {
         toast({ title: "✅ عضو جدید با موفقیت اضافه شد" });
         qc.invalidateQueries({ queryKey: getListUsersQueryKey() });
         setModal(false);
-        setForm({ username: "", name: "", phone: "", role: "ویزیتور / نماینده فروش", assignedZone: "", password: "" });
+        setForm({ username: "", name: "", role: "ویزیتور / نماینده فروش", assignedZone: "", password: "" });
         setFormError("");
       },
       onError(err: any) {
@@ -142,7 +148,7 @@ export default function UsersPage() {
   const del = useDeleteUser({
     mutation: {
       onSuccess() {
-        toast({ title: "کاربر با موفقیت حذف شد" });
+        toast({ title: "عضویت سازمانی قطع شد" });
         qc.invalidateQueries({ queryKey: getListUsersQueryKey() });
         setDeleteId(null);
       },
@@ -159,9 +165,7 @@ export default function UsersPage() {
   const filtered = users.filter(u => {
     const matchesSearch =
       !search ||
-      u.name?.toLowerCase().includes(search.toLowerCase()) ||
-      u.username?.toLowerCase().includes(search.toLowerCase()) ||
-      u.phone?.toLowerCase().includes(search.toLowerCase());
+      u.name.toLowerCase().includes(search.toLowerCase());
 
     const matchesRole =
       roleFilter === "all" ||
@@ -182,6 +186,10 @@ export default function UsersPage() {
   function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setFormError("");
+    if (!canManageAny || !workingScope || workingScope !== createScope) {
+      setFormError("این عملیات در دسترس نیست");
+      return;
+    }
     const passErr = validatePassword(form.password);
     if (passErr) {
       setFormError(passErr);
@@ -191,7 +199,6 @@ export default function UsersPage() {
       data: {
         username: form.username.trim(),
         name: form.name.trim(),
-        phone: form.phone.trim() || undefined,
         role: form.role, assignedZone: form.assignedZone.trim() || null,
         password: form.password,
       },
@@ -202,35 +209,28 @@ export default function UsersPage() {
     e.preventDefault();
     if (!editUser) return;
     setEditError("");
-
-    if (editForm.newPassword) {
-      const passErr = validatePassword(editForm.newPassword);
-      if (passErr) {
-        setEditError(passErr);
-        return;
-      }
+    if (!canManageAny || !workingScope || workingScope !== editScope || !canActorManageTarget(currentUser?.role, editUser.role)) {
+      setEditError("این عملیات در دسترس نیست");
+      return;
     }
 
     update.mutate({
       id: editUser.id,
       data: {
         name: editForm.name.trim(),
-        phone: editForm.phone.trim() || undefined,
         role: editForm.role, assignedZone: editForm.assignedZone.trim() || null,
-        ...(editForm.newPassword ? { password: editForm.newPassword } : {}),
       },
     });
   }
 
-  function openEdit(u: User) {
+  function openEdit(u: DirectoryUser) {
+    if (!canManageAny || !workingScope || !canActorManageTarget(currentUser?.role, u.role)) return;
+    setEditScope(workingScope);
     setEditUser(u);
     setEditForm({
       name: u.name,
-      phone: (u as any).phone ?? "",
       role: normalizeRole(u.role), assignedZone: u.assignedZone ?? "",
-      newPassword: "",
     });
-    setShowEditPassword(false);
     setEditError("");
   }
 
@@ -324,7 +324,7 @@ export default function UsersPage() {
               <div className="relative flex-1 min-w-[200px] max-w-sm">
                 <input
                   type="text"
-                  placeholder="جستجو در نام، نام کاربری یا شماره..."
+                  placeholder="جستجو در نام کاری..."
                   value={search}
                   onChange={e => setSearch(e.target.value)}
                   className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-input bg-card text-xs placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
@@ -350,9 +350,10 @@ export default function UsersPage() {
             {canManageAny && (
               <button
                 onClick={() => {
-                  setForm({ username: "", name: "", phone: "", role: assignableRoles[0]?.id || "ویزیتور / نماینده فروش", assignedZone: "", password: "" });
+                  setForm({ username: "", name: "", role: assignableRoles[0]?.id || "ویزیتور / نماینده فروش", assignedZone: "", password: "" });
                   setShowPassword(false);
                   setFormError("");
+                  setCreateScope(workingScope);
                   setModal(true);
                 }}
                 className="px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs shadow-md shadow-primary/20 transition flex items-center justify-center gap-1.5 shrink-0"
@@ -379,6 +380,9 @@ export default function UsersPage() {
                 const badge = def.color;
                 const isSelf = currentUser?.id === u.id;
                 const canManageThis = canActorManageTarget(currentUser?.role, u.role);
+                const canEditThis = canManageAny && canManageThis;
+                // DELETE is intentionally unchanged pending the separate lifecycle decision.
+                const canDeleteThis = canManageAny && canManageThis && !isSelf;
 
                 return (
                   <div
@@ -398,9 +402,6 @@ export default function UsersPage() {
                               </span>
                             )}
                           </div>
-                          <span className="text-xs text-muted-foreground font-mono mt-0.5 block" dir="ltr">
-                            @{u.username}
-                          </span>
                         </div>
 
                         <div className="text-left shrink-0">
@@ -413,15 +414,8 @@ export default function UsersPage() {
                         </div>
                       </div>
 
-                      <div className="mt-3 pt-3 border-t border-border/50 space-y-1.5 text-xs text-muted-foreground">
-                        <div className="flex items-center justify-between">
-                          <span>شماره تماس:</span>
-                          <span className="font-mono text-foreground/90" dir="ltr">{(u as any).phone || "ثبت نشده"}</span>
-                        </div>
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span>تاریخ عضویت:</span>
-                          <span className="font-mono">{formatDate(u.createdAt)}</span>
-                        </div>
+                      <div className="mt-3 pt-3 border-t border-border/50 text-xs text-muted-foreground">
+                        <span>منطقه کاری: {u.assignedZone || "در دسترس نیست یا تعیین نشده"}</span>
                       </div>
                     </div>
 
@@ -430,20 +424,20 @@ export default function UsersPage() {
                         {def.enTitle}
                       </span>
 
-                      {canManageThis ? (
+                      {canEditThis || canDeleteThis ? (
                         <div className="flex items-center gap-1">
-                          <button
+                          {canEditThis && <button
                             onClick={() => openEdit(u)}
                             className="px-2 py-1 rounded-lg border border-border hover:bg-muted/40 font-medium text-foreground transition flex items-center gap-1 text-[11px]"
                           >
                             <Pencil size={12} />
                             <span>ویرایش</span>
-                          </button>
-                          {!isSelf && (
+                          </button>}
+                          {canDeleteThis && (
                             <button
-                              onClick={() => setDeleteId(u.id)}
+                              onClick={() => { setDeleteScope(workingScope); setDeleteId(u.id); }}
                               className="p-1 rounded-lg border border-rose-500/20 hover:bg-rose-500/10 text-rose-400 transition"
-                              title="حذف کاربر"
+                              title="قطع عضویت سازمانی"
                             >
                               <Trash2 size={12} />
                             </button>
@@ -832,18 +826,6 @@ export default function UsersPage() {
               </div>
 
               <div>
-                <label className="block font-semibold mb-1">شماره تماس مستقیم</label>
-                <input
-                  type="tel"
-                  value={form.phone}
-                  onChange={e => setForm(f => ({ ...f, phone: e.target.value }))}
-                  placeholder="09123456789"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-input bg-background text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary/30 text-left"
-                  dir="ltr"
-                />
-              </div>
-
-              <div>
                 <label className="block font-semibold mb-1">منطقه اختصاصی ویزیتور<input value={form.assignedZone} onChange={e => setForm(f => ({ ...f, assignedZone: e.target.value }))} className="w-full border rounded bg-background p-2 my-2" /></label>
                 <label className="block font-semibold mb-1">سطح و نقش سازمانی</label>
                 <select
@@ -884,7 +866,7 @@ export default function UsersPage() {
               <div className="flex gap-2 pt-3">
                 <button
                   type="submit"
-                  disabled={create.isPending}
+                  disabled={create.isPending || !canManageAny || !workingScope || createScope !== workingScope}
                   className="flex-1 py-2.5 rounded-xl bg-primary text-primary-foreground font-bold text-xs hover:bg-primary/90 transition disabled:opacity-60 shadow-sm"
                 >
                   {create.isPending ? "در حال ایجاد..." : "تأیید و صدور دسترسی"}
@@ -937,17 +919,6 @@ export default function UsersPage() {
               </div>
 
               <div>
-                <label className="block font-semibold mb-1">شماره تماس</label>
-                <input
-                  type="tel"
-                  value={editForm.phone}
-                  onChange={e => setEditForm(f => ({ ...f, phone: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-input bg-background text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary/30 text-left"
-                  dir="ltr"
-                />
-              </div>
-
-              <div>
                 <label className="block font-semibold mb-1">منطقه اختصاصی ویزیتور<input value={editForm.assignedZone} onChange={e => setEditForm(f => ({ ...f, assignedZone: e.target.value }))} className="w-full border rounded bg-background p-2 my-2" /></label>
                 <label className="block font-semibold mb-1">سطح و نقش سازمانی</label>
                 <select
@@ -963,33 +934,12 @@ export default function UsersPage() {
                 </select>
               </div>
 
-              <div>
-                <label className="block font-semibold mb-1">
-                  تغییر رمز عبور <span className="text-muted-foreground font-normal">(در صورت تمایل به تغییر)</span>
-                </label>
-                <div className="relative">
-                  <input
-                    type={showEditPassword ? "text" : "password"}
-                    value={editForm.newPassword}
-                    onChange={e => setEditForm(f => ({ ...f, newPassword: e.target.value }))}
-                    placeholder="خالی بگذارید تا تغییر نکند"
-                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-input bg-background text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary/30 text-left"
-                    dir="ltr"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowEditPassword(p => !p)}
-                    className="absolute left-3 top-2.5 text-muted-foreground hover:text-foreground"
-                  >
-                    {showEditPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
-              </div>
+              <p className="text-xs text-muted-foreground">این فرم فقط برای مشخصات کاری مجاز این سازمان است. برخی فیلدها ممکن است در دسترس نباشند. رمز و شماره تماس خصوصی هستند؛ تغییر رمز از صفحه پروفایل انجام می‌شود.</p>
 
               <div className="flex gap-2 pt-3">
                 <button
                   type="submit"
-                  disabled={update.isPending}
+                  disabled={update.isPending || !canManageAny || !workingScope || editScope !== workingScope}
                   className="flex-1 py-2.5 rounded-xl bg-primary text-primary-foreground font-bold text-xs hover:bg-primary/90 transition disabled:opacity-60 shadow-sm"
                 >
                   {update.isPending ? "در حال ذخیره..." : "ذخیره تغییرات"}
@@ -1015,18 +965,22 @@ export default function UsersPage() {
               <Trash2 size={24} />
             </div>
             <div>
-              <h3 className="text-base font-bold text-foreground">آیا از حذف این کاربر اطمینان دارید؟</h3>
+              <h3 className="text-base font-bold text-foreground">آیا عضویت این کاربر در سازمان فعال قطع شود؟</h3>
               <p className="text-xs text-muted-foreground mt-1">
-                دسترسی این کاربر به کلیه ماژول‌های پلتفرم قطع خواهد شد.
+                فقط دسترسی این سازمان قطع می‌شود. حساب شخصی و عضویت‌های دیگر باقی می‌مانند.
               </p>
             </div>
             <div className="flex gap-2 pt-2">
               <button
-                onClick={() => del.mutate({ id: deleteId })}
-                disabled={del.isPending}
+                onClick={() => {
+                  const target = users.find(u => u.id === deleteId);
+                  if (canManageAny && workingScope && deleteScope === workingScope && target &&
+                      target.id !== currentUser?.id && canActorManageTarget(currentUser?.role, target.role)) del.mutate({ id: deleteId });
+                }}
+                disabled={del.isPending || !canManageAny || !workingScope || deleteScope !== workingScope}
                 className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs transition disabled:opacity-60"
               >
-                {del.isPending ? "در حال حذف..." : "بله، حذف شود"}
+                {del.isPending ? "در حال قطع عضویت..." : "قطع عضویت"}
               </button>
               <button
                 onClick={() => setDeleteId(null)}

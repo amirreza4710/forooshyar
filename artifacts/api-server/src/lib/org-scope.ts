@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
-import { eq, type SQL } from "drizzle-orm";
+import { and, eq, exists, isNotNull, isNull, type SQL } from "drizzle-orm";
+import { db, usersTable, userOrganizationsTable } from "@workspace/db";
 import type { JwtPayload } from "./auth";
 
 /**
@@ -29,17 +30,31 @@ export function getOrgId(req: Request): number | null {
  * req.orgId می‌گذارد. توکن‌های قدیمی (بدون orgId — صادرشده پیش از PR-1)
  * حداکثر ۱۵ دقیقه عمر دارند؛ دارنده آن‌ها باید دوباره وارد شود.
  */
-export function requireOrg(
-  req: Request,
-  res: Response,
-  next: NextFunction,
-): void {
+/** Current approved membership and active account; the existing composite
+ * user/org index supports this request-local read. No cross-request cache. */
+export async function hasCurrentApprovedOrgMembership(userId: number, orgId: number): Promise<boolean> {
+  const rows = await db.select({ id: userOrganizationsTable.id }).from(userOrganizationsTable)
+    .where(and(eq(userOrganizationsTable.userId, userId), eq(userOrganizationsTable.organizationId, orgId),
+      isNotNull(userOrganizationsTable.approvedAt),
+      exists(db.select({ id: usersTable.id }).from(usersTable)
+        .where(and(eq(usersTable.id, userId), isNull(usersTable.deletedAt))))));
+  return rows.length === 1;
+}
+
+export async function requireOrg(req: Request, res: Response, next: NextFunction): Promise<void> {
   const orgId = getOrgId(req);
-  if (orgId === null) {
-    res.status(403).json({
-      error: "سازمان فعال مشخص نیست — لطفاً دوباره وارد شوید",
-      code: "NO_ACTIVE_ORGANIZATION",
-    });
+  const actor = (req as Request & { user?: JwtPayload }).user;
+  if (orgId === null || !actor) {
+    res.status(403).json({ error: "سازمان فعال مشخص نیست", code: "NO_ACTIVE_ORGANIZATION" });
+    return;
+  }
+  try {
+    if (!(await hasCurrentApprovedOrgMembership(actor.id, orgId))) {
+      res.status(403).json({ error: "دسترسی سازمانی در دسترس نیست", code: "ORG_ACCESS_ENDED" });
+      return;
+    }
+  } catch {
+    res.status(503).json({ error: "بررسی دسترسی سازمانی ناموفق بود", code: "ORG_ACCESS_UNAVAILABLE" });
     return;
   }
   (req as Request & { orgId: number }).orgId = orgId;

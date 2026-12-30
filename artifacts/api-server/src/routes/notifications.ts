@@ -18,11 +18,9 @@ router.get("/notifications/stream", requireAuth, requireOrg, (req, res): void =>
   res.setHeader("X-Accel-Buffering", "no");
   res.flushHeaders();
 
-  // Send history on connect so client shows existing notifications
-  const history = getHistory(orgId);
-  res.write(`data: ${JSON.stringify({ type: "__history__", notifications: history })}\n\n`);
-
-  addOrgClient(res, orgId);
+  // Register current user and organization; the initial history and each
+  // subsequent delivery are both revalidated by the scoped client queue.
+  addOrgClient(res, orgId, (req as OrgRequest).user.id);
   req.on("close", () => removeClient(res));
 });
 
