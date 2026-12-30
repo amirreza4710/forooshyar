@@ -124,11 +124,28 @@ export default function ProductsPage() {
   const [form, setForm]             = useState({ ...EMPTY });
   const [formErrors, setFormErrors] = useState<Partial<typeof EMPTY>>({});
   const [deleteId, setDeleteId]     = useState<number | null>(null);
+  const [deleteError, setDeleteError] = useState(false);
   const [sortKey, setSortKey]       = useState<SortKey>("name");
   const [sortDir, setSortDir]       = useState<SortDir>("asc");
   const [uploading, setUploading]   = useState(false);
   const cameraInput = useRef<HTMLInputElement>(null);
   const fileInput   = useRef<HTMLInputElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const modalOpener = useRef<HTMLButtonElement | null>(null);
+  const deleteOpener = useRef<HTMLButtonElement | null>(null);
+  const deleteCancel = useRef<HTMLButtonElement>(null);
+  const deleteInFlight = useRef(false);
+  const deleteSucceeded = useRef(false);
+
+  function restoreFocus(opener: HTMLButtonElement | null) {
+    // The actual clicked button matters (header vs empty state, distinct rows).
+    // A filtered/removed/hidden opener may no longer accept focus.
+    if (opener?.isConnected && !opener.disabled) {
+      opener.focus();
+      if (document.activeElement === opener) return;
+    }
+    searchInput.current?.focus();
+  }
 
   const categories = useMemo(() => ["همه", ...new Set(products.map(p => p.category).filter(Boolean))], [products]);
 
@@ -174,15 +191,59 @@ export default function ProductsPage() {
     onError()   { toast({ title: "خطا در ذخیره", variant: "destructive" }); },
   }});
   const del = useDeleteProduct({ mutation: {
-    onSuccess() { toast({ title: "محصول حذف شد" }); qc.invalidateQueries({ queryKey: getListProductsQueryKey() }); setDeleteId(null); },
-    onError()   { toast({ title: "خطا در حذف", variant: "destructive" }); },
+    onSuccess() {
+      deleteInFlight.current = false;
+      // The row may disappear only after invalidation/refetch; never restore
+      // focus to the row that was successfully deleted.
+      deleteSucceeded.current = true;
+      setDeleteError(false);
+      toast({ title: "محصول حذف شد" });
+      qc.invalidateQueries({ queryKey: getListProductsQueryKey() });
+      setDeleteId(null);
+    },
+    onError() {
+      deleteInFlight.current = false;
+      setDeleteError(true);
+      toast({ title: "خطا در حذف", variant: "destructive" });
+    },
   }});
 
-  function openCreate() { setForm({ ...EMPTY }); setFormErrors({}); setEditing(null); setModal("create"); }
-  function openEdit(p: Product) {
+  function openCreate(opener: HTMLButtonElement) {
+    modalOpener.current = opener;
+    setForm({ ...EMPTY }); setFormErrors({}); setEditing(null); setModal("create");
+  }
+  function openEdit(p: Product, opener: HTMLButtonElement) {
+    modalOpener.current = opener;
     setForm({ name: p.name, code: p.code ?? "", category: p.category ?? "", pack: p.pack ?? "", price: p.price, costPrice: p.costPrice ?? 0, unitsPerPack: p.unitsPerPack ?? 1, minStock: p.minStock ?? 10, stock: p.stock ?? 0, image: p.image ?? "📦" });
     setFormErrors({}); setEditing(p); setModal("edit");
   }
+  function openDelete(id: number, opener: HTMLButtonElement) {
+    if (deleteInFlight.current || del.isPending) return;
+    deleteOpener.current = opener;
+    deleteSucceeded.current = false;
+    setDeleteError(false);
+    setDeleteId(id);
+  }
+
+  function closeDelete() {
+    if (deleteInFlight.current || del.isPending) return;
+    setDeleteError(false);
+    setDeleteId(null);
+  }
+
+  function confirmDelete(event: React.MouseEvent<HTMLButtonElement>) {
+    // Radix Action normally closes the controlled dialog on click. The
+    // mutation owns closure instead, so failure leaves the same ID retryable.
+    event.preventDefault();
+    if (deleteId === null || deleteInFlight.current || del.isPending) return;
+    deleteInFlight.current = true;
+    setDeleteError(false);
+    // Keep a focusable target inside the dialog while the action is disabled.
+    // Cancel is announced unavailable and its click is guarded until settled.
+    deleteCancel.current?.focus();
+    del.mutate({ id: deleteId });
+  }
+
   function submit() {
     if (!validate()) return;
     const data = { ...form, price: parseRial(String(form.price))!, costPrice: parseRial(String(form.costPrice))!, unitsPerPack: Number(form.unitsPerPack), minStock: Number(form.minStock), stock: Number(form.stock) };
@@ -214,7 +275,7 @@ export default function ProductsPage() {
           <p className="text-xs text-muted-foreground mt-0.5">{`${n(sorted.length)} محصول`}</p>
         </div>
         {canManage && (
-          <button onClick={openCreate} className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-primary text-white text-sm font-medium hover:opacity-90 transition shadow-sm min-h-[40px]">
+          <button onClick={e => openCreate(e.currentTarget)} className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-primary text-white text-sm font-medium hover:opacity-90 transition shadow-sm min-h-[40px]">
             <Plus size={15} aria-hidden />
             <span className="hidden sm:inline">محصول جدید</span>
             <span className="sm:hidden">جدید</span>
@@ -226,7 +287,7 @@ export default function ProductsPage() {
       <div className="flex flex-col sm:flex-row gap-3 mb-4">
         <div className="relative flex-1 sm:max-w-xs">
           <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-          <input type="search" placeholder="نام یا کد محصول..." value={search} onChange={e => setSearch(e.target.value)}
+          <input ref={searchInput} type="search" placeholder="نام یا کد محصول..." value={search} onChange={e => setSearch(e.target.value)}
             className="w-full pr-8 pl-3 py-2.5 rounded-lg border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition" />
         </div>
         <div className="flex gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
@@ -263,7 +324,7 @@ export default function ProductsPage() {
                   <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-3">
                     <Package size={40} className="opacity-20" />
                     <span className="text-sm">{search ? "محصولی یافت نشد" : "کاتالوگ خالی است"}</span>
-                    {!search && canManage && <button onClick={openCreate} className="text-xs text-primary hover:underline">اولین محصول را اضافه کنید ←</button>}
+                    {!search && canManage && <button onClick={e => openCreate(e.currentTarget)} className="text-xs text-primary hover:underline">اولین محصول را اضافه کنید ←</button>}
                   </div>
                 </td></tr>
               ) : sorted.map(p => (
@@ -282,8 +343,8 @@ export default function ProductsPage() {
                   {canManage && (
                     <td className="px-3 sm:px-4 py-3 whitespace-nowrap">
                       <div className="flex items-center gap-1 justify-end">
-                        <button onClick={() => openEdit(p)} className="min-w-[40px] min-h-[40px] shrink-0 flex items-center justify-center rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors" aria-label="ویرایش"><Pencil size={15} /></button>
-                        <button onClick={() => setDeleteId(p.id)} className="min-w-[40px] min-h-[40px] shrink-0 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors" aria-label="حذف"><Trash2 size={15} /></button>
+                        <button onClick={e => openEdit(p, e.currentTarget)} className="min-w-[40px] min-h-[40px] shrink-0 flex items-center justify-center rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors" aria-label="ویرایش"><Pencil size={15} /></button>
+                        <button onClick={e => openDelete(p.id, e.currentTarget)} className="min-w-[40px] min-h-[40px] shrink-0 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors" aria-label="حذف"><Trash2 size={15} /></button>
                       </div>
                     </td>
                   )}
@@ -302,7 +363,11 @@ export default function ProductsPage() {
 
       {/* Create/Edit Modal */}
       <Dialog open={modal !== null} onOpenChange={open => { if (!open) setModal(null); }}>
-        <DialogContent dir="rtl" className="sm:max-w-md">
+        <DialogContent dir="rtl" className="sm:max-w-md" onCloseAutoFocus={event => {
+          event.preventDefault();
+          restoreFocus(modalOpener.current);
+          modalOpener.current = null;
+        }}>
           <DialogHeader>
             <DialogTitle>{modal === "create" ? "محصول جدید" : "ویرایش محصول"}</DialogTitle>
             <DialogDescription className="sr-only">
@@ -377,18 +442,39 @@ export default function ProductsPage() {
       </Dialog>
 
       {/* Delete Confirm */}
-      <AlertDialog open={deleteId !== null} onOpenChange={open => { if (!open) setDeleteId(null); }}>
-        <AlertDialogContent dir="rtl" className="sm:max-w-md">
+      <AlertDialog open={deleteId !== null} onOpenChange={open => { if (!open) closeDelete(); }}>
+        <AlertDialogContent
+          dir="rtl"
+          className="sm:max-w-md"
+          onEscapeKeyDown={event => {
+            if (deleteInFlight.current || del.isPending) event.preventDefault();
+          }}
+          onCloseAutoFocus={event => {
+            event.preventDefault();
+            restoreFocus(deleteSucceeded.current ? null : deleteOpener.current);
+            deleteOpener.current = null;
+            deleteSucceeded.current = false;
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>حذف محصول</AlertDialogTitle>
             <AlertDialogDescription>
               این محصول از کاتالوگ حذف می‌شود. این عمل غیرقابل بازگشت است.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {deleteError && (
+            <p role="alert" className="text-sm text-destructive">خطا در حذف. دوباره تلاش کنید یا انصراف دهید.</p>
+          )}
+          {del.isPending && <p role="status" className="text-sm text-muted-foreground">در حال حذف محصول؛ لطفاً منتظر بمانید.</p>}
           <AlertDialogFooter>
-            <AlertDialogCancel>انصراف</AlertDialogCancel>
+            <AlertDialogCancel
+              ref={deleteCancel}
+              aria-disabled={del.isPending}
+              className="aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
+              onClick={event => { if (deleteInFlight.current || del.isPending) event.preventDefault(); }}
+            >انصراف</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => { if (deleteId !== null) del.mutate({ id: deleteId }); }}
+              onClick={confirmDelete}
               disabled={del.isPending}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
