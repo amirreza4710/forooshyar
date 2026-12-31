@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import {
   useListUsers, useCreateUser, useUpdateUser, useDeleteUser,
   getListUsersQueryKey, useGetSettings, useUpdateSettings, getGetSettingsQueryKey,
@@ -8,10 +8,27 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/hooks/use-toast";
 import {
-  Plus, Search, Trash2, Pencil, X, Building2, Users,
+  Plus, Search, Trash2, Pencil, Building2, Users,
   Eye, EyeOff, Phone, Settings, ShieldCheck, History, SlidersHorizontal,
   CheckCircle2, XCircle, AlertCircle, Save, Crown, Award, ChevronDown
 } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import type { DirectoryUser } from "@workspace/api-client-react";
 import {
   ROLE_HIERARCHY, getRoleDefinition, getRoleBadgeClass, getRoleLevel,
@@ -62,12 +79,29 @@ export default function UsersPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [deleteId, setDeleteId]         = useState<number | null>(null);
   const [deleteScope, setDeleteScope] = useState<string | null>(null);
+  const [deleteError, setDeleteError]   = useState("");
   const [formError, setFormError]       = useState("");
 
   const [editUser, setEditUser]                 = useState<DirectoryUser | null>(null);
   const [editScope, setEditScope] = useState<string | null>(null);
   const [editForm, setEditForm]                 = useState({ name: "", role: "ویزیتور / نماینده فروش", assignedZone: "" });
   const [editError, setEditError]               = useState("");
+
+  const searchInput = useRef<HTMLInputElement>(null);
+  const createOpener = useRef<HTMLButtonElement | null>(null);
+  const editOpener = useRef<HTMLButtonElement | null>(null);
+  const deleteOpener = useRef<HTMLButtonElement | null>(null);
+  const deleteCancel = useRef<HTMLButtonElement>(null);
+  const deleteInFlight = useRef(false);
+  const deleteSucceeded = useRef(false);
+
+  function restoreFocus(opener: HTMLButtonElement | null) {
+    if (opener?.isConnected && !opener.disabled) {
+      opener.focus();
+      if (document.activeElement === opener) return;
+    }
+    searchInput.current?.focus();
+  }
 
   // Settings data & mutations
   const { data: settingsData, isLoading: loadingSettings } = useGetSettings();
@@ -148,12 +182,17 @@ export default function UsersPage() {
   const del = useDeleteUser({
     mutation: {
       onSuccess() {
+        deleteInFlight.current = false;
+        deleteSucceeded.current = true;
+        setDeleteError("");
         toast({ title: "عضویت سازمانی قطع شد" });
         qc.invalidateQueries({ queryKey: getListUsersQueryKey() });
         setDeleteId(null);
       },
       onError(err: any) {
+        deleteInFlight.current = false;
         const msg = err?.response?.data?.error || err?.message || "خطا در حذف";
+        setDeleteError(msg);
         toast({ title: "خطا در حذف", description: msg, variant: "destructive" });
       },
     },
@@ -223,8 +262,9 @@ export default function UsersPage() {
     });
   }
 
-  function openEdit(u: DirectoryUser) {
+  function openEdit(u: DirectoryUser, opener: HTMLButtonElement) {
     if (!canManageAny || !workingScope || !canActorManageTarget(currentUser?.role, u.role)) return;
+    editOpener.current = opener;
     setEditScope(workingScope);
     setEditUser(u);
     setEditForm({
@@ -232,6 +272,41 @@ export default function UsersPage() {
       role: normalizeRole(u.role), assignedZone: u.assignedZone ?? "",
     });
     setEditError("");
+  }
+
+  function openDelete(id: number, opener: HTMLButtonElement) {
+    if (deleteInFlight.current || del.isPending) return;
+    deleteOpener.current = opener;
+    deleteSucceeded.current = false;
+    setDeleteError("");
+    setDeleteScope(workingScope);
+    setDeleteId(id);
+  }
+
+  function closeDelete() {
+    if (deleteInFlight.current || del.isPending) return;
+    setDeleteError("");
+    setDeleteId(null);
+  }
+
+  function confirmDelete(event: React.MouseEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    if (deleteId === null || deleteInFlight.current || del.isPending) return;
+    const target = users.find(u => u.id === deleteId);
+    if (
+      !canManageAny ||
+      !workingScope ||
+      deleteScope !== workingScope ||
+      !target ||
+      target.id === currentUser?.id ||
+      !canActorManageTarget(currentUser?.role, target.role)
+    ) {
+      return;
+    }
+    deleteInFlight.current = true;
+    setDeleteError("");
+    deleteCancel.current?.focus();
+    del.mutate({ id: deleteId });
   }
 
   function handleSaveSettings(e: React.FormEvent) {
@@ -323,6 +398,7 @@ export default function UsersPage() {
             <div className="flex flex-wrap items-center gap-2 flex-1">
               <div className="relative flex-1 min-w-[200px] max-w-sm">
                 <input
+                  ref={searchInput}
                   type="text"
                   placeholder="جستجو در نام کاری..."
                   value={search}
@@ -349,7 +425,9 @@ export default function UsersPage() {
 
             {canManageAny && (
               <button
-                onClick={() => {
+                type="button"
+                onClick={e => {
+                  createOpener.current = e.currentTarget;
                   setForm({ username: "", name: "", role: assignableRoles[0]?.id || "ویزیتور / نماینده فروش", assignedZone: "", password: "" });
                   setShowPassword(false);
                   setFormError("");
@@ -358,7 +436,7 @@ export default function UsersPage() {
                 }}
                 className="px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs shadow-md shadow-primary/20 transition flex items-center justify-center gap-1.5 shrink-0"
               >
-                <Plus size={16} />
+                <Plus size={16} aria-hidden="true" />
                 <span>تعریف عضو جدید</span>
               </button>
             )}
@@ -427,19 +505,22 @@ export default function UsersPage() {
                       {canEditThis || canDeleteThis ? (
                         <div className="flex items-center gap-1">
                           {canEditThis && <button
-                            onClick={() => openEdit(u)}
+                            type="button"
+                            onClick={e => openEdit(u, e.currentTarget)}
                             className="px-2 py-1 rounded-lg border border-border hover:bg-muted/40 font-medium text-foreground transition flex items-center gap-1 text-[11px]"
                           >
-                            <Pencil size={12} />
+                            <Pencil size={12} aria-hidden="true" />
                             <span>ویرایش</span>
                           </button>}
                           {canDeleteThis && (
                             <button
-                              onClick={() => { setDeleteScope(workingScope); setDeleteId(u.id); }}
+                              type="button"
+                              onClick={e => openDelete(u.id, e.currentTarget)}
                               className="p-1 rounded-lg border border-rose-500/20 hover:bg-rose-500/10 text-rose-400 transition"
                               title="قطع عضویت سازمانی"
+                              aria-label="قطع عضویت سازمانی"
                             >
-                              <Trash2 size={12} />
+                              <Trash2 size={12} aria-hidden="true" />
                             </button>
                           )}
                         </div>
@@ -778,220 +859,250 @@ export default function UsersPage() {
       )}
 
       {/* ── CREATE USER MODAL ── */}
-      {modal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-card border border-card-border rounded-2xl w-full max-w-md p-6 shadow-2xl relative">
-            <button
-              onClick={() => setModal(false)}
-              className="absolute left-4 top-4 text-muted-foreground hover:text-foreground"
-            >
-              <X size={18} />
-            </button>
-
-            <h2 className="text-base font-bold mb-4 flex items-center gap-2">
-              <Users size={18} className="text-primary" />
+      <Dialog open={modal} onOpenChange={open => { if (!open) setModal(false); }}>
+        <DialogContent
+          dir="rtl"
+          className="sm:max-w-md rounded-2xl"
+          onCloseAutoFocus={event => {
+            event.preventDefault();
+            restoreFocus(createOpener.current);
+            createOpener.current = null;
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <Users size={18} className="text-primary" aria-hidden="true" />
               <span>تعریف عضو جدید در ساختار سازمانی</span>
-            </h2>
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              اطلاعات عضو جدید و سطح دسترسی سازمانی را وارد کنید.
+            </DialogDescription>
+          </DialogHeader>
 
-            {formError && (
-              <div className="mb-4 p-3 rounded-xl bg-destructive/10 border border-destructive/30 text-destructive text-xs">
-                {formError}
-              </div>
-            )}
+          {formError && (
+            <div role="alert" className="p-3 rounded-xl bg-destructive/10 border border-destructive/30 text-destructive text-xs">
+              {formError}
+            </div>
+          )}
 
-            <form onSubmit={handleCreate} className="space-y-3.5 text-xs">
-              <div>
-                <label className="block font-semibold mb-1">نام و نام خانوادگی</label>
+          <form onSubmit={handleCreate} className="space-y-3.5 text-xs">
+            <div>
+              <label className="block font-semibold mb-1">نام و نام خانوادگی</label>
+              <input
+                type="text"
+                required
+                value={form.name}
+                onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+                placeholder="مثال: علیرضا حسینی"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1">نام کاربری (حروف لاتین)</label>
+              <input
+                type="text"
+                required
+                value={form.username}
+                onChange={e => setForm(f => ({ ...f, username: e.target.value }))}
+                placeholder="hosseini"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-input bg-background text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary/30 text-left"
+                dir="ltr"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1">منطقه اختصاصی ویزیتور<input value={form.assignedZone} onChange={e => setForm(f => ({ ...f, assignedZone: e.target.value }))} className="w-full border rounded bg-background p-2 my-2" /></label>
+              <label className="block font-semibold mb-1">سطح و نقش سازمانی</label>
+              <select
+                value={form.role}
+                onChange={e => setForm(f => ({ ...f, role: e.target.value }))}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              >
+                {assignableRoles.map(r => (
+                  <option key={r.id} value={r.id}>
+                    سطح {r.level}: {r.title} ({r.enTitle})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1">رمز عبور اولیه</label>
+              <div className="relative">
                 <input
-                  type="text"
+                  type={showPassword ? "text" : "password"}
                   required
-                  value={form.name}
-                  onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-                  placeholder="مثال: علیرضا حسینی"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold mb-1">نام کاربری (حروف لاتین)</label>
-                <input
-                  type="text"
-                  required
-                  value={form.username}
-                  onChange={e => setForm(f => ({ ...f, username: e.target.value }))}
-                  placeholder="hosseini"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-input bg-background text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary/30 text-left"
+                  value={form.password}
+                  onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
+                  placeholder="حداقل ۸ کاراکتر (بزرگ، کوچک، عدد)"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-input bg-background text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary/30 text-left"
                   dir="ltr"
                 />
-              </div>
-
-              <div>
-                <label className="block font-semibold mb-1">منطقه اختصاصی ویزیتور<input value={form.assignedZone} onChange={e => setForm(f => ({ ...f, assignedZone: e.target.value }))} className="w-full border rounded bg-background p-2 my-2" /></label>
-                <label className="block font-semibold mb-1">سطح و نقش سازمانی</label>
-                <select
-                  value={form.role}
-                  onChange={e => setForm(f => ({ ...f, role: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                >
-                  {assignableRoles.map(r => (
-                    <option key={r.id} value={r.id}>
-                      سطح {r.level}: {r.title} ({r.enTitle})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-semibold mb-1">رمز عبور اولیه</label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    required
-                    value={form.password}
-                    onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
-                    placeholder="حداقل ۸ کاراکتر (بزرگ، کوچک، عدد)"
-                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-input bg-background text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary/30 text-left"
-                    dir="ltr"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(p => !p)}
-                    className="absolute left-3 top-2.5 text-muted-foreground hover:text-foreground"
-                  >
-                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex gap-2 pt-3">
-                <button
-                  type="submit"
-                  disabled={create.isPending || !canManageAny || !workingScope || createScope !== workingScope}
-                  className="flex-1 py-2.5 rounded-xl bg-primary text-primary-foreground font-bold text-xs hover:bg-primary/90 transition disabled:opacity-60 shadow-sm"
-                >
-                  {create.isPending ? "در حال ایجاد..." : "تأیید و صدور دسترسی"}
-                </button>
                 <button
                   type="button"
-                  onClick={() => setModal(false)}
-                  className="px-4 py-2.5 rounded-xl border border-input text-xs hover:bg-muted/40 transition"
+                  onClick={() => setShowPassword(p => !p)}
+                  aria-label={showPassword ? "مخفی کردن رمز عبور" : "نمایش رمز عبور"}
+                  aria-pressed={showPassword}
+                  className="absolute left-3 top-2.5 text-muted-foreground hover:text-foreground"
                 >
-                  انصراف
+                  {showPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ── EDIT USER MODAL ── */}
-      {editUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-card border border-card-border rounded-2xl w-full max-w-md p-6 shadow-2xl relative">
-            <button
-              onClick={() => setEditUser(null)}
-              className="absolute left-4 top-4 text-muted-foreground hover:text-foreground"
-            >
-              <X size={18} />
-            </button>
-
-            <h2 className="text-base font-bold mb-4 flex items-center gap-2">
-              <Pencil size={18} className="text-primary" />
-              <span>ویرایش مشخصات: {editUser.name}</span>
-            </h2>
-
-            {editError && (
-              <div className="mb-4 p-3 rounded-xl bg-destructive/10 border border-destructive/30 text-destructive text-xs">
-                {editError}
-              </div>
-            )}
-
-            <form onSubmit={handleUpdate} className="space-y-3.5 text-xs">
-              <div>
-                <label className="block font-semibold mb-1">نام و نام خانوادگی</label>
-                <input
-                  type="text"
-                  required
-                  value={editForm.name}
-                  onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold mb-1">منطقه اختصاصی ویزیتور<input value={editForm.assignedZone} onChange={e => setEditForm(f => ({ ...f, assignedZone: e.target.value }))} className="w-full border rounded bg-background p-2 my-2" /></label>
-                <label className="block font-semibold mb-1">سطح و نقش سازمانی</label>
-                <select
-                  value={editForm.role}
-                  onChange={e => setEditForm(f => ({ ...f, role: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                >
-                  {assignableRoles.map(r => (
-                    <option key={r.id} value={r.id}>
-                      سطح {r.level}: {r.title} ({r.enTitle})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <p className="text-xs text-muted-foreground">این فرم فقط برای مشخصات کاری مجاز این سازمان است. برخی فیلدها ممکن است در دسترس نباشند. رمز و شماره تماس خصوصی هستند؛ تغییر رمز از صفحه پروفایل انجام می‌شود.</p>
-
-              <div className="flex gap-2 pt-3">
-                <button
-                  type="submit"
-                  disabled={update.isPending || !canManageAny || !workingScope || editScope !== workingScope}
-                  className="flex-1 py-2.5 rounded-xl bg-primary text-primary-foreground font-bold text-xs hover:bg-primary/90 transition disabled:opacity-60 shadow-sm"
-                >
-                  {update.isPending ? "در حال ذخیره..." : "ذخیره تغییرات"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditUser(null)}
-                  className="px-4 py-2.5 rounded-xl border border-input text-xs hover:bg-muted/40 transition"
-                >
-                  انصراف
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ── DELETE CONFIRM MODAL ── */}
-      {deleteId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-card border border-card-border rounded-2xl w-full max-w-sm p-6 shadow-2xl text-center space-y-4">
-            <div className="w-12 h-12 rounded-full bg-rose-500/10 text-rose-500 flex items-center justify-center mx-auto">
-              <Trash2 size={24} />
             </div>
-            <div>
-              <h3 className="text-base font-bold text-foreground">آیا عضویت این کاربر در سازمان فعال قطع شود؟</h3>
-              <p className="text-xs text-muted-foreground mt-1">
-                فقط دسترسی این سازمان قطع می‌شود. حساب شخصی و عضویت‌های دیگر باقی می‌مانند.
-              </p>
-            </div>
-            <div className="flex gap-2 pt-2">
+
+            <div className="flex gap-2 pt-3">
               <button
-                onClick={() => {
-                  const target = users.find(u => u.id === deleteId);
-                  if (canManageAny && workingScope && deleteScope === workingScope && target &&
-                      target.id !== currentUser?.id && canActorManageTarget(currentUser?.role, target.role)) del.mutate({ id: deleteId });
-                }}
-                disabled={del.isPending || !canManageAny || !workingScope || deleteScope !== workingScope}
-                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs transition disabled:opacity-60"
+                type="submit"
+                disabled={create.isPending || !canManageAny || !workingScope || createScope !== workingScope}
+                className="flex-1 py-2.5 rounded-xl bg-primary text-primary-foreground font-bold text-xs hover:bg-primary/90 transition disabled:opacity-60 shadow-sm"
               >
-                {del.isPending ? "در حال قطع عضویت..." : "قطع عضویت"}
+                {create.isPending ? "در حال ایجاد..." : "تأیید و صدور دسترسی"}
               </button>
               <button
-                onClick={() => setDeleteId(null)}
+                type="button"
+                onClick={() => setModal(false)}
                 className="px-4 py-2.5 rounded-xl border border-input text-xs hover:bg-muted/40 transition"
               >
                 انصراف
               </button>
             </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── EDIT USER MODAL ── */}
+      <Dialog open={editUser !== null} onOpenChange={open => { if (!open) setEditUser(null); }}>
+        <DialogContent
+          dir="rtl"
+          className="sm:max-w-md rounded-2xl"
+          onCloseAutoFocus={event => {
+            event.preventDefault();
+            restoreFocus(editOpener.current);
+            editOpener.current = null;
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <Pencil size={18} className="text-primary" aria-hidden="true" />
+              <span>ویرایش مشخصات: {editUser?.name}</span>
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              مشخصات کاری و نقش سازمانی این کاربر را ویرایش کنید.
+            </DialogDescription>
+          </DialogHeader>
+
+          {editError && (
+            <div role="alert" className="p-3 rounded-xl bg-destructive/10 border border-destructive/30 text-destructive text-xs">
+              {editError}
+            </div>
+          )}
+
+          <form onSubmit={handleUpdate} className="space-y-3.5 text-xs">
+            <div>
+              <label className="block font-semibold mb-1">نام و نام خانوادگی</label>
+              <input
+                type="text"
+                required
+                value={editForm.name}
+                onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1">منطقه اختصاصی ویزیتور<input value={editForm.assignedZone} onChange={e => setEditForm(f => ({ ...f, assignedZone: e.target.value }))} className="w-full border rounded bg-background p-2 my-2" /></label>
+              <label className="block font-semibold mb-1">سطح و نقش سازمانی</label>
+              <select
+                value={editForm.role}
+                onChange={e => setEditForm(f => ({ ...f, role: e.target.value }))}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              >
+                {assignableRoles.map(r => (
+                  <option key={r.id} value={r.id}>
+                    سطح {r.level}: {r.title} ({r.enTitle})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <p className="text-xs text-muted-foreground">این فرم فقط برای مشخصات کاری مجاز این سازمان است. برخی فیلدها ممکن است در دسترس نباشند. رمز و شماره تماس خصوصی هستند؛ تغییر رمز از صفحه پروفایل انجام می‌شود.</p>
+
+            <div className="flex gap-2 pt-3">
+              <button
+                type="submit"
+                disabled={update.isPending || !canManageAny || !workingScope || editScope !== workingScope}
+                className="flex-1 py-2.5 rounded-xl bg-primary text-primary-foreground font-bold text-xs hover:bg-primary/90 transition disabled:opacity-60 shadow-sm"
+              >
+                {update.isPending ? "در حال ذخیره..." : "ذخیره تغییرات"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditUser(null)}
+                className="px-4 py-2.5 rounded-xl border border-input text-xs hover:bg-muted/40 transition"
+              >
+                انصراف
+              </button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── DELETE CONFIRM MODAL ── */}
+      <AlertDialog open={deleteId !== null} onOpenChange={open => { if (!open) closeDelete(); }}>
+        <AlertDialogContent
+          dir="rtl"
+          className="sm:max-w-sm rounded-2xl"
+          onEscapeKeyDown={event => {
+            if (deleteInFlight.current || del.isPending) event.preventDefault();
+          }}
+          onCloseAutoFocus={event => {
+            event.preventDefault();
+            restoreFocus(deleteSucceeded.current ? null : deleteOpener.current);
+            deleteOpener.current = null;
+            deleteSucceeded.current = false;
+          }}
+        >
+          <div className="w-12 h-12 rounded-full bg-rose-500/10 text-rose-500 flex items-center justify-center mx-auto">
+            <Trash2 size={24} aria-hidden="true" />
           </div>
-        </div>
-      )}
+          <AlertDialogHeader className="sm:text-center">
+            <AlertDialogTitle className="text-base font-bold text-foreground">
+              آیا عضویت این کاربر در سازمان فعال قطع شود؟
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-xs text-muted-foreground">
+              فقط دسترسی این سازمان قطع می‌شود. حساب شخصی و عضویت‌های دیگر باقی می‌مانند.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {deleteError && (
+            <p role="alert" className="text-xs text-destructive text-center">
+              {deleteError}
+            </p>
+          )}
+          {del.isPending && (
+            <p role="status" className="text-xs text-muted-foreground text-center">
+              در حال قطع عضویت؛ لطفاً منتظر بمانید.
+            </p>
+          )}
+          <AlertDialogFooter className="sm:justify-center gap-2 pt-2">
+            <AlertDialogCancel
+              ref={deleteCancel}
+              aria-disabled={del.isPending}
+              className="aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
+              onClick={event => { if (deleteInFlight.current || del.isPending) event.preventDefault(); }}
+            >
+              انصراف
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmDelete}
+              disabled={del.isPending || !canManageAny || !workingScope || deleteScope !== workingScope}
+              className="bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs disabled:opacity-60"
+            >
+              {del.isPending ? "در حال قطع عضویت..." : "قطع عضویت"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
     </div>
   );
