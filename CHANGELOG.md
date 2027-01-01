@@ -1,3 +1,8 @@
+## Unreleased — 2026-12-31 — مهاجرت مودال‌های مراحل ثبت سفارش به Radix Dialog (WCAG 2.2 Level A)
+
+- در `artifacts/nadraan/src/pages/new-order/steps/CustomerStep.tsx`، مودال دستی افزودن مشتری جدید به کامپوننت RTL-آمادهٔ Radix `Dialog` مهاجرت داده شد؛ دکمهٔ بستن دستی تکراری حذف و از دکمهٔ بستن داخلی (`بستن`) استفاده شد، ظرف خطا دارای `role="alert"` شد، بستن در حالت انتظار (`isPending`) مهار شد و بازگردانی تمرکز به دکمه‌های بازکننده (`+ مشتری جدید` و `افزودن این مشتری`) با جایگزین ایمن فیلد جست‌وجوی مشتری برقرار گردید.
+- در `artifacts/nadraan/src/pages/new-order/steps/ReviewStep.tsx`، مودال دستی موفقیت ثبت سفارش به Radix `Dialog` با `DialogHeader`/`DialogTitle`/`DialogDescription`، بستن با `Escape` و بازگردانی ایمن تمرکز مهاجرت داده شد تا هیچ مودال دستی `fixed inset-0` در `artifacts/nadraan/src/` باقی نماند. تست‌های واحد دسترس‌پذیری در `artifacts/nadraan/src/pages/new-order.test.tsx` اضافه شدند.
+
 ## Unreleased — 2026-12-30 — مهاجرت مودال‌های مدیریت کاربران به Radix Dialog و AlertDialog (WCAG 2.2 Level A)
 
 - در `artifacts/nadraan/src/pages/users.tsx`، سه مودال دستی تعریف عضو جدید، ویرایش مشخصات و تأیید قطع عضویت سازمانی به کامپوننت‌های RTL-آمادهٔ Radix `Dialog` و `AlertDialog` مهاجرت داده شدند تا معناشناسی دیالوگ (`role="dialog"`/`alertdialog`، `aria-labelledby`، `aria-describedby`)، بستن با `Escape`، تلهٔ تمرکز (focus trap) و بازگردانی تمرکز به دکمهٔ بازکننده یا فیلد جست‌وجو برقرار شود.

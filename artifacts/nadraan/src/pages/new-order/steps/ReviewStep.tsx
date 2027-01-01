@@ -2,7 +2,7 @@
 // خلاصه حقایق شناخته‌شده است (Baymard: در قدم بازبینی هزینه یا فیلد تازه
 // معرفی نمی‌شود)؛ خطای سرور inline نشان داده می‌شود و ردیف خاطی در سبد
 // هایلایت می‌شود، نه فقط توست.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import {
   CheckCircle,
@@ -15,6 +15,13 @@ import {
 import { Money } from "@/components/Money";
 import { CurrencyInput } from "@/components/CurrencyInput";
 import { CustomerCreditWarning } from "@/components/CustomerCreditWarning";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   useListCustomers,
   useCreateOrder,
@@ -88,6 +95,16 @@ export default function ReviewStep() {
     vatRate?: number;
     vatAmount?: number;
   } | null>(null);
+  const orderDialogOpenerRef = useRef<HTMLButtonElement | null>(null);
+  const fallbackFocusRef = useRef<HTMLButtonElement>(null);
+
+  function restoreFocus(opener: HTMLButtonElement | null) {
+    if (opener?.isConnected && !opener.disabled) {
+      opener.focus();
+      if (document.activeElement === opener) return;
+    }
+    fallbackFocusRef.current?.focus();
+  }
 
   // نگهبان‌ها: سبد خالی → کاتالوگ؛ بدون مشتری → انتخاب مشتری.
   // وقتی مودال موفقیت باز است نگهبان‌ها اجرا نمی‌شوند تا مودال دیده شود.
@@ -151,6 +168,8 @@ export default function ReviewStep() {
       toast({ title: submitDisabledReason, variant: "destructive" });
       return;
     }
+    orderDialogOpenerRef.current =
+      document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
     createOrder.mutate({
       data: {
         customerId: customerId!,
@@ -191,6 +210,7 @@ export default function ReviewStep() {
             )}
           </div>
           <button
+            ref={fallbackFocusRef}
             type="button"
             onClick={() => navigate(orderStepHref(2, visitId))}
             className="flex min-h-12 shrink-0 items-center gap-1 rounded-lg px-3 text-xs font-medium text-primary hover:bg-primary/10"
@@ -366,77 +386,94 @@ export default function ReviewStep() {
       />
 
       {/* ── مودال موفقیت ── */}
-      {completedOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in-50">
-          <div className="bg-card border border-card-border rounded-2xl shadow-2xl w-full max-w-md p-6 text-center space-y-4 animate-in zoom-in-95">
-            <div className="w-16 h-16 rounded-full bg-emerald-500/10 text-emerald-500 flex items-center justify-center mx-auto ring-8 ring-emerald-500/5">
-              <CheckCircle size={36} />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-foreground">سفارش با موفقیت ثبت شد</h2>
-              <p className="text-xs text-muted-foreground mt-1">
-                سفارش برای مشتری «{completedOrder.customerName}» با موفقیت در سیستم ثبت گردید.
-              </p>
-            </div>
-            <div className="p-3.5 rounded-xl bg-muted/40 border border-border/60 text-xs space-y-2 text-right">
-              {completedOrder.code && (
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">شماره پیگیری / کد:</span>
-                  <span className="font-mono font-bold text-primary">{completedOrder.code}</span>
-                </div>
-              )}
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">مشتری:</span>
-                <span className="font-semibold text-foreground">{completedOrder.customerName}</span>
+      <Dialog
+        open={completedOrder !== null}
+        onOpenChange={(open) => {
+          if (!open) setCompletedOrder(null);
+        }}
+      >
+        <DialogContent
+          dir="rtl"
+          className="sm:max-w-md rounded-2xl text-center"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            restoreFocus(orderDialogOpenerRef.current);
+            orderDialogOpenerRef.current = null;
+          }}
+        >
+          {completedOrder && (
+            <>
+              <div className="w-16 h-16 rounded-full bg-emerald-500/10 text-emerald-500 flex items-center justify-center mx-auto ring-8 ring-emerald-500/5">
+                <CheckCircle size={36} aria-hidden="true" />
               </div>
-              {(completedOrder.vatAmount ?? 0) > 0 && (
+              <DialogHeader className="sm:text-center">
+                <DialogTitle className="text-lg font-bold text-foreground">
+                  سفارش با موفقیت ثبت شد
+                </DialogTitle>
+                <DialogDescription className="text-xs text-muted-foreground">
+                  سفارش برای مشتری «{completedOrder.customerName}» با موفقیت در سیستم ثبت گردید.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="p-3.5 rounded-xl bg-muted/40 border border-border/60 text-xs space-y-2 text-right">
+                {completedOrder.code && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">شماره پیگیری / کد:</span>
+                    <span className="font-mono font-bold text-primary">{completedOrder.code}</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">{vatRowLabel(completedOrder.vatRate)}:</span>
-                  <span className="font-semibold text-foreground">
-                    <Money value={completedOrder.vatAmount ?? 0} />
+                  <span className="text-muted-foreground">مشتری:</span>
+                  <span className="font-semibold text-foreground">{completedOrder.customerName}</span>
+                </div>
+                {(completedOrder.vatAmount ?? 0) > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">{vatRowLabel(completedOrder.vatRate)}:</span>
+                    <span className="font-semibold text-foreground">
+                      <Money value={completedOrder.vatAmount ?? 0} />
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between border-t border-border/40 pt-1.5">
+                  <span className="text-muted-foreground">مبلغ کل سفارش:</span>
+                  <span className="font-bold text-sm text-foreground">
+                    <Money value={completedOrder.total} />
                   </span>
                 </div>
-              )}
-              <div className="flex justify-between border-t border-border/40 pt-1.5">
-                <span className="text-muted-foreground">مبلغ کل سفارش:</span>
-                <span className="font-bold text-sm text-foreground">
-                  <Money value={completedOrder.total} />
-                </span>
               </div>
-            </div>
-            <div className="space-y-2 pt-2">
-              <button
-                type="button"
-                onClick={() => navigate(`/orders/${completedOrder.id}/invoice`)}
-                className="flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-primary py-2.5 text-xs font-semibold text-primary-foreground shadow transition hover:opacity-90"
-              >
-                <Printer size={14} />
-                <span>چاپ فاکتور</span>
-              </button>
-              <div className="flex gap-2">
+              <div className="space-y-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    setCompletedOrder(null);
-                    navigate("/new-order", { replace: true });
-                  }}
-                  className="flex min-h-12 flex-1 items-center justify-center rounded-xl border border-border py-2.5 text-xs font-semibold text-foreground hover:bg-muted/40 transition"
+                  onClick={() => navigate(`/orders/${completedOrder.id}/invoice`)}
+                  className="flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-primary py-2.5 text-xs font-semibold text-primary-foreground shadow transition hover:opacity-90"
                 >
-                  ثبت سفارش جدید دیگر
+                  <Printer size={14} aria-hidden="true" />
+                  <span>چاپ فاکتور</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => navigate("/orders")}
-                  className="flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-xl border border-border py-2.5 text-xs font-semibold text-foreground hover:bg-muted/40 transition"
-                >
-                  <FileText size={14} />
-                  <span>مشاهده در لیست سفارشات</span>
-                </button>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCompletedOrder(null);
+                      navigate("/new-order", { replace: true });
+                    }}
+                    className="flex min-h-12 flex-1 items-center justify-center rounded-xl border border-border py-2.5 text-xs font-semibold text-foreground hover:bg-muted/40 transition"
+                  >
+                    ثبت سفارش جدید دیگر
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate("/orders")}
+                    className="flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-xl border border-border py-2.5 text-xs font-semibold text-foreground hover:bg-muted/40 transition"
+                  >
+                    <FileText size={14} aria-hidden="true" />
+                    <span>مشاهده در لیست سفارشات</span>
+                  </button>
+                </div>
               </div>
-            </div>
-          </div>
-        </div>
-      )}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </StepShell>
   );
 }
