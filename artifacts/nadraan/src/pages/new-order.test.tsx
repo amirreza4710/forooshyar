@@ -2,7 +2,7 @@
 // وضعیت مشترک در sessionStorage می‌ماند، پس mount دوباره = رفرش صفحه است.
 import * as React from "react";
 import { it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup, waitFor, act } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, waitFor, act, within } from "@testing-library/react";
 import { Router, Route, Switch } from "wouter";
 import ProductsStep from "./new-order/steps/ProductsStep";
 import CartStep from "./new-order/steps/CartStep";
@@ -30,6 +30,7 @@ const m = vi.hoisted(() => ({
   fail: (_err: unknown) => {},
   createCustomer: vi.fn(),
   createCustomerSuccess: (_data: unknown) => {},
+  createCustomerPending: false,
 }));
 vi.mock("@workspace/api-client-react", () => ({
   useGetVisit: () => ({ data: m.visit }),
@@ -44,7 +45,7 @@ vi.mock("@workspace/api-client-react", () => ({
   },
   useCreateCustomer: (options: { mutation: { onSuccess: (data: unknown) => void } }) => {
     m.createCustomerSuccess = options.mutation.onSuccess;
-    return { mutate: m.createCustomer, isPending: false };
+    return { mutate: m.createCustomer, isPending: m.createCustomerPending };
   },
   getListTargetsQueryKey: () => ["targets"],
   getGetTargetsSummaryQueryKey: () => ["target-summary"],
@@ -87,6 +88,7 @@ afterEach(() => {
     { id: 4, name: "مشتری دیگر", phone: "0913" },
   ];
   m.org = undefined;
+  m.createCustomerPending = false;
   m.visit = { id: 12, code: "V12", customerId: 3, status: "IN_PROGRESS", orderId: null };
   history.replaceState(null, "", "/");
 });
@@ -357,4 +359,89 @@ it("خروج، سبد درون‌حافظه‌ای را پاک می‌کند", (
   expect(
     (screen.getByRole("button", { name: /مشاهده سبد/ }) as HTMLButtonElement).disabled
   ).toBe(true);
+});
+
+it("مودال مشتری جدید با معناشناسی Radix Dialog، role=alert، بستن با Escape و بازگشت تمرکز کار می‌کند", async () => {
+  seedDraft({ cart: [ITEM] });
+  renderStep(<CustomerStep />);
+
+  const headerOpener = screen.getByRole("button", { name: "+ مشتری جدید" });
+  headerOpener.focus();
+  fireEvent.click(headerOpener);
+
+  const dialog = screen.getByRole("dialog", { name: "افزودن مشتری جدید" });
+  expect(dialog.getAttribute("aria-labelledby")).toBeTruthy();
+  expect(dialog.getAttribute("aria-describedby")).toBeTruthy();
+  expect(dialog.getAttribute("dir")).toBe("rtl");
+  expect(within(dialog).getAllByRole("button", { name: "بستن" })).toHaveLength(1);
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "ثبت و انتخاب مشتری" }));
+  expect(within(dialog).getByRole("alert").textContent).toContain("نام مشتری الزامی است");
+
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(headerOpener));
+
+  const searchInput = screen.getByLabelText("جستجوی مشتری");
+  fireEvent.change(searchInput, { target: { value: "ناموجود" } });
+  const emptyOpener = screen.getByRole("button", { name: /افزودن این مشتری/ });
+  emptyOpener.focus();
+  fireEvent.click(emptyOpener);
+
+  const emptyDialog = screen.getByRole("dialog", { name: "افزودن مشتری جدید" });
+  fireEvent.keyDown(emptyDialog, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(emptyOpener));
+});
+
+it("مودال مشتری جدید هنگام انتظار بسته نمی‌شود و پس از قطع اتصال بازکننده، تمرکز به جست‌وجو برمی‌گردد", async () => {
+  seedDraft({ cart: [ITEM] });
+  m.createCustomerPending = true;
+  const { rerender } = renderStep(<CustomerStep />);
+
+  const searchInput = screen.getByLabelText("جستجوی مشتری");
+  fireEvent.change(searchInput, { target: { value: "ناموجود" } });
+  const emptyOpener = screen.getByRole("button", { name: /افزودن این مشتری/ });
+  emptyOpener.focus();
+  fireEvent.click(emptyOpener);
+
+  const dialog = screen.getByRole("dialog", { name: "افزودن مشتری جدید" });
+  expect((within(dialog).getByRole("button", { name: "در حال ثبت..." }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "انصراف" }));
+  expect(screen.getByRole("dialog", { name: "افزودن مشتری جدید" })).toBeTruthy();
+
+  m.createCustomerPending = false;
+  m.customers = [{ id: 9, name: "ناموجود", phone: "09120000000" }];
+  rerender(
+    <OrderDraftProvider>
+      <CustomerStep />
+    </OrderDraftProvider>
+  );
+  act(() => m.createCustomerSuccess({ id: 9 }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(searchInput));
+});
+
+it("مودال موفقیت سفارش با معناشناسی Radix Dialog، بستن با Escape و بازگشت تمرکز ایمن کار می‌کند", async () => {
+  seedDraft({ cart: [ITEM], customerId: 3 });
+  history.replaceState(null, "", "/new-order/review");
+  renderStep(<ReviewStep />);
+
+  const submitBtn = screen.getByRole("button", { name: "تایید و ثبت سفارش نهایی" });
+  submitBtn.focus();
+  fireEvent.click(submitBtn);
+  act(() => m.success({ id: 7, code: "O7", total: 50 }));
+
+  const dialog = screen.getByRole("dialog", { name: "سفارش با موفقیت ثبت شد" });
+  expect(dialog.getAttribute("aria-labelledby")).toBeTruthy();
+  expect(dialog.getAttribute("aria-describedby")).toBeTruthy();
+  expect(dialog.getAttribute("dir")).toBe("rtl");
+  expect(within(dialog).getByRole("button", { name: "بستن" })).toBeTruthy();
+
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "تغییر مشتری" }))
+  );
 });

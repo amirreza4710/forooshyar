@@ -1,10 +1,17 @@
 // قدم ۳ — صفحه انتخاب مشتری یا تعریف مشتری جدید.
 // اگر سبد خالی باشد، این قدم معنا ندارد و به کاتالوگ برمی‌گردیم.
 // در حالت قفل ویزیت، مشتری قابل تغییر نیست و فقط کارت قفل‌شده دیده می‌شود.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { Search, User, Phone, MapPin, UserPlus, X, Check } from "lucide-react";
 import { Money } from "@/components/Money";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useListCustomers, useCreateCustomer, getListCustomersQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
@@ -44,6 +51,29 @@ export default function CustomerStep() {
   const [newCustModal, setNewCustModal] = useState(false);
   const [newCustForm, setNewCustForm] = useState({ name: "", phone: "", address: "" });
   const [newCustError, setNewCustError] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const newCustOpenerRef = useRef<HTMLButtonElement | null>(null);
+
+  function openNewCustomerModal(opener: HTMLButtonElement | null) {
+    newCustOpenerRef.current = opener;
+    setNewCustForm({ name: "", phone: "", address: "" });
+    setNewCustError("");
+    setNewCustModal(true);
+  }
+
+  function closeNewCustomerModal() {
+    if (createCustomer.isPending) return;
+    setNewCustModal(false);
+    setNewCustError("");
+  }
+
+  function restoreFocus(opener: HTMLButtonElement | null) {
+    if (opener?.isConnected && !opener.disabled) {
+      opener.focus();
+      if (document.activeElement === opener) return;
+    }
+    searchInputRef.current?.focus();
+  }
 
   // سبد خالی → این قدم معنا ندارد.
   useEffect(() => {
@@ -204,11 +234,7 @@ export default function CustomerStep() {
             </label>
             <button
               type="button"
-              onClick={() => {
-                setNewCustForm({ name: "", phone: "", address: "" });
-                setNewCustError("");
-                setNewCustModal(true);
-              }}
+              onClick={(e) => openNewCustomerModal(e.currentTarget)}
               className="flex min-h-12 items-center gap-1 text-xs font-medium text-primary hover:underline"
             >
               <UserPlus size={13} />
@@ -222,6 +248,7 @@ export default function CustomerStep() {
               className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"
             />
             <input
+              ref={searchInputRef}
               type="text"
               placeholder={
                 customersLoading ? "در حال بارگذاری مشتریان..." : "جستجوی نام، تلفن یا کد مشتری..."
@@ -242,7 +269,7 @@ export default function CustomerStep() {
               مشتری یافت نشد.
               <button
                 type="button"
-                onClick={() => setNewCustModal(true)}
+                onClick={(e) => openNewCustomerModal(e.currentTarget)}
                 className="mx-auto mt-1 block min-h-12 font-medium text-primary hover:underline"
               >
                 افزودن این مشتری ←
@@ -309,98 +336,106 @@ export default function CustomerStep() {
       />
 
       {/* ── مودال مشتری جدید ── */}
-      {newCustModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-card border border-card-border rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden animate-in fade-in-50 zoom-in-95">
-            <div className="flex items-center justify-between p-4 border-b border-border">
-              <div className="flex items-center gap-2">
-                <UserPlus size={16} className="text-primary" />
-                <h3 className="text-sm font-semibold">افزودن مشتری جدید</h3>
-              </div>
-              <button
-                onClick={() => {
-                  setNewCustModal(false);
+      <Dialog
+        open={newCustModal}
+        onOpenChange={(open) => {
+          if (!open) closeNewCustomerModal();
+        }}
+      >
+        <DialogContent
+          dir="rtl"
+          className="sm:max-w-sm rounded-2xl"
+          onEscapeKeyDown={(event) => {
+            if (createCustomer.isPending) event.preventDefault();
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            restoreFocus(newCustOpenerRef.current);
+            newCustOpenerRef.current = null;
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-sm font-semibold">
+              <UserPlus size={16} className="text-primary" aria-hidden="true" />
+              <span>افزودن مشتری جدید</span>
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              مشخصات مشتری جدید را برای ثبت و انتخاب در سفارش وارد کنید.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3.5">
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                نام مشتری / فروشگاه *
+              </label>
+              <input
+                type="text"
+                value={newCustForm.name}
+                onChange={(e) => {
+                  setNewCustForm((f) => ({ ...f, name: e.target.value }));
                   setNewCustError("");
                 }}
-                className="flex min-h-12 min-w-12 items-center justify-center text-muted-foreground hover:text-foreground"
-                aria-label="بستن"
+                placeholder="مثال: سوپرمارکت بهار"
+                className="w-full min-h-12 rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                شماره تماس / موبایل *
+              </label>
+              <input
+                type="text"
+                dir="ltr"
+                value={newCustForm.phone}
+                onChange={(e) => {
+                  setNewCustForm((f) => ({ ...f, phone: e.target.value }));
+                  setNewCustError("");
+                }}
+                placeholder="09123456789"
+                className="w-full min-h-12 rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                آدرس (اختیاری)
+              </label>
+              <textarea
+                rows={2}
+                value={newCustForm.address}
+                onChange={(e) => setNewCustForm((f) => ({ ...f, address: e.target.value }))}
+                placeholder="تهران، خیابان ولیعصر..."
+                className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              />
+            </div>
+            {newCustError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-destructive/20 bg-destructive/10 p-2.5 text-xs text-destructive"
               >
-                <X size={16} />
+                {newCustError}
+              </div>
+            )}
+            <div className="flex gap-2 pt-2 justify-end">
+              <button
+                type="button"
+                onClick={closeNewCustomerModal}
+                disabled={createCustomer.isPending}
+                className="min-h-12 rounded-lg border border-border px-4 py-2 text-sm text-muted-foreground hover:bg-muted/20 disabled:opacity-50"
+              >
+                انصراف
+              </button>
+              <button
+                type="button"
+                onClick={submitQuickCustomer}
+                disabled={createCustomer.isPending}
+                className="min-h-12 rounded-lg bg-primary px-4 py-2 text-sm text-white hover:opacity-90 disabled:opacity-60"
+              >
+                {createCustomer.isPending ? "در حال ثبت..." : "ثبت و انتخاب مشتری"}
               </button>
             </div>
-            <div className="p-4 space-y-3.5">
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                  نام مشتری / فروشگاه *
-                </label>
-                <input
-                  type="text"
-                  value={newCustForm.name}
-                  onChange={(e) => {
-                    setNewCustForm((f) => ({ ...f, name: e.target.value }));
-                    setNewCustError("");
-                  }}
-                  placeholder="مثال: سوپرمارکت بهار"
-                  className="w-full min-h-12 rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                  شماره تماس / موبایل *
-                </label>
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={newCustForm.phone}
-                  onChange={(e) => {
-                    setNewCustForm((f) => ({ ...f, phone: e.target.value }));
-                    setNewCustError("");
-                  }}
-                  placeholder="09123456789"
-                  className="w-full min-h-12 rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                  آدرس (اختیاری)
-                </label>
-                <textarea
-                  rows={2}
-                  value={newCustForm.address}
-                  onChange={(e) => setNewCustForm((f) => ({ ...f, address: e.target.value }))}
-                  placeholder="تهران، خیابان ولیعصر..."
-                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                />
-              </div>
-              {newCustError && (
-                <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-2.5 text-xs text-destructive">
-                  {newCustError}
-                </div>
-              )}
-              <div className="flex gap-2 pt-2 justify-end">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNewCustModal(false);
-                    setNewCustError("");
-                  }}
-                  className="min-h-12 rounded-lg border border-border px-4 py-2 text-sm text-muted-foreground hover:bg-muted/20"
-                >
-                  انصراف
-                </button>
-                <button
-                  type="button"
-                  onClick={submitQuickCustomer}
-                  disabled={createCustomer.isPending}
-                  className="min-h-12 rounded-lg bg-primary px-4 py-2 text-sm text-white hover:opacity-90 disabled:opacity-60"
-                >
-                  {createCustomer.isPending ? "در حال ثبت..." : "ثبت و انتخاب مشتری"}
-                </button>
-              </div>
-            </div>
           </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
     </StepShell>
   );
 }
