@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import OrgSwitcher from "@/components/OrgSwitcher";
 import { useAuth } from "@/lib/auth-context";
 import { useListOrders, useChangePassword } from "@workspace/api-client-react";
@@ -220,10 +220,17 @@ function ChangePasswordDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const { toast } = useToast();
+  const currentPasswordId = useId();
+  const newPasswordId = useId();
+  const confirmPasswordId = useId();
+  const errorId = useId();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+  const [invalidField, setInvalidField] = useState<
+    "current" | "new" | "confirm" | "all" | null
+  >(null);
 
   const changePasswordMutation = useChangePassword({
     mutation: {
@@ -233,6 +240,7 @@ function ChangePasswordDialog({
         setNewPassword("");
         setConfirmPassword("");
         setFormError(null);
+        setInvalidField(null);
         onOpenChange(false);
       },
       onError: (err: any) => {
@@ -242,6 +250,7 @@ function ChangePasswordDialog({
           err?.message ||
           "خطا در تغییر رمز عبور";
         setFormError(msg);
+        setInvalidField("all");
       },
     },
   });
@@ -249,16 +258,20 @@ function ChangePasswordDialog({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    setInvalidField(null);
 
     if (!currentPassword) {
+      setInvalidField("current");
       setFormError("لطفاً رمز عبور فعلی را وارد کنید");
       return;
     }
     if (!newPassword || newPassword.length < 6) {
+      setInvalidField("new");
       setFormError("رمز عبور جدید باید حداقل ۶ کاراکتر باشد");
       return;
     }
     if (newPassword !== confirmPassword) {
+      setInvalidField("confirm");
       setFormError("رمز عبور جدید و تکرار آن یکسان نیستند");
       return;
     }
@@ -270,6 +283,10 @@ function ChangePasswordDialog({
       },
     });
   };
+
+  const currentInvalid = invalidField === "current" || invalidField === "all";
+  const newInvalid = invalidField === "new" || invalidField === "all";
+  const confirmInvalid = invalidField === "confirm" || invalidField === "all";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -283,49 +300,59 @@ function ChangePasswordDialog({
 
         <form onSubmit={handleSubmit} className="space-y-4 py-2">
           {formError && (
-            <div className="p-3 text-xs rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-right">
+            <div
+              id={errorId}
+              role="alert"
+              className="p-3 text-xs rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-right"
+            >
               {formError}
             </div>
           )}
 
           <div className="space-y-1.5 text-right">
-            <Label htmlFor="current-password">رمز عبور فعلی</Label>
+            <Label htmlFor={currentPasswordId}>رمز عبور فعلی</Label>
             <Input
-              id="current-password"
+              id={currentPasswordId}
               type="password"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               placeholder="••••••••"
               dir="ltr"
               className="text-left"
+              aria-invalid={currentInvalid || undefined}
+              aria-describedby={formError && currentInvalid ? errorId : undefined}
               required
             />
           </div>
 
           <div className="space-y-1.5 text-right">
-            <Label htmlFor="new-password">رمز عبور جدید</Label>
+            <Label htmlFor={newPasswordId}>رمز عبور جدید</Label>
             <Input
-              id="new-password"
+              id={newPasswordId}
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="حداقل ۶ کاراکتر"
               dir="ltr"
               className="text-left"
+              aria-invalid={newInvalid || undefined}
+              aria-describedby={formError && newInvalid ? errorId : undefined}
               required
             />
           </div>
 
           <div className="space-y-1.5 text-right">
-            <Label htmlFor="confirm-password">تکرار رمز عبور جدید</Label>
+            <Label htmlFor={confirmPasswordId}>تکرار رمز عبور جدید</Label>
             <Input
-              id="confirm-password"
+              id={confirmPasswordId}
               type="password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="••••••••"
               dir="ltr"
               className="text-left"
+              aria-invalid={confirmInvalid || undefined}
+              aria-describedby={formError && confirmInvalid ? errorId : undefined}
               required
             />
           </div>

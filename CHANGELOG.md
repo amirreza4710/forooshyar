@@ -1,3 +1,8 @@
+## Unreleased — 2027-01-01 — اتصال برچسب‌ها و اعلان خطای دسترس‌پذیر فرم‌های ورود و تغییر رمز عبور (WCAG 2.2 Level A)
+
+- در `artifacts/nadraan/src/pages/login.tsx`، برچسب‌های «نام کاربری» و «رمز عبور» با شناسه‌های یکتای `useId()` از طریق `htmlFor`/`id` به فیلدهای ورودی متصل شدند (WCAG 2.2 SC 1.3.1 و 3.3.2، تکنیک H44) و پیام خطای فرم با `role="alert"` و پیوند `aria-invalid`/`aria-describedby` روی فیلدهای نامعتبر افزوده شد (SC 3.3.1، تکنیک ARIA19).
+- در `artifacts/nadraan/src/pages/profile.tsx` (دیالوگ تغییر رمز عبور)، شناسه‌های فیلدها به `useId()` تبدیل شدند و ظرف خطای فرم دارای `role="alert"` همراه با پیوند `aria-invalid`/`aria-describedby` به فیلدهای نامعتبر شد؛ تست‌های واحد دسترس‌پذیری در `login.test.tsx` و `profile.test.tsx` افزوده/به‌روز شدند.
+
 ## Unreleased — 2026-12-30 — مهاجرت مودال‌های مدیریت کاربران به Radix Dialog و AlertDialog (WCAG 2.2 Level A)
 
 - در `artifacts/nadraan/src/pages/users.tsx`، سه مودال دستی تعریف عضو جدید، ویرایش مشخصات و تأیید قطع عضویت سازمانی به کامپوننت‌های RTL-آمادهٔ Radix `Dialog` و `AlertDialog` مهاجرت داده شدند تا معناشناسی دیالوگ (`role="dialog"`/`alertdialog`، `aria-labelledby`، `aria-describedby`)، بستن با `Escape`، تلهٔ تمرکز (focus trap) و بازگردانی تمرکز به دکمهٔ بازکننده یا فیلد جست‌وجو برقرار شود.
