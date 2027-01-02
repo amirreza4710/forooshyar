@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useLocation } from "wouter";
 import {
   useListMyOrganizations,
@@ -34,8 +34,15 @@ const DEMO_ACCOUNTS = [
 
 export default function LoginPage() {
   const isDemoMode = import.meta.env.VITE_DEMO_MODE === "true";
+  const usernameId = useId();
+  const passwordId = useId();
+  const errorId = useId();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [invalidField, setInvalidField] = useState<
+    "username" | "password" | "all" | null
+  >(null);
   const { setAuth, logout } = useAuth();
   const [, navigate] = useLocation();
   const { toast } = useToast();
@@ -71,6 +78,8 @@ export default function LoginPage() {
   const loginMut = useLogin({
     mutation: {
       onSuccess(data) {
+        setFormError(null);
+        setInvalidField(null);
         const userWithOrg = { ...data.user, organization: data.organization ?? null };
         // refresh token را ذخیره کن تا نشست بعد از ۱۵ دقیقه با /auth/refresh
         // زنده بماند و سازمانِ انتخاب‌شده حفظ شود.
@@ -79,6 +88,8 @@ export default function LoginPage() {
         setAwaitingOrgChoice(true);
       },
       onError() {
+        setFormError("نام کاربری یا رمز عبور اشتباه است.");
+        setInvalidField("all");
         toast({
           title: "خطای ورود",
           description: "نام کاربری یا رمز عبور اشتباه است.",
@@ -122,7 +133,13 @@ export default function LoginPage() {
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!username || !password) return;
+    if (!username || !password) {
+      setFormError("لطفاً نام کاربری و رمز عبور را وارد کنید.");
+      setInvalidField(!username && !password ? "all" : !username ? "username" : "password");
+      return;
+    }
+    setFormError(null);
+    setInvalidField(null);
     loginMut.mutate({ data: { username, password } });
   }
 
@@ -131,6 +148,8 @@ export default function LoginPage() {
   // به mutate می‌دهیم تا به وضعیت فیلد وابسته نباشیم.
   function handleDemoLogin() {
     if (loginMut.isPending || awaitingOrgChoice) return;
+    setFormError(null);
+    setInvalidField(null);
     setUsername("امیررضا");
     setPassword("1234");
     loginMut.mutate({ data: { username: "امیررضا", password: "1234" } });
@@ -140,7 +159,12 @@ export default function LoginPage() {
     logout();
     setAwaitingOrgChoice(false);
     setNoOrg(false);
+    setFormError(null);
+    setInvalidField(null);
   }
+
+  const usernameInvalid = invalidField === "username" || invalidField === "all";
+  const passwordInvalid = invalidField === "password" || invalidField === "all";
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background px-4">
@@ -182,29 +206,44 @@ export default function LoginPage() {
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
+              {formError && (
+                <div
+                  id={errorId}
+                  role="alert"
+                  className="p-3 text-xs rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-right"
+                >
+                  {formError}
+                </div>
+              )}
               <div>
-                <label className="block text-sm font-medium mb-1.5">
+                <label htmlFor={usernameId} className="block text-sm font-medium mb-1.5">
                   نام کاربری
                 </label>
                 <input
+                  id={usernameId}
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="نام کاربری را وارد کنید"
+                  aria-invalid={usernameInvalid || undefined}
+                  aria-describedby={formError && usernameInvalid ? errorId : undefined}
                   className="w-full px-3 py-2.5 rounded-lg border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition"
                   dir="ltr"
                   autoComplete="username"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1.5">
+                <label htmlFor={passwordId} className="block text-sm font-medium mb-1.5">
                   رمز عبور
                 </label>
                 <input
+                  id={passwordId}
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="رمز عبور را وارد کنید"
+                  aria-invalid={passwordInvalid || undefined}
+                  aria-describedby={formError && passwordInvalid ? errorId : undefined}
                   className="w-full px-3 py-2.5 rounded-lg border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition"
                   dir="ltr"
                   autoComplete="current-password"

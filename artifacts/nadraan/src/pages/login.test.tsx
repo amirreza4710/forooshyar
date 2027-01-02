@@ -244,3 +244,41 @@ it("اگر خواندن عضویت‌ها خطا داد، با سازمانِ پ
 
   await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith("/"));
 });
+
+it("فیلدهای نام کاربری و رمز عبور از طریق label دسترس‌پذیرند و خطای ورود با role=alert و aria-describedby متصل می‌شود", () => {
+  vi.stubEnv("VITE_DEMO_MODE", "false");
+  mocks.loginMutate.mockImplementation((_vars: any, opts: any) => {
+    opts.mutation.onError(new Error("Unauthorized"));
+  });
+
+  render(<Login />);
+  const usernameInput = screen.getByLabelText("نام کاربری") as HTMLInputElement;
+  const passwordInput = screen.getByLabelText("رمز عبور") as HTMLInputElement;
+  expect(usernameInput.id).toBeTruthy();
+  expect(passwordInput.id).toBeTruthy();
+  expect(usernameInput.id).not.toBe(passwordInput.id);
+
+  // ارسال با فیلدهای خالی باید خطای role=alert نمایش دهد و ارسال نکند
+  fireEvent.click(screen.getByRole("button", { name: "ورود" }));
+  const emptyAlert = screen.getByRole("alert");
+  expect(emptyAlert.textContent).toContain("نام کاربری و رمز عبور");
+  expect(emptyAlert.id).toBeTruthy();
+  expect(usernameInput.getAttribute("aria-invalid")).toBe("true");
+  expect(usernameInput.getAttribute("aria-describedby")).toBe(emptyAlert.id);
+  expect(passwordInput.getAttribute("aria-invalid")).toBe("true");
+  expect(passwordInput.getAttribute("aria-describedby")).toBe(emptyAlert.id);
+  expect(mocks.loginMutate).not.toHaveBeenCalled();
+
+  // خطای احراز هویت از سرور باید role=alert و پیوند aria را روی هر دو فیلد تنظیم کند
+  fireEvent.change(usernameInput, { target: { value: "wrong" } });
+  fireEvent.change(passwordInput, { target: { value: "badpass" } });
+  fireEvent.click(screen.getByRole("button", { name: "ورود" }));
+
+  const authAlert = screen.getByRole("alert");
+  expect(authAlert.textContent).toBe("نام کاربری یا رمز عبور اشتباه است.");
+  expect(usernameInput.getAttribute("aria-invalid")).toBe("true");
+  expect(usernameInput.getAttribute("aria-describedby")).toBe(authAlert.id);
+  expect(passwordInput.getAttribute("aria-invalid")).toBe("true");
+  expect(passwordInput.getAttribute("aria-describedby")).toBe(authAlert.id);
+});
+
